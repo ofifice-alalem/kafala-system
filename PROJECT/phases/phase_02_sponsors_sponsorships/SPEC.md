@@ -1,7 +1,7 @@
 # SPEC.md — Phase 02: Sponsors, Age Brackets, Rates & Sponsorships
 
 - **Phase:** `phase_02_sponsors_sponsorships`
-- **Status:** `DRAFT` *(Recovered with approved decisions `B1–B10`; awaiting `REVIEW` before `APPROVED`)*
+- **Status:** `APPROVED` *(Final independent `REVIEW` verdict: `PASS` on commit `085d2d8`; `0 Critical / 0 Major / 0 Minor`)*
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -118,7 +118,7 @@ Phase may be marked `DONE` only when all criteria and checklist items are verifi
 
 ## 11. Verification Log
 
-- **Checks run:** `<pending — focused F1–F3 planning recovery only; no code or migrations executed>`
-- **Verdict:** `DRAFT` (F1–F3 resolved in spec; ready for independent `REVIEW` before `APPROVED`)
+- **Checks run:** Documentation-only specification approval following final independent `REVIEW` on commit `085d2d8` (no application code or migrations executed).
+- **Verdict:** `APPROVED` (final specification review: **`PASS`**, `0 Critical / 0 Major / 0 Minor`, commit `085d2d8`).
 - **Notes / Open items:**
   - Default role-to-permission assignments in `RoleSeeder` (if any beyond keeping `system_admin = ['*']`) remain explicit admin configuration per `B3`/`B10`.
