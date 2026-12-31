@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowRight, Pencil } from 'lucide-react';
 import {
+    Alert,
     Button,
     Card,
     DataTable,
@@ -11,17 +12,27 @@ import {
     Input,
     PageHeader,
     Select,
+    SponsorLineTimeline,
+    SponsorStemTimeline,
     StatusBadge,
     Textarea,
     type Column,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
+import {
+    PHASE_03_TIMELINE_NOTICE,
+    SPONSORSHIP_STATUS_META,
+    buildSponsorTimelineRows,
+    extractSponsorshipYears,
+    sortSponsorshipsChronologically,
+} from '@/lib/sponsorship-timeline';
 import type { SharedPageProps } from '@/types';
 import type { SponsorDetail, SponsorStatus, SponsorType } from '@/types/sponsors';
 import type { SponsorSponsorshipRow } from '@/types/sponsorships';
 
 interface SponsorsShowProps {
     sponsor: SponsorDetail;
+    canViewSponsorships: boolean;
 }
 
 const SPONSOR_TYPE_LABELS: Record<SponsorType, string> = {
@@ -30,12 +41,33 @@ const SPONSOR_TYPE_LABELS: Record<SponsorType, string> = {
     group: 'مجموعة',
 };
 
-export default function SponsorsShow({ sponsor }: SponsorsShowProps) {
+export default function SponsorsShow({ sponsor, canViewSponsorships }: SponsorsShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const permissions = auth.user?.permissions ?? [];
-    const canUpdate = permissions.includes('*') || permissions.includes('sponsors.update');
+    const hasPerm = (p: string) => permissions.includes('*') || permissions.includes(p);
+    const canUpdate = hasPerm('sponsors.update');
+    const canViewOrphans = hasPerm('orphans.view');
 
     const [editOpen, setEditOpen] = useState(false);
+    const [timelineVariant, setTimelineVariant] = useState<'stem' | 'line'>('stem');
+
+    const sortedSponsorships = useMemo(
+        () => sortSponsorshipsChronologically(sponsor.sponsorships ?? []),
+        [sponsor.sponsorships],
+    );
+
+    const availableYears = useMemo(
+        () => extractSponsorshipYears(sortedSponsorships),
+        [sortedSponsorships],
+    );
+
+    const [selectedYear, setSelectedYear] = useState<string>(() => availableYears[0] ?? String(new Date().getFullYear()));
+    const effectiveYear = availableYears.includes(selectedYear) ? selectedYear : availableYears[0];
+
+    const timelineRows = useMemo(
+        () => buildSponsorTimelineRows(sortedSponsorships, effectiveYear),
+        [sortedSponsorships, effectiveYear],
+    );
 
     const form = useForm({
         full_name: sponsor.full_name,
@@ -70,17 +102,57 @@ export default function SponsorsShow({ sponsor }: SponsorsShowProps) {
     };
 
     const sponsorshipColumns: Column<SponsorSponsorshipRow>[] = [
-        { key: 'orphan', header: 'اليتيم', render: (row) => <span className="font-bold">{row.orphan_name ?? '—'}</span> },
-        { key: 'rate', header: 'القيمة', render: (row) => <span className="font-numeral" dir="ltr">{row.rate_total ?? '—'}</span> },
-        { key: 'period', header: 'الفترة', render: (row) => <span className="font-numeral text-xs" dir="ltr">{row.start_date ?? '—'} → {row.end_date ?? 'مفتوح'}</span> },
+        {
+            key: 'orphan',
+            header: 'اليتيم',
+            render: (row) => (
+                <div className="space-y-0.5">
+                    {canViewOrphans ? (
+                        <button
+                            type="button"
+                            onClick={() => router.visit(`/orphans/${row.orphan_id}`)}
+                            className="font-bold text-primary hover:underline cursor-pointer text-start"
+                        >
+                            {row.orphan_name ?? '—'}
+                        </button>
+                    ) : (
+                        <span className="font-bold text-foreground">{row.orphan_name ?? '—'}</span>
+                    )}
+                    <p className="text-[11px] text-muted-foreground font-numeral" dir="ltr">
+                        {row.orphan_code ?? '—'}
+                    </p>
+                </div>
+            ),
+        },
+        { key: 'bracket', header: 'الفئة العمرية', render: (row) => row.age_bracket_name ?? '—' },
+        { key: 'type', header: 'النوع', render: (row) => (row.sponsorship_type === 'private' ? 'خاصة' : 'عامة') },
+        { key: 'rate', header: 'قيمة العقد', render: (row) => <span className="font-numeral font-semibold" dir="ltr">{row.rate_total ?? '—'}</span> },
+        {
+            key: 'period',
+            header: 'الفترة',
+            render: (row) => (
+                <span className="font-numeral text-xs" dir="ltr">
+                    {row.start_date ?? '—'} → {row.end_date ?? 'مفتوح'}
+                </span>
+            ),
+        },
         {
             key: 'status',
             header: 'الحالة',
+            render: (row) => {
+                const meta = SPONSORSHIP_STATUS_META[row.status];
+                return <StatusBadge tone={meta.tone} label={meta.label} />;
+            },
+        },
+        {
+            key: 'details',
+            header: 'السبب / ملاحظات',
             render: (row) => (
-                <StatusBadge
-                    tone={row.status === 'active' ? 'active' : row.status === 'paused' ? 'warning' : 'error'}
-                    label={row.status === 'active' ? 'نشطة' : row.status === 'paused' ? 'موقوفة' : 'منتهية'}
-                />
+                <div className="max-w-xs space-y-0.5 text-xs text-muted-foreground">
+                    {row.end_reason && <p className="text-foreground">{row.end_reason}</p>}
+                    {row.notes && <p>{row.notes}</p>}
+                    {!row.end_reason && !row.notes && '—'}
+                </div>
             ),
         },
     ];
@@ -153,17 +225,84 @@ export default function SponsorsShow({ sponsor }: SponsorsShowProps) {
                     </div>
                 </Card>
 
-                <Card className="theme-card p-6 space-y-4">
-                    <h2 className="text-base font-bold text-foreground">عقود الكفالة ({sponsor.sponsorships.length})</h2>
-                    {sponsor.sponsorships.length === 0 ? (
-                        <EmptyState
-                            title="لا توجد عقود كفالة مرتبطة"
-                            description="أضف عقد كفالة جديداً من صفحة الكفالات."
-                        />
-                    ) : (
-                        <DataTable columns={sponsorshipColumns} data={sponsor.sponsorships} rowKey={(row) => String(row.id)} />
-                    )}
-                </Card>
+                {canViewSponsorships && (
+                    <div className="space-y-4">
+                        <Card className="theme-card p-6 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <h2 className="text-base font-bold text-foreground">
+                                    الخط الزمني للكفالات ({timelineRows.length})
+                                </h2>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="w-28">
+                                        <Select
+                                            aria-label="سنة العرض"
+                                            value={effectiveYear}
+                                            onChange={(e) => setSelectedYear(e.target.value)}
+                                            options={availableYears.map((y) => ({ value: y, label: y }))}
+                                        />
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant={timelineVariant === 'stem' ? 'primary' : 'outline'}
+                                        onClick={() => setTimelineVariant('stem')}
+                                    >
+                                        عرض رأسي
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant={timelineVariant === 'line' ? 'primary' : 'outline'}
+                                        onClick={() => setTimelineVariant('line')}
+                                    >
+                                        عرض أفقي
+                                    </Button>
+                                </div>
+                            </div>
+
+                            <Alert variant="info" title="هيكل العقود فقط — المرحلة 02">
+                                {PHASE_03_TIMELINE_NOTICE}
+                            </Alert>
+
+                            {timelineRows.length === 0 ? (
+                                <EmptyState
+                                    title="لا توجد عقود كفالة في هذه السنة"
+                                    description="اختر سنة أخرى أو أضف عقد كفالة جديداً من صفحة الكفالات."
+                                />
+                            ) : timelineVariant === 'stem' ? (
+                                <SponsorStemTimeline
+                                    sponsorName={sponsor.full_name}
+                                    year={effectiveYear}
+                                    rows={timelineRows}
+                                />
+                            ) : (
+                                <SponsorLineTimeline
+                                    sponsorName={sponsor.full_name}
+                                    year={effectiveYear}
+                                    rows={timelineRows}
+                                />
+                            )}
+                        </Card>
+
+                        <Card className="theme-card p-6 space-y-4">
+                            <h2 className="text-base font-bold text-foreground">
+                                السجل التاريخي الكامل للكفالات ({sortedSponsorships.length})
+                            </h2>
+                            {sortedSponsorships.length === 0 ? (
+                                <EmptyState
+                                    title="لا توجد عقود كفالة مرتبطة"
+                                    description="أضف عقد كفالة جديداً من صفحة الكفالات."
+                                />
+                            ) : (
+                                <DataTable
+                                    columns={sponsorshipColumns}
+                                    data={sortedSponsorships}
+                                    rowKey={(row) => String(row.id)}
+                                />
+                            )}
+                        </Card>
+                    </div>
+                )}
             </div>
 
             <Dialog

@@ -41,6 +41,8 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
     const canCreate = hasPerm('sponsorships.create');
     const canUpdate = hasPerm('sponsorships.update');
     const canOverride = hasPerm('sponsorships.override');
+    const canViewOrphans = hasPerm('orphans.view');
+    const canViewSponsors = hasPerm('sponsors.view');
 
     const [search, setSearch] = useState(filters.search ?? '');
     const [statusFilter, setStatusFilter] = useState(filters.status ?? '');
@@ -141,7 +143,17 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
             header: 'اليتيم',
             render: (row) => (
                 <div className="space-y-0.5">
-                    <p className="font-bold text-foreground">{row.orphan?.full_name ?? '—'}</p>
+                    {row.orphan && canViewOrphans ? (
+                        <button
+                            type="button"
+                            onClick={() => router.visit(`/orphans/${row.orphan!.id}`)}
+                            className="font-bold text-primary hover:underline cursor-pointer text-start"
+                        >
+                            {row.orphan.full_name}
+                        </button>
+                    ) : (
+                        <p className="font-bold text-foreground">{row.orphan?.full_name ?? '—'}</p>
+                    )}
                     <p className="text-[11px] text-muted-foreground font-numeral" dir="ltr">{row.orphan?.orphan_code ?? ''}</p>
                 </div>
             ),
@@ -151,7 +163,17 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
             header: 'الكفيل',
             render: (row) => (
                 <div className="space-y-0.5">
-                    <p className="font-bold text-foreground">{row.sponsor?.full_name ?? '—'}</p>
+                    {row.sponsor && canViewSponsors ? (
+                        <button
+                            type="button"
+                            onClick={() => router.visit(`/sponsors/${row.sponsor!.id}`)}
+                            className="font-bold text-primary hover:underline cursor-pointer text-start"
+                        >
+                            {row.sponsor.full_name}
+                        </button>
+                    ) : (
+                        <p className="font-bold text-foreground">{row.sponsor?.full_name ?? '—'}</p>
+                    )}
                     <p className="text-[11px] text-muted-foreground font-numeral" dir="ltr">{row.sponsor?.sponsor_code ?? ''}</p>
                 </div>
             ),

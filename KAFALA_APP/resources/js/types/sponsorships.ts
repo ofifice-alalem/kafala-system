@@ -43,6 +43,7 @@ export interface OrphanSponsorshipRow {
     end_date: string | null;
     status: SponsorshipStatus;
     end_reason: string | null;
+    notes: string | null;
 }
 
 export interface SponsorSponsorshipRow {
@@ -50,6 +51,7 @@ export interface SponsorSponsorshipRow {
     orphan_id: number;
     orphan_code: string | null;
     orphan_name: string | null;
+    orphan_age: number | null;
     age_bracket_name: string | null;
     rate_total: string | null;
     sponsorship_type: SponsorshipType;
@@ -58,6 +60,7 @@ export interface SponsorSponsorshipRow {
     end_date: string | null;
     status: SponsorshipStatus;
     end_reason: string | null;
+    notes: string | null;
 }
 
 export interface SponsorshipOptions {

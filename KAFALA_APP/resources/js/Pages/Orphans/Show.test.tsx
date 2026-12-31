@@ -4,7 +4,8 @@ import { vi } from 'vitest';
 import OrphanShow from './Show';
 import type { OrphanDetail } from '@/types/families-orphans';
 
-let mockPermissions = ['orphans.view', 'orphans.update', 'orphans.terminate_benefit', 'guardians.view', 'guardians.create', 'guardians.update'];
+let mockPermissions = ['orphans.view', 'orphans.update', 'orphans.terminate_benefit', 'guardians.view', 'guardians.create', 'guardians.update', 'sponsorships.view', 'sponsors.view'];
+const mockVisit = vi.fn();
 
 vi.mock('@inertiajs/react', () => ({
     Head: ({ title }: { title: string }) => <title>{title}</title>,
@@ -35,7 +36,7 @@ vi.mock('@inertiajs/react', () => ({
         errors: {},
     }),
     router: {
-        visit: vi.fn(),
+        visit: (...args: unknown[]) => mockVisit(...args),
         post: vi.fn(),
     },
 }));
@@ -110,25 +111,45 @@ const baseOrphan: OrphanDetail = {
             is_current: false,
         },
     ],
+    sponsorships: [
+        {
+            id: 50,
+            sponsor_id: 20,
+            sponsor_code: 'SPN-0020',
+            sponsor_name: 'مؤسسة الخير',
+            age_bracket_name: '6-12',
+            rate_total: '150.00',
+            sponsorship_type: 'private',
+            duration_label: null,
+            start_date: '2026-01-01',
+            end_date: null,
+            status: 'active',
+            end_reason: null,
+            notes: 'عقد نشط',
+        },
+    ],
 };
 
 describe('Orphan Show page', () => {
     beforeEach(() => {
-        mockPermissions = ['orphans.view', 'orphans.update', 'orphans.terminate_benefit', 'guardians.view', 'guardians.create', 'guardians.update'];
+        mockPermissions = ['orphans.view', 'orphans.update', 'orphans.terminate_benefit', 'guardians.view', 'guardians.create', 'guardians.update', 'sponsorships.view', 'sponsors.view'];
+        mockVisit.mockClear();
     });
 
-    it('renders dynamic age, remaining balance, tabs, guardian history, and hides notes when unauthorized', async () => {
+    it('renders dynamic age, remaining balance, sponsorship_status, tabs, timeline, and hides notes when unauthorized', async () => {
         const user = userEvent.setup();
         render(
             <OrphanShow
-                orphan={baseOrphan}
+                orphan={{ ...baseOrphan, sponsorship_status: 'sponsored' }}
                 canViewFamilyNotes={false}
                 canTerminateBenefit={true}
+                canViewSponsorships={true}
             />,
         );
 
         expect(screen.getByText('10')).toBeInTheDocument();
         expect(screen.getByText('0.00')).toBeInTheDocument();
+        expect(screen.getByText('مكفول')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'إنهاء الاستفادة' })).toBeInTheDocument();
 
         await user.click(screen.getByRole('tab', { name: 'الأسرة' }));
@@ -138,6 +159,41 @@ describe('Orphan Show page', () => {
         await user.click(screen.getByRole('tab', { name: /سجل المسؤولين/ }));
         expect(screen.getByText('آمنة الأم')).toBeInTheDocument();
         expect(screen.getByText('سالم العم')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('tab', { name: /سجل الكفالات/ }));
+        expect(screen.getByText(/سيُفعَّل في المرحلة 03/)).toBeInTheDocument();
+        expect(screen.getByText('قيمة العقد: 150.00')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'مؤسسة الخير' }));
+        expect(mockVisit).toHaveBeenCalledWith('/sponsors/20');
+    });
+
+    it('hides sponsorships tab when canViewSponsorships is false and hides sponsor link without sponsors.view', async () => {
+        mockPermissions = ['orphans.view'];
+        const { unmount } = render(
+            <OrphanShow
+                orphan={{ ...baseOrphan, sponsorship_status: 'unsponsored', sponsorships: [] }}
+                canViewFamilyNotes={false}
+                canTerminateBenefit={false}
+                canViewSponsorships={false}
+            />,
+        );
+
+        expect(screen.getByText('غير مكفول')).toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: /سجل الكفالات/ })).not.toBeInTheDocument();
+        unmount();
+
+        mockPermissions = ['orphans.view', 'sponsorships.view'];
+        const user = userEvent.setup();
+        render(
+            <OrphanShow
+                orphan={baseOrphan}
+                canViewFamilyNotes={false}
+                canTerminateBenefit={false}
+                canViewSponsorships={true}
+            />,
+        );
+        await user.click(screen.getByRole('tab', { name: /سجل الكفالات/ }));
+        expect(screen.queryByRole('button', { name: 'مؤسسة الخير' })).not.toBeInTheDocument();
     });
 
     it('hides terminate action and omits benefit_status selector when already terminated', async () => {
@@ -152,6 +208,7 @@ describe('Orphan Show page', () => {
                 }}
                 canViewFamilyNotes={true}
                 canTerminateBenefit={true}
+                canViewSponsorships={true}
             />,
         );
 

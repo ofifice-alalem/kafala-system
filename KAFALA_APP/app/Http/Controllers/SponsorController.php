@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Sponsors\StoreSponsorRequest;
 use App\Http\Requests\Sponsors\UpdateSponsorRequest;
 use App\Models\Sponsor;
+use App\Models\Sponsorship;
 use App\Support\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -63,30 +64,37 @@ class SponsorController extends Controller
         ]);
     }
 
-    public function show(Sponsor $sponsor): Response
+    public function show(Request $request, Sponsor $sponsor): Response
     {
         Gate::authorize('view', $sponsor);
 
-        $sponsor->load([
-            'sponsorships.orphan:id,orphan_code,full_name',
-            'sponsorships.ageBracket:id,name',
-            'sponsorships.rate:id,total_amount',
-        ]);
+        $canViewSponsorships = $request->user()?->can('viewAny', Sponsorship::class) ?? false;
+        $sponsorships = [];
 
-        $sponsorships = $sponsor->sponsorships->map(fn ($s) => [
-            'id' => $s->id,
-            'orphan_id' => $s->orphan_id,
-            'orphan_code' => $s->orphan?->orphan_code,
-            'orphan_name' => $s->orphan?->full_name,
-            'age_bracket_name' => $s->ageBracket?->name,
-            'rate_total' => $s->rate?->total_amount,
-            'sponsorship_type' => $s->sponsorship_type,
-            'duration_label' => $s->duration_label,
-            'start_date' => $s->start_date?->format('Y-m-d'),
-            'end_date' => $s->end_date?->format('Y-m-d'),
-            'status' => $s->status,
-            'end_reason' => $s->end_reason,
-        ])->values()->all();
+        if ($canViewSponsorships) {
+            $sponsor->load([
+                'sponsorships.orphan:id,orphan_code,full_name,birth_date',
+                'sponsorships.ageBracket:id,name',
+                'sponsorships.rate:id,total_amount',
+            ]);
+
+            $sponsorships = $sponsor->sponsorships->map(fn (Sponsorship $s) => [
+                'id' => $s->id,
+                'orphan_id' => $s->orphan_id,
+                'orphan_code' => $s->orphan?->orphan_code,
+                'orphan_name' => $s->orphan?->full_name,
+                'orphan_age' => $s->orphan?->age,
+                'age_bracket_name' => $s->ageBracket?->name,
+                'rate_total' => $s->rate?->total_amount,
+                'sponsorship_type' => $s->sponsorship_type,
+                'duration_label' => $s->duration_label,
+                'start_date' => $s->start_date?->format('Y-m-d'),
+                'end_date' => $s->end_date?->format('Y-m-d'),
+                'status' => $s->status,
+                'end_reason' => $s->end_reason,
+                'notes' => $s->notes,
+            ])->values()->all();
+        }
 
         return Inertia::render('Sponsors/Show', [
             'sponsor' => [
@@ -103,6 +111,7 @@ class SponsorController extends Controller
                 'notes' => $sponsor->notes,
                 'sponsorships' => $sponsorships,
             ],
+            'canViewSponsorships' => $canViewSponsorships,
         ]);
     }
 

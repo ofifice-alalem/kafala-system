@@ -1,7 +1,7 @@
 # SPEC.md — Phase 02: Sponsors, Age Brackets, Rates & Sponsorships
 
 - **Phase:** `phase_02_sponsors_sponsorships`
-- **Status:** `APPROVED` *(Final independent `REVIEW` verdict: `PASS` on commit `085d2d8`; `0 Critical / 0 Major / 0 Minor`)*
+- **Status:** `IN_REVIEW` *(S1–S4 completed; S5 `EXECUTE` finished awaiting independent `REVIEW` — previously `APPROVED` at `085d2d8`)*
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -121,5 +121,14 @@ Phase may be marked `DONE` only when all criteria and checklist items are verifi
 
 - **Checks run:** Documentation-only specification approval following final independent `REVIEW` on commit `085d2d8` (no application code or migrations executed).
 - **Verdict:** `APPROVED` (final specification review: **`PASS`**, `0 Critical / 0 Major / 0 Minor`, commit `085d2d8`).
+- **S5 `EXECUTE` Verification (pending independent `REVIEW`, no commit created):**
+  - `php artisan test`: **80/80 passed**, **1055 assertions** (`8824ms`) — includes [Phase02IntegrationTest.php](file:///home/taqniya/Desktop/Data/kafala-system/KAFALA_APP/tests/Feature/Phase02IntegrationTest.php).
+  - `npm run typecheck`: **0 errors**.
+  - `npm test -- --run`: **12 test files / 33/33 passed** (`10.92s`) — includes `sponsorship-timeline.test.ts`, `Sponsors/Show.test.tsx`, `Orphans/Show.test.tsx`, `Sponsorships/Index.test.tsx`, `Alerts/Index.test.tsx`.
+  - `npm run build`: **passed** (`6.58s`, `app-D505vC0N.js` `609.45 kB` — existing non-blocking bundle-size warning `> 500 kB`).
+  - Raw HEX color audit under `KAFALA_APP/resources/js/`: **`NONE`**.
+  - Browser E2E verification: not executed (no Playwright/browser E2E environment configured).
 - **Notes / Open items:**
   - Default role-to-permission assignments in `RoleSeeder` (if any beyond keeping `system_admin = ['*']`) remain explicit admin configuration per `B3`/`B10`.
+  - **Preserved deferred `S3` (`66f41bb`) minor findings:** (1) No genuine multi-process parallel concurrency test against MariaDB (PHPUnit runs sequentially on SQLite `:memory:`); (2) Vite bundle-size warning (`597.74 kB > 500 kB`).
+  - **Preserved deferred `S4` (`80391e2`) minor findings:** (1) `findNextBracket()` queried inside loop in `AlertGenerationService`; (2) Vite bundle-size warning; (3) No genuine multi-process parallel concurrency test against MariaDB.

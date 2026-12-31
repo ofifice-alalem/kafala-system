@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AlertsIndex from './Index';
 
 let mockPermissions = ['alerts.view'];
+const mockVisit = vi.fn();
 
 vi.mock('@inertiajs/react', () => ({
     Head: () => null,
@@ -25,11 +27,14 @@ vi.mock('@inertiajs/react', () => ({
         get: vi.fn(),
         post: vi.fn(),
         patch: vi.fn(),
-        visit: vi.fn(),
+        visit: (...args: unknown[]) => mockVisit(...args),
     },
 }));
 
 describe('Alerts Index page', () => {
+    beforeEach(() => {
+        mockVisit.mockClear();
+    });
     const sampleAlert = {
         id: 1,
         alert_type: 'age_transition' as const,
@@ -73,5 +78,21 @@ describe('Alerts Index page', () => {
         expect(screen.getByRole('button', { name: 'فحص وتوليد التنبيهات' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'اطّلاع' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'معالجة' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'يوسف سالم' })).not.toBeInTheDocument();
+    });
+
+    it('renders clickable orphan link when user has orphans.view', async () => {
+        mockPermissions = ['alerts.view', 'orphans.view'];
+        const user = userEvent.setup();
+
+        render(
+            <AlertsIndex
+                alerts={{ data: [sampleAlert], current_page: 1, last_page: 1, total: 1 }}
+                filters={{ status: '', alert_type: '' }}
+            />,
+        );
+
+        await user.click(screen.getByRole('button', { name: 'يوسف سالم' }));
+        expect(mockVisit).toHaveBeenCalledWith('/orphans/10');
     });
 });

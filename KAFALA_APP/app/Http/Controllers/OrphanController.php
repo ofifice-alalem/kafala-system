@@ -7,6 +7,7 @@ use App\Http\Requests\Orphans\TerminateOrphanBenefitRequest;
 use App\Http\Requests\Orphans\UpdateOrphanRequest;
 use App\Models\Guardian;
 use App\Models\Orphan;
+use App\Models\Sponsorship;
 use App\Support\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -117,14 +118,39 @@ class OrphanController extends Controller
     {
         Gate::authorize('view', $orphan);
 
-        $orphan->load([
+        $canViewSponsorships = $request->user()?->can('viewAny', Sponsorship::class) ?? false;
+
+        $relations = [
             'family:id,family_code,family_book_number,family_name,deceased_father_name,mother_name,mother_status,orphan_type,members_count,primary_phone,secondary_phone,area,address,status,notes',
             'guardians',
             'currentGuardian',
-            'sponsorships.sponsor:id,sponsor_code,full_name',
-            'sponsorships.ageBracket:id,name',
-            'sponsorships.rate:id,total_amount',
-        ]);
+        ];
+
+        if ($canViewSponsorships) {
+            $relations[] = 'sponsorships.sponsor:id,sponsor_code,full_name';
+            $relations[] = 'sponsorships.ageBracket:id,name';
+            $relations[] = 'sponsorships.rate:id,total_amount';
+        }
+
+        $orphan->load($relations);
+
+        $sponsorships = $canViewSponsorships
+            ? $orphan->sponsorships->map(fn (Sponsorship $s) => [
+                'id' => $s->id,
+                'sponsor_id' => $s->sponsor_id,
+                'sponsor_code' => $s->sponsor?->sponsor_code,
+                'sponsor_name' => $s->sponsor?->full_name,
+                'age_bracket_name' => $s->ageBracket?->name,
+                'rate_total' => $s->rate?->total_amount,
+                'sponsorship_type' => $s->sponsorship_type,
+                'duration_label' => $s->duration_label,
+                'start_date' => $s->start_date?->format('Y-m-d'),
+                'end_date' => $s->end_date?->format('Y-m-d'),
+                'status' => $s->status,
+                'end_reason' => $s->end_reason,
+                'notes' => $s->notes,
+            ])->values()->all()
+            : [];
 
         $familyPayload = null;
         $canViewFamilyNotes = false;
@@ -197,23 +223,11 @@ class OrphanController extends Controller
                     'effective_to' => $guardian->effective_to?->format('Y-m-d'),
                     'is_current' => $guardian->is_current,
                 ])->values()->all(),
-                'sponsorships' => $orphan->sponsorships->map(fn ($s) => [
-                    'id' => $s->id,
-                    'sponsor_id' => $s->sponsor_id,
-                    'sponsor_code' => $s->sponsor?->sponsor_code,
-                    'sponsor_name' => $s->sponsor?->full_name,
-                    'age_bracket_name' => $s->ageBracket?->name,
-                    'rate_total' => $s->rate?->total_amount,
-                    'sponsorship_type' => $s->sponsorship_type,
-                    'duration_label' => $s->duration_label,
-                    'start_date' => $s->start_date?->format('Y-m-d'),
-                    'end_date' => $s->end_date?->format('Y-m-d'),
-                    'status' => $s->status,
-                    'end_reason' => $s->end_reason,
-                ])->values()->all(),
+                'sponsorships' => $sponsorships,
             ],
             'canViewFamilyNotes' => $canViewFamilyNotes,
             'canTerminateBenefit' => $request->user()?->can('terminateBenefit', $orphan) ?? false,
+            'canViewSponsorships' => $canViewSponsorships,
         ]);
     }
 

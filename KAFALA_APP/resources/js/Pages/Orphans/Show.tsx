@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Ban, Pencil, UserPlus } from 'lucide-react';
 import {
+    Alert,
+    AnnualPaymentTimeline,
     Button,
     Card,
     Checkbox,
@@ -18,6 +20,17 @@ import {
     type Column,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
+import {
+    ORPHAN_SPONSORSHIP_STATUS_META,
+    PHASE_03_TIMELINE_NOTICE,
+    SPONSORSHIP_STATUS_META,
+    buildNeutralMonthlyItems,
+    extractSponsorshipYears,
+    filterSponsorshipsByYear,
+    formatContractValueSummary,
+    selectPrimaryOrphanSponsorship,
+    sortSponsorshipsChronologically,
+} from '@/lib/sponsorship-timeline';
 import type { SharedPageProps } from '@/types';
 import type { GuardianItem, OrphanDetail } from '@/types/families-orphans';
 
@@ -25,12 +38,14 @@ interface OrphanShowProps {
     orphan: OrphanDetail;
     canViewFamilyNotes: boolean;
     canTerminateBenefit: boolean;
+    canViewSponsorships: boolean;
 }
 
 export default function OrphanShow({
     orphan,
     canViewFamilyNotes,
     canTerminateBenefit,
+    canViewSponsorships,
 }: OrphanShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const permissions = auth.user?.permissions ?? [];
@@ -39,6 +54,7 @@ export default function OrphanShow({
     const canUpdateOrphan = hasPerm('orphans.update');
     const canAssignGuardian = hasPerm('guardians.create');
     const canUpdateGuardian = hasPerm('guardians.update');
+    const canViewSponsors = hasPerm('sponsors.view');
     const isTerminated = orphan.benefit_status === 'terminated';
 
     const [activeTab, setActiveTab] = useState('profile');
@@ -46,6 +62,27 @@ export default function OrphanShow({
     const [terminateOpen, setTerminateOpen] = useState(false);
     const [guardianOpen, setGuardianOpen] = useState(false);
     const [editingGuardian, setEditingGuardian] = useState<GuardianItem | null>(null);
+
+    const sortedSponsorships = useMemo(
+        () => sortSponsorshipsChronologically(orphan.sponsorships ?? []),
+        [orphan.sponsorships],
+    );
+    const availableYears = useMemo(
+        () => extractSponsorshipYears(sortedSponsorships),
+        [sortedSponsorships],
+    );
+    const [selectedYear, setSelectedYear] = useState<string>(() => availableYears[0] ?? String(new Date().getFullYear()));
+    const effectiveYear = availableYears.includes(selectedYear) ? selectedYear : availableYears[0];
+    const yearSponsorships = useMemo(
+        () => filterSponsorshipsByYear(sortedSponsorships, effectiveYear),
+        [sortedSponsorships, effectiveYear],
+    );
+    const primarySponsorship = useMemo(
+        () => selectPrimaryOrphanSponsorship(yearSponsorships),
+        [yearSponsorships],
+    );
+    const neutralMonths = useMemo(() => buildNeutralMonthlyItems(), []);
+    const orphanSponsorshipStatusMeta = ORPHAN_SPONSORSHIP_STATUS_META[orphan.sponsorship_status];
 
     const editForm = useForm({
         family_id: orphan.family_id,
@@ -228,6 +265,15 @@ export default function OrphanShow({
                                     </div>
                                 </div>
                                 <div>
+                                    <p className="text-xs text-muted-foreground">حالة الكفالة</p>
+                                    <div className="mt-1">
+                                        <StatusBadge
+                                            tone={orphanSponsorshipStatusMeta.tone}
+                                            label={orphanSponsorshipStatusMeta.label}
+                                        />
+                                    </div>
+                                </div>
+                                <div>
                                     <p className="text-xs text-muted-foreground">نوع اليتم (من الأسرة)</p>
                                     <p className="mt-1">
                                         {orphan.family
@@ -316,38 +362,129 @@ export default function OrphanShow({
                             </Card>
                         ),
                     },
-                    {
-                        id: 'sponsorships',
-                        label: 'سجل الكفالات',
-                        count: orphan.sponsorships?.length ?? 0,
-                        content: (
-                            <Card className="theme-card p-5">
-                                {!orphan.sponsorships || orphan.sponsorships.length === 0 ? (
-                                    <EmptyState title="لا توجد عقود كفالة" description="يمكن إضافة عقد كفالة جديد من صفحة الكفالات." />
-                                ) : (
-                                    <DataTable
-                                        columns={[
-                                            { key: 'sponsor', header: 'الكفيل', render: (r) => <span className="font-bold">{r.sponsor_name ?? '—'}</span> },
-                                            { key: 'rate', header: 'القيمة', render: (r) => <span className="font-numeral" dir="ltr">{r.rate_total ?? '—'}</span> },
-                                            { key: 'period', header: 'الفترة', render: (r) => <span className="font-numeral text-xs" dir="ltr">{r.start_date ?? '—'} → {r.end_date ?? 'مفتوح'}</span> },
-                                            {
-                                                key: 'status',
-                                                header: 'الحالة',
-                                                render: (r) => (
-                                                    <StatusBadge
-                                                        tone={r.status === 'active' ? 'active' : r.status === 'paused' ? 'warning' : 'error'}
-                                                        label={r.status === 'active' ? 'نشطة' : r.status === 'paused' ? 'موقوفة' : 'منتهية'}
-                                                    />
-                                                ),
-                                            },
-                                        ]}
-                                        data={orphan.sponsorships}
-                                        rowKey={(r) => String(r.id)}
-                                    />
-                                )}
-                            </Card>
-                        ),
-                    },
+                    ...(canViewSponsorships
+                        ? [
+                              {
+                                  id: 'sponsorships',
+                                  label: 'سجل الكفالات',
+                                  count: sortedSponsorships.length,
+                                  content: (
+                                      <div className="space-y-4">
+                                          <Card className="theme-card p-5 space-y-4">
+                                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                                  <h2 className="text-base font-bold text-foreground">
+                                                      الخط الزمني للكفالة السنوية
+                                                  </h2>
+                                                  <div className="w-28">
+                                                      <Select
+                                                          aria-label="سنة الكفالة"
+                                                          value={effectiveYear}
+                                                          onChange={(e) => setSelectedYear(e.target.value)}
+                                                          options={availableYears.map((y) => ({ value: y, label: y }))}
+                                                      />
+                                                  </div>
+                                              </div>
+
+                                              <Alert variant="info" title="هيكل العقد فقط — المرحلة 02">
+                                                  {PHASE_03_TIMELINE_NOTICE}
+                                              </Alert>
+
+                                              {primarySponsorship ? (
+                                                  <AnnualPaymentTimeline
+                                                      title={primarySponsorship.sponsor_name ?? '—'}
+                                                      subtitle={
+                                                          primarySponsorship.age_bracket_name
+                                                              ? `${orphan.full_name} — ${primarySponsorship.age_bracket_name}`
+                                                              : orphan.full_name
+                                                      }
+                                                      year={effectiveYear}
+                                                      months={neutralMonths}
+                                                      summary={formatContractValueSummary(primarySponsorship.rate_total)}
+                                                  />
+                                              ) : (
+                                                  <EmptyState
+                                                      title="لا يوجد عقد كفالة في هذه السنة"
+                                                      description="اختر سنة أخرى أو أضف عقد كفالة جديداً من صفحة الكفالات."
+                                                  />
+                                              )}
+                                          </Card>
+
+                                          <Card className="theme-card p-5 space-y-4">
+                                              <h2 className="text-base font-bold text-foreground">
+                                                  السجل التاريخي الكامل للكفالات ({sortedSponsorships.length})
+                                              </h2>
+                                              {sortedSponsorships.length === 0 ? (
+                                                  <EmptyState
+                                                      title="لا توجد عقود كفالة"
+                                                      description="يمكن إضافة عقد كفالة جديد من صفحة الكفالات."
+                                                  />
+                                              ) : (
+                                                  <DataTable
+                                                      columns={[
+                                                          {
+                                                              key: 'sponsor',
+                                                              header: 'الكفيل',
+                                                              render: (r) => (
+                                                                  <div className="space-y-0.5">
+                                                                      {canViewSponsors ? (
+                                                                          <button
+                                                                              type="button"
+                                                                              onClick={() => router.visit(`/sponsors/${r.sponsor_id}`)}
+                                                                              className="font-bold text-primary hover:underline cursor-pointer text-start"
+                                                                          >
+                                                                              {r.sponsor_name ?? '—'}
+                                                                          </button>
+                                                                      ) : (
+                                                                          <span className="font-bold">{r.sponsor_name ?? '—'}</span>
+                                                                      )}
+                                                                      <p className="text-[11px] text-muted-foreground font-numeral" dir="ltr">
+                                                                          {r.sponsor_code ?? '—'}
+                                                                      </p>
+                                                                  </div>
+                                                              ),
+                                                          },
+                                                          { key: 'bracket', header: 'الفئة العمرية', render: (r) => r.age_bracket_name ?? '—' },
+                                                          { key: 'type', header: 'النوع', render: (r) => (r.sponsorship_type === 'private' ? 'خاصة' : 'عامة') },
+                                                          { key: 'rate', header: 'قيمة العقد', render: (r) => <span className="font-numeral font-semibold" dir="ltr">{r.rate_total ?? '—'}</span> },
+                                                          {
+                                                              key: 'period',
+                                                              header: 'الفترة',
+                                                              render: (r) => (
+                                                                  <span className="font-numeral text-xs" dir="ltr">
+                                                                      {r.start_date ?? '—'} → {r.end_date ?? 'مفتوح'}
+                                                                  </span>
+                                                              ),
+                                                          },
+                                                          {
+                                                              key: 'status',
+                                                              header: 'الحالة',
+                                                              render: (r) => {
+                                                                  const meta = SPONSORSHIP_STATUS_META[r.status];
+                                                                  return <StatusBadge tone={meta.tone} label={meta.label} />;
+                                                              },
+                                                          },
+                                                          {
+                                                              key: 'details',
+                                                              header: 'السبب / ملاحظات',
+                                                              render: (r) => (
+                                                                  <div className="max-w-xs space-y-0.5 text-xs text-muted-foreground">
+                                                                      {r.end_reason && <p className="text-foreground">{r.end_reason}</p>}
+                                                                      {r.notes && <p>{r.notes}</p>}
+                                                                      {!r.end_reason && !r.notes && '—'}
+                                                                  </div>
+                                                              ),
+                                                          },
+                                                      ]}
+                                                      data={sortedSponsorships}
+                                                      rowKey={(r) => String(r.id)}
+                                                  />
+                                              )}
+                                          </Card>
+                                      </div>
+                                  ),
+                              },
+                          ]
+                        : []),
                 ]}
             />
 

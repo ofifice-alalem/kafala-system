@@ -40,6 +40,7 @@ export default function AlertsIndex({ alerts, filters }: AlertsIndexProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const permissions = auth.user?.permissions ?? [];
     const canManage = permissions.includes('*') || permissions.includes('alerts.manage');
+    const canViewOrphans = permissions.includes('*') || permissions.includes('orphans.view');
 
     const [statusFilter, setStatusFilter] = useState(filters.status ?? '');
     const [typeFilter, setTypeFilter] = useState(filters.alert_type ?? '');
@@ -83,7 +84,17 @@ export default function AlertsIndex({ alerts, filters }: AlertsIndexProps) {
             header: 'اليتيم',
             render: (row) => row.orphan ? (
                 <div className="space-y-0.5">
-                    <p className="font-semibold">{row.orphan.full_name}</p>
+                    {canViewOrphans ? (
+                        <button
+                            type="button"
+                            onClick={() => router.visit(`/orphans/${row.orphan!.id}`)}
+                            className="font-semibold text-primary hover:underline cursor-pointer text-start"
+                        >
+                            {row.orphan.full_name}
+                        </button>
+                    ) : (
+                        <p className="font-semibold">{row.orphan.full_name}</p>
+                    )}
                     <p className="text-[11px] text-muted-foreground font-numeral" dir="ltr">{row.orphan.orphan_code}</p>
                 </div>
             ) : '—',
