@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\SystemSettingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
+use App\Http\Controllers\OrphanController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -42,6 +43,23 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::patch('/families/{family}', [FamilyController::class, 'update'])
         ->middleware('permission:families.update')
         ->name('families.update');
+
+    // Orphans (Phase 01 S4 — non-destructive, no DELETE route)
+    Route::get('/orphans', [OrphanController::class, 'index'])
+        ->middleware('permission:orphans.view')
+        ->name('orphans.index');
+    Route::post('/orphans', [OrphanController::class, 'store'])
+        ->middleware('permission:orphans.create')
+        ->name('orphans.store');
+    Route::get('/orphans/{orphan}', [OrphanController::class, 'show'])
+        ->middleware('permission:orphans.view')
+        ->name('orphans.show');
+    Route::patch('/orphans/{orphan}', [OrphanController::class, 'update'])
+        ->middleware('permission:orphans.update')
+        ->name('orphans.update');
+    Route::post('/orphans/{orphan}/terminate-benefit', [OrphanController::class, 'terminateBenefit'])
+        ->middleware('permission:orphans.terminate_benefit')
+        ->name('orphans.terminate-benefit');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users
