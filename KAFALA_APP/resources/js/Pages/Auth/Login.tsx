@@ -65,22 +65,8 @@ export default function Login() {
                 />
             </div>
 
-            {/* Oversized Regency-style KAFALA watermark spanning across the seam */}
-            <div
-                aria-hidden="true"
-                dir="ltr"
-                className="pointer-events-none select-none hidden lg:flex items-center justify-center fixed inset-x-0 top-1/2 -translate-y-1/2 z-[1] overflow-hidden"
-            >
-                <span
-                    className="font-light tracking-[0.14em] text-[17vw] leading-none text-foreground/[0.03] whitespace-nowrap"
-                    style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-                >
-                    KAFALA
-                </span>
-            </div>
-
-            {/* Minimal header */}
-            <header className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-12 py-7 flex items-center justify-between">
+            {/* Minimal header with subtle architectural hairline */}
+            <header className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-12 py-5 border-b border-border/35 flex items-center justify-between">
                 <div className="flex items-center gap-3.5">
                     <span className="text-sm font-extrabold tracking-[0.18em] text-foreground">
                         كفالة
@@ -133,6 +119,7 @@ export default function Login() {
                                 error={Boolean(errors.login)}
                                 onChange={(e) => setData('login', e.target.value)}
                                 placeholder="admin"
+                                className="h-11 bg-background/70 backdrop-blur-sm border-border/90"
                             />
                         </FormField>
 
@@ -152,7 +139,7 @@ export default function Login() {
                                     error={Boolean(errors.password)}
                                     onChange={(e) => setData('password', e.target.value)}
                                     placeholder="••••••••"
-                                    className="pe-10"
+                                    className="h-11 pe-10 bg-background/70 backdrop-blur-sm border-border/90"
                                 />
                                 <button
                                     type="button"
@@ -187,6 +174,22 @@ export default function Login() {
                     </form>
                 </div>
             </main>
+
+            {/* Restrained architectural KAFALA signature band above footer */}
+            <div
+                aria-hidden="true"
+                dir="ltr"
+                className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-12 py-3 border-t border-border/30 flex items-center justify-between pointer-events-none select-none overflow-hidden"
+            >
+                <span className="hidden md:inline-block h-px flex-1 bg-border/30" />
+                <span
+                    className="font-light tracking-[0.55em] ps-[0.55em] mx-auto md:mx-10 text-[clamp(2rem,5.2vw,4.5rem)] leading-none text-foreground/20 whitespace-nowrap"
+                    style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+                >
+                    KAFALA
+                </span>
+                <span className="hidden md:inline-block h-px flex-1 bg-border/30" />
+            </div>
 
             {/* Corporate Footer (Taqniya Cloud signature) */}
             <footer className="relative z-10 w-full border-t border-border/60 bg-background/45 backdrop-blur-sm">
