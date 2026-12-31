@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\AgeBracket;
+use App\Models\Alert;
 use App\Models\AuditLog;
 use App\Models\Family;
 use App\Models\Guardian;
@@ -15,6 +16,7 @@ use App\Models\SponsorshipRate;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Policies\AgeBracketPolicy;
+use App\Policies\AlertPolicy;
 use App\Policies\AuditLogPolicy;
 use App\Policies\FamilyPolicy;
 use App\Policies\GuardianPolicy;
@@ -50,5 +52,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(SponsorshipRate::class, SponsorshipRatePolicy::class);
         Gate::policy(Sponsor::class, SponsorPolicy::class);
         Gate::policy(Sponsorship::class, SponsorshipPolicy::class);
+        Gate::policy(Alert::class, AlertPolicy::class);
     }
 }

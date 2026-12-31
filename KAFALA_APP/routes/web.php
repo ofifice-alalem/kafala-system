@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SystemSettingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AgeBracketController;
+use App\Http\Controllers\AlertController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\GuardianController;
@@ -135,6 +136,17 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/sponsorships/{sponsorship}/end', [SponsorshipController::class, 'end'])
         ->middleware('permission:sponsorships.update')
         ->name('sponsorships.end');
+
+    // Alerts (Phase 02 S4 — non-destructive, no DELETE route)
+    Route::get('/alerts', [AlertController::class, 'index'])
+        ->middleware('permission:alerts.view')
+        ->name('alerts.index');
+    Route::post('/alerts/generate', [AlertController::class, 'generate'])
+        ->middleware('permission:alerts.manage')
+        ->name('alerts.generate');
+    Route::patch('/alerts/{alert}/status', [AlertController::class, 'updateStatus'])
+        ->middleware('permission:alerts.manage')
+        ->name('alerts.update-status');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users

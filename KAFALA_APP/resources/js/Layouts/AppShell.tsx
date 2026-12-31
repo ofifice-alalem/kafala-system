@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { router, usePage } from '@inertiajs/react';
 import {
     Baby,
+    Bell,
     Coins,
     FileSignature,
     FileText,
@@ -93,6 +94,13 @@ const DEFAULT_NAV: ShellNavItem[] = [
         href: '/sponsorships',
         icon: <FileSignature className="h-4 w-4" />,
         permission: 'sponsorships.view',
+    },
+    {
+        id: 'alerts',
+        label: 'التنبيهات',
+        href: '/alerts',
+        icon: <Bell className="h-4 w-4" />,
+        permission: 'alerts.view',
     },
     {
         id: 'users',
