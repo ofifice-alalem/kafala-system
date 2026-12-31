@@ -19,6 +19,16 @@ class StoreRoleRequest extends FormRequest
         'reverse',
         'print',
         'export',
+        'families.view',
+        'families.create',
+        'families.update',
+        'orphans.view',
+        'orphans.create',
+        'orphans.update',
+        'orphans.terminate_benefit',
+        'guardians.view',
+        'guardians.create',
+        'guardians.update',
     ];
 
     public function authorize(): bool

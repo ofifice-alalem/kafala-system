@@ -136,6 +136,44 @@ class AdminPagesTest extends TestCase
         $this->assertDatabaseCount('audit_logs', 0);
     }
 
+    public function test_role_validation_accepts_phase_01_permission_keys_and_preserves_generic_keys(): void
+    {
+        $admin = $this->createAdmin();
+        $this->actingAs($admin);
+
+        $phase01Keys = [
+            'view',
+            'create',
+            'update',
+            'families.view',
+            'families.create',
+            'families.update',
+            'orphans.view',
+            'orphans.create',
+            'orphans.update',
+            'orphans.terminate_benefit',
+            'guardians.view',
+            'guardians.create',
+            'guardians.update',
+        ];
+
+        $this->post('/roles', [
+            'code' => 'phase01_registrar',
+            'name' => 'مسجل أيتام تجريبي',
+            'permissions' => $phase01Keys,
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $role = Role::where('code', 'phase01_registrar')->firstOrFail();
+        $this->assertSame($phase01Keys, $role->permissions);
+
+        $this->patch("/roles/{$role->id}", [
+            'name' => 'مسجل أيتام محدّث',
+            'permissions' => ['view', 'families.view', 'orphans.view'],
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame(['view', 'families.view', 'orphans.view'], $role->fresh()->permissions);
+    }
+
     public function test_role_deletion_protects_system_roles_and_assigned_custom_roles(): void
     {
         $admin = $this->createAdmin();

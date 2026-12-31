@@ -8,12 +8,12 @@
 
 - **Goal:** Implement independent family, orphan, and historical guardian management with permanent unique codes, multi-field search, and non-destructive benefit termination.
 - **In Scope:**
-  - Migrations & models: `families`, `orphans`, `guardians` (plus temporary nullable FK link for `age_brackets` handled cleanly in order).
+  - Models & factories: `families`, `orphans`, `guardians` (reusing the pre-migrated Phase 00 schema — **no new migrations required** unless a verified schema gap is documented).
   - Immutable auto-generated `family_code` and `orphan_code` (`BR-02`).
-  - Historical guardian assignment (auto-closes previous guardian `effective_to` and `is_current=false`) (`BR-04`).
+  - Historical guardian assignment (auto-closes previous guardian `effective_to` and `is_current=false`; forbidding closing the current guardian without replacement unless `benefit_status = 'terminated'`) (`BR-04`).
   - Search by orphan name, `orphan_code`, `national_id`, `legacy_serial`, `family_book_number`, deceased father name, mother/guardian name, phone, family name, and area.
   - Full support for `orphan_type` (`father_deceased` / `both_parents_deceased`), `is_foreign`, `birth_order`, `family_book_number`, and `members_count`.
-  - Non-destructive benefit termination with date & reason (`BR-03`, `BR-08`).
+  - Non-destructive benefit termination with date & reason, flagging remaining un-disbursed orphan balance for settlement review (`0.00` until Phases 03/04) (`BR-03`, `BR-08`).
   - React screens for families list/details, orphans list/profile (with `Tabs`), and guardian history.
 - **Out of Scope:** Sponsors, sponsorships, rates, receipts, disbursements, expenses, and in-kind aid.
 
@@ -40,11 +40,22 @@
 ## 5. Data, Security, and Contract Impact
 
 - **Data / Schema:** Uses pre-migrated `families`, `orphans`, and `guardians` tables (`DATABASE.md` 10–12, already migrated in `phase_00` including `FK` on `orphans.current_age_bracket_id`). Enforce `UNIQUE (orphan_code)`, `UNIQUE (family_code)`, and `UNIQUE (orphan_id, active_guardian_key)`.
-- **Security:** Permission-gated access (`families.*`, `orphans.*`, `guardians.*`); protect sensitive social/family notes from unauthorized roles.
+- **Security:**
+  - Phase 01 permission keys (added to `StoreRoleRequest::ALLOWED_PERMISSIONS` and `RoleSeeder` while preserving all existing generic Phase 00 keys): `families.view`, `families.create`, `families.update`, `orphans.view`, `orphans.create`, `orphans.update`, `orphans.terminate_benefit`, `guardians.view`, `guardians.create`, `guardians.update`.
+  - **`families.notes` field-level protection:** Allowed for `system_admin` and `orphan_registrar` **only** (denied for `management_auditor` by default). Enforce server-side: exclude `notes` from Inertia props on reads, and explicitly reject crafted `notes` mutations in `StoreFamilyRequest` / `UpdateFamilyRequest` for unauthorized users.
 - **Routes:** `/families`, `/orphans`, `/orphans/{orphan}/terminate-benefit`, `/orphans/{orphan}/guardians`.
 - **UI Reuse:** `DataTable`, `Pagination`, `Tabs`, `Drawer` (filter), `Dialog`, `FormField`, `DatePicker`, `Select`, `StatusBadge`, `Avatar`.
 
-## 6. Acceptance Criteria
+## 6. Execution Slices *(check off sequentially as each passes verification)*
+
+- [ ] **S1 — Models, Code Generators & Immutability:** `Family`, `Orphan`, `Guardian` models, factories, transaction-safe `family_code` / `orphan_code` generators, and `BR-02` immutability guards with tests.
+- [ ] **S2 — Policies, RBAC Keys & Navigation:** `RoleSeeder` updates for the 10 Phase 01 keys (preserving generic keys), `FamilyPolicy`/`OrphanPolicy`/`GuardianPolicy` (incl. `families.notes` read/write policy), and `AppShell` links (`الأسر`, `الأيتام`).
+- [ ] **S3 — Families CRUD & Multi-Child Creation:** `FamilyController`, `StoreFamilyRequest`, `UpdateFamilyRequest` (enforcing `families.notes` protection), atomic multi-child creation, nullable optional fields (`AC2`), paginated search, and `AuditLogger`.
+- [ ] **S4 — Orphans CRUD, Rich Search & Benefit Termination:** `OrphanController`, `StoreOrphanRequest`, `UpdateOrphanRequest`, `TerminateOrphanBenefitRequest`, computed dynamic age, rich paginated search (`AC3`), and non-destructive `POST /orphans/{orphan}/terminate-benefit` (`BR-03`, `BR-08`).
+- [ ] **S5 — Historical Guardians Service & Routes:** `GuardianService` / `GuardianController`, `StoreGuardianRequest`, atomic guardian swap with `lockForUpdate()` on `orphans` row (`BR-04`), forbidding closing current guardian without replacement unless `terminated`, and `AuditLogger`.
+- [ ] **S6 — MIRAGE UI Pages & Integration Verification:** `Families/Index`, `Families/Show`, `Orphans/Index` (filter `Drawer`), `Orphans/Show` (`Tabs`, guardian swap, benefit termination), Vitest + PHPUnit + `typecheck` + `build` + Verification Log.
+
+## 7. Acceptance Criteria
 
 - [ ] **AC1 (R1):** Family with 4 children stores 4 independent orphan rows with unique `orphan_code` values that cannot be mutated.
 - [ ] **AC2 (R2):** Optional family fields accept `null` and can be updated later cleanly.
@@ -52,22 +63,22 @@
 - [ ] **AC4 (R4):** Changing guardian inside a transaction marks the old guardian `is_current=false` with `effective_to` set, and creates the new `is_current=true` guardian.
 - [ ] **AC5 (R5):** No hard-delete route exists; terminating benefit retains full record and writes an `audit_logs` entry.
 
-## 7. Required Tests & Verification
+## 8. Required Tests & Verification
 
-- **Feature tests:** Unique code enforcement, multi-child family creation, multi-field search accuracy, guardian chain swap atomicity, termination without delete, unauthorized `403` checks.
+- **Feature tests:** Unique code enforcement, multi-child family creation, multi-field search accuracy, guardian chain swap atomicity (`BR-04`), termination without delete (`BR-08`), `families.notes` server-side read/write protection (incl. `management_auditor` denied), and unauthorized `403` checks.
 
-## 8. Review Checklist
+## 9. Review Checklist
 
 - [ ] All requirements and acceptance criteria verified with evidence.
 - [ ] Transactions wrap guardian replacement cleanly.
 - [ ] Unbounded queries prevented (pagination enforced).
 - [ ] Actual diff stays strictly within allowed boundaries.
 
-## 9. Completion Conditions
+## 10. Completion Conditions
 
 Phase may be marked `DONE` only when all criteria and checklist items are verified with zero open `Critical`/`Major` findings.
 
-## 10. Verification Log
+## 11. Verification Log
 
 - **Checks run:** `<pending>`
 - **Verdict:** `<pending>`
