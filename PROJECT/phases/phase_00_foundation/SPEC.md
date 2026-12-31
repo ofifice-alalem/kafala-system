@@ -47,7 +47,7 @@
 ## 6. Execution Slices *(check off sequentially as each passes verification)*
 
 - [ ] **S1 — Bootstrap:** Initialize Laravel + Inertia.js + React + TypeScript and verify dev server + build.
-- [ ] **S2 — Full Schema & Seeders:** Create and migrate **all 25 tables (`DATABASE.md` 1–25)** in topological order (verify `migrate:fresh`), plus seeders for `roles`, `users`, `payment_methods`, and `system_settings`.
+- [x] **S2 — Full Schema & Seeders:** Create and migrate **all 25 tables (`DATABASE.md` 1–25)** in topological order (verify `migrate:fresh`), plus seeders for `roles`, `users`, `payment_methods`, and `system_settings`.
 - [ ] **S3 — Auth & Session:** Implement rate-limited login/logout, CSRF protection, and `HandleInertiaRequests` shared props.
 - [ ] **S4 — RBAC & Audit:** Add permission Policies/middleware and centralized `AuditLogger` helper (no secrets logged).
 - [ ] **S5 — MIRAGE Shell:** Wire `AppLayout`, `Sidebar`, `Header`, `Avatar`, `DropdownMenu`, Light/Dark theme, and `ToastContainer`.
