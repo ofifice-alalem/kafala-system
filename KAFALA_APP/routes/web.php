@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SystemSettingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\FamilyController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -27,6 +28,20 @@ Route::middleware(['auth', 'active'])->group(function () {
     })->name('dashboard');
 
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+
+    // Families (Phase 01 S3 — non-destructive, no DELETE route)
+    Route::get('/families', [FamilyController::class, 'index'])
+        ->middleware('permission:families.view')
+        ->name('families.index');
+    Route::post('/families', [FamilyController::class, 'store'])
+        ->middleware('permission:families.create')
+        ->name('families.store');
+    Route::get('/families/{family}', [FamilyController::class, 'show'])
+        ->middleware('permission:families.view')
+        ->name('families.show');
+    Route::patch('/families/{family}', [FamilyController::class, 'update'])
+        ->middleware('permission:families.update')
+        ->name('families.update');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users
