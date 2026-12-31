@@ -1,7 +1,7 @@
 # SPEC.md — Phase 00: Foundation, Auth, RBAC & UI Shell
 
 - **Phase:** `phase_00_foundation`
-- **Status:** `APPROVED`
+- **Status:** `IN_REVIEW`
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -80,6 +80,13 @@ Phase may be marked `DONE` only when all criteria and checklist items are verifi
 
 ## 11. Verification Log
 
-- **Checks run:** `<pending>`
-- **Verdict:** `<pending>`
-- **Notes / Open items:** `<pending>`
+- **Checks run:**
+  - `php artisan test`: passed (36/36 tests, 287 assertions, 3785ms)
+  - `php artisan migrate:status`: all 28 migrations (`1–25` domain + 3 Laravel infra) `[1] Ran`
+  - MariaDB read-only counts: `roles=6`, `users=1`, `payment_methods=3`, `system_settings=5`
+  - `npm run typecheck`: 0 errors
+  - `npm test -- --run`: passed (4 files, 10/10 tests including `Settings/Index.test.tsx`)
+  - `npm run build`: succeeded in 6.89s (`app-DOYCmGFu.js` 512.78 kB, `app-Dme7n2RY.css` 56.49 kB)
+  - Hygiene: `git ls-files KAFALA_APP/.env` empty, raw hex grep in `resources/js/` returned `NONE`, `FRAMEWORK/` and `DESIGN_SYSTEM/` unchanged
+- **Verdict:** `IN_REVIEW` (awaiting final post-execution S7 REVIEW before marking `S7`/`AC1–AC5`/`DONE`)
+- **Notes / Open items:** Non-blocking Vite chunk size warning (`>500 kB`). Optional cleanup deferred: unused `public/images/login-hero.jpg`, `resources/views/welcome.blade.php`, moving `UserSeeder` `env()` reads to `config/` before `config:cache`, and CSP nonce for inline theme boot script.
