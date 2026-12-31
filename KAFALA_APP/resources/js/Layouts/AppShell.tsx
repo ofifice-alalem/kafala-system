@@ -4,6 +4,7 @@ import {
     Baby,
     Coins,
     FileText,
+    HandHeart,
     Home,
     Layers,
     LayoutDashboard,
@@ -77,6 +78,13 @@ const DEFAULT_NAV: ShellNavItem[] = [
         href: '/sponsorship-rates',
         icon: <Coins className="h-4 w-4" />,
         permission: 'rates.view',
+    },
+    {
+        id: 'sponsors',
+        label: 'الكفلاء',
+        href: '/sponsors',
+        icon: <HandHeart className="h-4 w-4" />,
+        permission: 'sponsors.view',
     },
     {
         id: 'users',

@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\GuardianController;
 use App\Http\Controllers\OrphanController;
+use App\Http\Controllers\SponsorController;
 use App\Http\Controllers\SponsorshipRateController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -102,6 +103,20 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/sponsorship-rates/{rate}/approve', [SponsorshipRateController::class, 'approve'])
         ->middleware('permission:rates.approve')
         ->name('sponsorship-rates.approve');
+
+    // Sponsors (Phase 02 S2 — non-destructive, no DELETE route)
+    Route::get('/sponsors', [SponsorController::class, 'index'])
+        ->middleware('permission:sponsors.view')
+        ->name('sponsors.index');
+    Route::post('/sponsors', [SponsorController::class, 'store'])
+        ->middleware('permission:sponsors.create')
+        ->name('sponsors.store');
+    Route::get('/sponsors/{sponsor}', [SponsorController::class, 'show'])
+        ->middleware('permission:sponsors.view')
+        ->name('sponsors.show');
+    Route::patch('/sponsors/{sponsor}', [SponsorController::class, 'update'])
+        ->middleware('permission:sponsors.update')
+        ->name('sponsors.update');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users
