@@ -50,7 +50,7 @@
 - [x] **S2 — Full Schema & Seeders:** Create and migrate **all 25 tables (`DATABASE.md` 1–25)** in topological order (verify `migrate:fresh`), plus seeders for `roles`, `users`, `payment_methods`, and `system_settings`.
 - [x] **S3 — Auth & Session:** Implement rate-limited login/logout, CSRF protection, and `HandleInertiaRequests` shared props.
 - [x] **S4 — RBAC & Audit:** Add permission Policies/middleware and centralized `AuditLogger` helper (no secrets logged).
-- [ ] **S5 — MIRAGE Shell:** Wire `AppLayout`, `Sidebar`, `Header`, `Avatar`, `DropdownMenu`, Light/Dark theme, and `ToastContainer`.
+- [x] **S5 — MIRAGE Shell:** Wire `AppLayout`, `Sidebar`, `Header`, `Avatar`, `DropdownMenu`, Light/Dark theme, and `ToastContainer`.
 - [ ] **S6 — Admin Pages:** Build users, roles, payment methods, settings, and audit-logs Inertia pages.
 - [ ] **S7 — Integration Verification:** Run full feature tests, frontend type-check/build, and confirm clean diff.
 

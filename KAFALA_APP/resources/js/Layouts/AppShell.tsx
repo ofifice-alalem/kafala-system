@@ -1,83 +1,255 @@
-import React, { useEffect, useState } from 'react';
-import { LayoutDashboard, Moon, Sun } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router, usePage } from '@inertiajs/react';
+import {
+    FileText,
+    LayoutDashboard,
+    LogOut,
+    Moon,
+    Settings,
+    Shield,
+    Sun,
+    Users,
+} from 'lucide-react';
 import {
     AppLayout,
+    Avatar,
+    DropdownMenu,
     Footer,
     Header,
     IconButton,
     Sidebar,
+    ToastContainer,
+    type AlertVariant,
     type NavItem,
+    type ToastItem,
 } from '@/Components/Mirage';
+import { applyTheme, getInitialDark } from '@/lib/theme';
+import type { SharedPageProps } from '@/types';
+
+interface ShellNavItem extends NavItem {
+    href: string;
+    adminOnly?: boolean;
+}
+
+const DEFAULT_NAV: ShellNavItem[] = [
+    {
+        id: 'dashboard',
+        label: 'لوحة التحكم',
+        href: '/dashboard',
+        icon: <LayoutDashboard className="h-4 w-4" />,
+    },
+    {
+        id: 'users',
+        label: 'المستخدمون',
+        href: '/users',
+        icon: <Users className="h-4 w-4" />,
+        adminOnly: true,
+    },
+    {
+        id: 'roles',
+        label: 'الأدوار والصلاحيات',
+        href: '/roles',
+        icon: <Shield className="h-4 w-4" />,
+        adminOnly: true,
+    },
+    {
+        id: 'settings',
+        label: 'الإعدادات',
+        href: '/settings',
+        icon: <Settings className="h-4 w-4" />,
+        adminOnly: true,
+    },
+    {
+        id: 'audit-logs',
+        label: 'سجل المراجعة',
+        href: '/audit-logs',
+        icon: <FileText className="h-4 w-4" />,
+        adminOnly: true,
+    },
+];
+
+const TOAST_DURATION_MS = 3600;
 
 export interface AppShellProps {
     title: string;
     appName?: string;
-    navItems?: NavItem[];
     activeNavId?: string;
-    onSelectNav?: (id: string) => void;
     headerActions?: React.ReactNode;
     children: React.ReactNode;
 }
 
-const DEFAULT_NAV: NavItem[] = [
-    {
-        id: 'validation',
-        label: 'التحقق من نظام التصميم',
-        icon: <LayoutDashboard className="h-4 w-4" />,
-    },
-];
-
 export const AppShell: React.FC<AppShellProps> = ({
     title,
     appName = 'KAFALA',
-    navItems = DEFAULT_NAV,
-    activeNavId = 'validation',
-    onSelectNav,
+    activeNavId = 'dashboard',
     headerActions,
     children,
 }) => {
+    const { props } = usePage<SharedPageProps>();
+    const user = props.auth?.user ?? null;
+    const flash = props.flash ?? {};
+    const isSystemAdmin = user?.role?.code === 'system_admin';
+
     const [mobileOpen, setMobileOpen] = useState(false);
-    const [dark, setDark] = useState(false);
+    const [dark, setDark] = useState<boolean>(() => getInitialDark());
+    const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+    const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+    const lastFlashSignatureRef = useRef<string>('');
+    const toastSeqRef = useRef<number>(0);
 
     useEffect(() => {
-        document.documentElement.classList.toggle('dark', dark);
+        applyTheme(dark);
     }, [dark]);
 
-    return (
-        <AppLayout
-            sidebar={
-                <Sidebar
-                    brand={appName}
-                    subtitle="منظومة كفالة الأيتام"
-                    items={navItems}
-                    activeId={activeNavId}
-                    onSelect={(id) => onSelectNav?.(id)}
-                    mobileOpen={mobileOpen}
-                    onCloseMobile={() => setMobileOpen(false)}
-                />
+    const dismissToast = useCallback((id: string) => {
+        const timer = timersRef.current.get(id);
+        if (timer !== undefined) {
+            clearTimeout(timer);
+            timersRef.current.delete(id);
+        }
+        setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, []);
+
+    useEffect(() => {
+        const entries: Array<{ title: string; variant: AlertVariant }> = [];
+
+        if (flash.success) {
+            entries.push({ title: flash.success, variant: 'success' });
+        }
+        if (flash.error) {
+            entries.push({ title: flash.error, variant: 'destructive' });
+        }
+        if (flash.warning) {
+            entries.push({ title: flash.warning, variant: 'warning' });
+        }
+        if (flash.info) {
+            entries.push({ title: flash.info, variant: 'info' });
+        }
+
+        if (entries.length === 0) {
+            lastFlashSignatureRef.current = '';
+            return;
+        }
+
+        const signature = JSON.stringify(entries);
+        if (signature === lastFlashSignatureRef.current) {
+            return;
+        }
+        lastFlashSignatureRef.current = signature;
+
+        const created: ToastItem[] = entries.map((entry) => {
+            toastSeqRef.current += 1;
+            return {
+                id: `toast-${toastSeqRef.current}`,
+                title: entry.title,
+                variant: entry.variant,
+                durationMs: TOAST_DURATION_MS,
+            };
+        });
+
+        setToasts((prev) => [...prev, ...created]);
+
+        created.forEach((toast) => {
+            const timer = setTimeout(() => {
+                dismissToast(toast.id);
+            }, toast.durationMs ?? TOAST_DURATION_MS);
+            timersRef.current.set(toast.id, timer);
+        });
+    }, [flash.success, flash.error, flash.warning, flash.info, dismissToast]);
+
+    useEffect(() => {
+        const timers = timersRef.current;
+        return () => {
+            timers.forEach((timer) => clearTimeout(timer));
+            timers.clear();
+        };
+    }, []);
+
+    const navItems = useMemo(
+        () => DEFAULT_NAV.filter((item) => !item.adminOnly || isSystemAdmin),
+        [isSystemAdmin],
+    );
+
+    const handleSelectNav = (id: string) => {
+        const target = navItems.find((item) => item.id === id);
+        if (target) {
+            router.visit(target.href);
+        }
+    };
+
+    const userMenu = user ? (
+        <DropdownMenu
+            align="end"
+            trigger={
+                <button
+                    type="button"
+                    aria-label="قائمة الحساب"
+                    className="inline-flex items-center gap-2 rounded-[var(--radius-control)] p-1 hover:bg-secondary/60 transition-colors cursor-pointer"
+                >
+                    <Avatar name={user.name} size="sm" />
+                </button>
             }
             header={
-                <Header
-                    title={title}
-                    onOpenMobileMenu={() => setMobileOpen(true)}
-                    actions={
-                        <>
-                            {headerActions}
-                            <IconButton
-                                variant="outline"
-                                size="sm"
-                                label="تبديل الوضع اللوني"
-                                onClick={() => setDark((prev) => !prev)}
-                            >
-                                {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                            </IconButton>
-                        </>
-                    }
-                />
+                <div className="px-3 py-2 border-b border-border">
+                    <p className="text-xs font-bold text-foreground truncate">{user.name}</p>
+                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                        {user.role?.name ?? user.email}
+                    </p>
+                </div>
             }
-            footer={<Footer text="منظومة كفالة الأيتام — بيئة التحضير والتحقق" />}
-        >
-            {children}
-        </AppLayout>
+            items={[
+                {
+                    id: 'logout',
+                    label: 'تسجيل الخروج',
+                    icon: <LogOut className="h-4 w-4" />,
+                    destructive: true,
+                    onSelect: () => router.post('/logout'),
+                },
+            ]}
+        />
+    ) : null;
+
+    return (
+        <>
+            <AppLayout
+                sidebar={
+                    <Sidebar
+                        brand={appName}
+                        subtitle="منظومة كفالة الأيتام"
+                        items={navItems}
+                        activeId={activeNavId}
+                        onSelect={handleSelectNav}
+                        mobileOpen={mobileOpen}
+                        onCloseMobile={() => setMobileOpen(false)}
+                    />
+                }
+                header={
+                    <Header
+                        title={title}
+                        onOpenMobileMenu={() => setMobileOpen(true)}
+                        actions={
+                            <>
+                                {headerActions}
+                                <IconButton
+                                    variant="outline"
+                                    size="sm"
+                                    label={dark ? 'الوضع الفاتح' : 'الوضع الداكن'}
+                                    onClick={() => setDark((prev) => !prev)}
+                                >
+                                    {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                                </IconButton>
+                                {userMenu}
+                            </>
+                        }
+                    />
+                }
+                footer={<Footer text="منظومة كفالة الأيتام" />}
+            >
+                {children}
+            </AppLayout>
+
+            <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+        </>
     );
 };

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import Login from './Login';
+import { THEME_STORAGE_KEY } from '@/lib/theme';
 
 vi.mock('@inertiajs/react', () => ({
     Head: ({ title }: { title: string }) => <title>{title}</title>,
@@ -17,6 +18,7 @@ vi.mock('@inertiajs/react', () => ({
 
 describe('Login page MIRAGE Architectural Editorial Split', () => {
     beforeEach(() => {
+        window.localStorage.clear();
         document.documentElement.classList.remove('dark');
     });
 
@@ -29,20 +31,22 @@ describe('Login page MIRAGE Architectural Editorial Split', () => {
         expect(container.querySelector('img[src="/images/login-arch-dark.jpg"]')).not.toBeNull();
     });
 
-    it('renders accessible RTL form fields and toggles light/dark modes', async () => {
+    it('renders accessible RTL form fields and persists kafala_theme across toggles', async () => {
         const user = userEvent.setup();
+        window.localStorage.setItem(THEME_STORAGE_KEY, 'not-valid');
         render(<Login />);
 
+        expect(document.documentElement.classList.contains('dark')).toBe(false);
         expect(screen.getByLabelText(/البريد الإلكتروني أو اسم المستخدم/)).toBeInTheDocument();
         expect(screen.getByLabelText(/^كلمة المرور/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'دخول' })).toBeInTheDocument();
 
-        const toggle = screen.getByRole('button', { name: 'الوضع الداكن' });
-        await user.click(toggle);
+        await user.click(screen.getByRole('button', { name: 'الوضع الداكن' }));
         expect(document.documentElement.classList.contains('dark')).toBe(true);
+        expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
 
-        const lightToggle = screen.getByRole('button', { name: 'الوضع الفاتح' });
-        await user.click(lightToggle);
+        await user.click(screen.getByRole('button', { name: 'الوضع الفاتح' }));
         expect(document.documentElement.classList.contains('dark')).toBe(false);
+        expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
     });
 });

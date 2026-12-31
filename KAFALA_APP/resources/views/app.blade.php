@@ -13,6 +13,21 @@
             rel="stylesheet"
         />
 
+        <script>
+            (function () {
+                try {
+                    var stored = window.localStorage.getItem('kafala_theme');
+                    if (stored === 'dark') {
+                        document.documentElement.classList.add('dark');
+                    } else if (stored === 'light') {
+                        document.documentElement.classList.remove('dark');
+                    }
+                } catch (e) {
+                    // Safe fallback to Light Editorial
+                }
+            })();
+        </script>
+
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx'])
         @inertiaHead

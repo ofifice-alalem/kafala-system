@@ -2,12 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { Head, useForm } from '@inertiajs/react';
 import { Eye, EyeOff, Moon, Phone, Sun } from 'lucide-react';
 import { Alert, Button, Checkbox, FormField, IconButton, Input } from '@mirage/components';
+import { applyTheme, getInitialDark } from '@/lib/theme';
 
 export default function Login() {
     const [showPassword, setShowPassword] = useState(false);
-    const [isDark, setIsDark] = useState(() =>
-        typeof document !== 'undefined' && document.documentElement.classList.contains('dark'),
-    );
+    const [isDark, setIsDark] = useState<boolean>(() => getInitialDark());
 
     const { data, setData, post, processing, errors, reset } = useForm({
         login: '',
@@ -18,9 +17,7 @@ export default function Login() {
     const toggleTheme = () => {
         const next = !isDark;
         setIsDark(next);
-        if (typeof document !== 'undefined') {
-            document.documentElement.classList.toggle('dark', next);
-        }
+        applyTheme(next);
     };
 
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
