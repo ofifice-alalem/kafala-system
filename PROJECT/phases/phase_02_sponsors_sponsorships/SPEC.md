@@ -10,8 +10,8 @@
 - **In Scope:**
   - Models & factories for **pre-migrated** tables (already created in `phase_00` `S2` — **do NOT recreate any table**): `age_brackets`, `sponsorship_rates`, `sponsors`, `sponsorships`, `alerts`.
   - Targeted forward migrations **only where genuinely required** (preserving all historical migrations untouched):
-    - `sponsorship_rates` approval tracking to enforce `B8` separation of duties (`created_by`, nullable `approved_by`, `approved_at`).
-    - `alerts` concurrency-safe deduplication constraint (generated `active_alert_key` + `UNIQUE`, mirroring `guardians.active_guardian_key` and `receipt_items.active_collection_key`).
+    - `sponsorship_rates` (`S1`): enforce `B8` separation of duties with `created_by` (immutable, server-assigned), `last_modified_by` (tracks last actor editing a pending version; **do not** rely on `updated_at`), nullable `approved_by`, and nullable `approved_at`.
+    - `alerts` (`S4`): enforce concurrency-safe deduplication with a non-null-safe stored generated `active_alert_key` (`VARCHAR(191)`) + `UNIQUE` index (safe against `NULL` bypass in both MariaDB `10.11` and SQLite `:memory:`).
   - Configurable age brackets & gender eligibility rules (`B1`, `B7`) with zero hardcoded ranges, amounts, or continuation limits.
   - Effective-dated rate versioning enforcing exact decimal `total_amount = orphan_share + association_share` (`bccomp`/`bcadd`, never floats) (`BR-09`, `B1`, `B2`) and single-level creator-≠-approver separation of duties (`B8`).
   - Dynamic permission-based RBAC configurable solely by `system_admin` (`B3`, `B4`, `B10`).
@@ -56,8 +56,17 @@
   - Pre-migrated tables reused: `age_brackets` (`000004`), `sponsorship_rates` (`000005`, **`UPDATED_AT = null`**), `sponsors` (`000013`), `sponsorships` (`000014`), `alerts` (`000022`).
   - Tables preserved untouched (Phase 05): `expense_categories` (`000006`), `sponsorship_rate_items` (`000007`).
   - **Required targeted forward migrations (to be implemented only during `EXECUTE`, never editing historical migrations):**
-    1. `sponsorship_rates` (`S1`): support `B8` separation of duties by tracking creator/modifier (`created_by`, nullable `approved_by`, `approved_at`) so pending versions cannot be self-approved.
-    2. `alerts` (`S4`): add concurrency-safe deduplication constraint via generated `active_alert_key` (`CASE WHEN status = 'open' THEN ... ELSE NULL END`, MariaDB + SQLite compatible) + `UNIQUE` index so concurrent Scheduler/manual runs cannot create duplicate open alerts.
+    1. `sponsorship_rates` (`S1`, preserving `UPDATED_AT = null`):
+       - Add `created_by` (`nullable` FK → `users.id` `RESTRICT` for legacy-row safety; always required and **server-assigned** from the authenticated user on new records, **`prohibited`** from client input, **immutable** after creation).
+       - Add `last_modified_by` (`nullable` FK → `users.id` `RESTRICT`; set server-side to the authenticated actor on creation and on every edit to a **pending** version; **`prohibited`** from client input).
+       - Make `approved_by` (`users.id` `RESTRICT`) **nullable** and add `approved_at` (`nullable` timestamp).
+       - **Approval lifecycle (`B8`):** Creating or editing a pending rate version **never** closes the previous approved rate's `effective_to`. On `POST /sponsorship-rates/{rate}/approve`, inside `DB::transaction()`: lock parent `age_brackets` row (`lockForUpdate()`) first, then lock target `sponsorship_rates` row (`lockForUpdate()`); reject if already approved; reject with `403` if `actor_id === created_by` or `actor_id === last_modified_by`; only on successful approval close the previous approved active rate's `effective_to` (`new.effective_from - 1 day`) and set `approved_by` / `approved_at`. Once approved (`approved_by IS NOT NULL`), financial fields are immutable (changes require a new version). `SponsorshipService` rejects any rate where `approved_by IS NULL` (`422`).
+    2. `alerts` (`S4`, reusing existing `000022` — **never recreating it**):
+       - Do **not** alter `orphan_id`, `sponsorship_id`, `expense_category_id`, or `due_date` to `NOT NULL` globally, because future Phase 03/05 alert types (`overdue_payment`, `budget_overrun`) legitimately leave unrelated columns `NULL`.
+       - Add stored generated `active_alert_key` (`VARCHAR(191)`, `UNIQUE` index `alerts_active_unique_key`) encoding non-colliding sentinels (`0` for auto-increment IDs `>= 1`, `'NONE'` for missing `due_date` — avoiding MariaDB `NO_ZERO_DATE` coercion issues) **only when `status = 'open'`** (evaluates to `NULL` when `acknowledged`/`resolved`, allowing history & re-creation):
+         - MariaDB `10.11`: `CASE WHEN status = 'open' THEN CONCAT(alert_type, ':', COALESCE(orphan_id, 0), ':', COALESCE(sponsorship_id, 0), ':', COALESCE(expense_category_id, 0), ':', COALESCE(CAST(due_date AS CHAR), 'NONE')) ELSE NULL END`
+         - SQLite `:memory:` (driver branch in migration): `CASE WHEN status = 'open' THEN alert_type || ':' || COALESCE(orphan_id, 0) || ':' || COALESCE(sponsorship_id, 0) || ':' || COALESCE(expense_category_id, 0) || ':' || COALESCE(due_date, 'NONE') ELSE NULL END`
+       - The DB `UNIQUE` constraint is the final concurrency guard. `AlertGenerationService` catches unique-constraint conflicts (SQLSTATE `23000` / MariaDB `1062` / SQLite `19`) and treats them as idempotent skips without aborting batch runs.
 - **Security (Dynamic RBAC per `B3`, `B4`, `B10`):**
   - Add Phase 02 permission keys to `StoreRoleRequest::ALLOWED_PERMISSIONS` (preserving all Phase 00 & Phase 01 keys):
     - `age_brackets.view`, `age_brackets.manage`
@@ -81,15 +90,19 @@
 ## 7. Acceptance Criteria
 
 - [ ] **AC1 (R1):** One sponsor can sponsor two or more orphans simultaneously with separate contract rows.
-- [ ] **AC2 (R2, B1, B2, B8):** Rate update rejects mismatched `orphan_share + association_share != total_amount` (`422`) using exact decimal math, preserves old rate versions, and prevents a rate's creator/last modifier from approving the same rate while allowing another user with `rates.approve` to approve it.
+- [ ] **AC2 (R2, B1, B2, B8):** Rate update rejects mismatched `orphan_share + association_share != total_amount` (`422`) using exact decimal math; `created_by` and `last_modified_by` are server-assigned (`prohibited` from client input) and `created_by` is immutable; creating a pending rate never alters the prior approved rate's `effective_to`; approval locks `age_brackets` + target rate, rejects self-approval by creator or last modifier (`403`), closes prior `effective_to` only upon successful approval, and marks approved financial fields immutable; unapproved rates (`approved_by IS NULL`) are rejected during sponsorship creation (`422`).
 - [ ] **AC3 (R3, B5, B9):** Overlapping `active` sponsorship returns `409` without `sponsorships.override`; succeeds with mandatory reason stored in `notes` + `AuditLogger` when authorized; creation locks `orphans` (`lockForUpdate()`) inside `DB::transaction()`. Creating a new sponsorship while an older one is `paused` permanently ends the older paused contract so it can never be resumed.
 - [ ] **AC4 (R4, B6):** Ending sponsorship A and creating sponsorship B keeps both rows visible in orphan history and derives `orphans.sponsorship_status` via `active > paused > ended > unsponsored`.
-- [ ] **AC5 (R5, B7):** Alert generator uses configurable `age_brackets` rules (zero hardcoded gender/age limits) and DB-enforced concurrency-safe deduplication (`active_alert_key` `UNIQUE`) without duplicating open alerts.
+- [ ] **AC5 (R5, B7):** Alert generator uses configurable `age_brackets` rules (zero hardcoded gender/age limits) and DB-enforced concurrency-safe deduplication (`active_alert_key` `UNIQUE` with `COALESCE` sentinels preventing `NULL` bypass in both MariaDB `10.11` and SQLite `:memory:`), allowing re-creation after an alert transitions to `acknowledged`/`resolved` and handling duplicate-key conflicts idempotently.
 - [ ] **AC6 (B3, B4, B10):** All Phase 02 authorization checks are strictly permission-based; `rates.approve` and `sponsorships.override` are independent assignable permissions; only `system_admin` may manage roles/permissions; unknown keys are rejected; all role/permission changes are audited.
 
 ## 8. Required Tests & Verification
 
-- **Feature tests:** Exact decimal rate split invariant, effective-dated non-retroactive versioning, `B8` self-approval rejection & second-user approval, `B5` paused-contract auto-termination & resume block, `B6` derived `sponsorship_status` priority matrix, overlap guard `409` + mandatory-reason `B9` override, `S4` concurrent/repeated alert deduplication (`UNIQUE`), dynamic RBAC & `B10` role-admin protection, audit logs, and full Phase 00/01 regression.
+- **Feature tests:**
+  - `S1` Rate invariants & `B8`/`F1`/`F3`: exact decimal split (`422`), client-supplied `created_by`/`last_modified_by` rejected (`422` via `prohibited`), `created_by` immutable, creator self-approval rejected (`403`), last-modifier self-approval rejected (`403`), second authorized user approves successfully, unapproved rate (`approved_by IS NULL`) rejected on sponsorship creation (`422`), prior `effective_to` unchanged on pending creation and closed only upon successful approval, rollback leaves historical rates untouched, concurrent approval/effective-period integrity via `age_brackets` `lockForUpdate()`.
+  - `S3` Sponsorships: `B5` paused-contract auto-termination & resume block, `B6` derived `sponsorship_status` priority matrix, overlap guard `409` + mandatory-reason `B9` override.
+  - `S4` Alerts (`F2`): duplicate `open` alert blocked by DB `UNIQUE`, re-creation allowed after `acknowledged`/`resolved`, `NULL`-component edge cases (`COALESCE` sentinels) do not bypass uniqueness, concurrent duplicate-insert conflict handled idempotently, MariaDB `10.11` & SQLite `:memory:` compatibility.
+  - Security & regression: dynamic RBAC & `B10` role-admin protection, audit logs, and full Phase 00/01 regression.
 - **Frontend & static:** `npm run typecheck`, `npm test -- --run`, `npm run build`, raw HEX scan in `resources/js/`.
 
 ## 9. Review Checklist
@@ -105,8 +118,7 @@ Phase may be marked `DONE` only when all criteria and checklist items are verifi
 
 ## 11. Verification Log
 
-- **Checks run:** `<pending — planning recovery only; no code or migrations executed>`
-- **Verdict:** `DRAFT` (ready for independent `REVIEW` of recovered Phase 02 `SPEC.md`)
+- **Checks run:** `<pending — focused F1–F3 planning recovery only; no code or migrations executed>`
+- **Verdict:** `DRAFT` (F1–F3 resolved in spec; ready for independent `REVIEW` before `APPROVED`)
 - **Notes / Open items:**
-  - Confirm exact target MariaDB/SQLite expression for `alerts.active_alert_key` during `S4` implementation review.
   - Default role-to-permission assignments in `RoleSeeder` (if any beyond keeping `system_admin = ['*']`) remain explicit admin configuration per `B3`/`B10`.
