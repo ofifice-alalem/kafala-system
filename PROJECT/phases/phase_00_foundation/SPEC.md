@@ -1,7 +1,7 @@
 # SPEC.md — Phase 00: Foundation, Auth, RBAC & UI Shell
 
 - **Phase:** `phase_00_foundation`
-- **Status:** `IN_REVIEW`
+- **Status:** `DONE`
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -46,21 +46,21 @@
 
 ## 6. Execution Slices *(check off sequentially as each passes verification)*
 
-- [ ] **S1 — Bootstrap:** Initialize Laravel + Inertia.js + React + TypeScript and verify dev server + build.
+- [x] **S1 — Bootstrap:** Initialize Laravel + Inertia.js + React + TypeScript and verify dev server + build.
 - [x] **S2 — Full Schema & Seeders:** Create and migrate **all 25 tables (`DATABASE.md` 1–25)** in topological order (verify `migrate:fresh`), plus seeders for `roles`, `users`, `payment_methods`, and `system_settings`.
 - [x] **S3 — Auth & Session:** Implement rate-limited login/logout, CSRF protection, and `HandleInertiaRequests` shared props.
 - [x] **S4 — RBAC & Audit:** Add permission Policies/middleware and centralized `AuditLogger` helper (no secrets logged).
 - [x] **S5 — MIRAGE Shell:** Wire `AppLayout`, `Sidebar`, `Header`, `Avatar`, `DropdownMenu`, Light/Dark theme, and `ToastContainer`.
 - [x] **S6 — Admin Pages:** Build users, roles, payment methods, settings, and audit-logs Inertia pages.
-- [ ] **S7 — Integration Verification:** Run full feature tests, frontend type-check/build, and confirm clean diff.
+- [x] **S7 — Integration Verification:** Run full feature tests, frontend type-check/build, and confirm clean diff.
 
 ## 7. Acceptance Criteria
 
-- [ ] **AC1 (R1):** Valid login creates session and shares user + permissions via Inertia props; invalid login returns validation error; repeated failures trigger `429`.
-- [ ] **AC2 (R2):** Non-admin user receives `403` on `/users`, `/roles`, `/settings`, and `/audit-logs`.
-- [ ] **AC3 (R3):** Updating a user role or system setting creates an immutable `audit_logs` row with user, action, old/new values (no secrets).
-- [ ] **AC4 (R4):** Validation errors and flash messages render cleanly via Inertia `useForm` and MIRAGE `ToastContainer`.
-- [ ] **AC5 (R5):** Frontend builds cleanly and renders in both Light and Dark modes using MIRAGE tokens.
+- [x] **AC1 (R1):** Valid login creates session and shares user + permissions via Inertia props; invalid login returns validation error; repeated failures trigger `429`.
+- [x] **AC2 (R2):** Non-admin user receives `403` on `/users`, `/roles`, `/settings`, and `/audit-logs`.
+- [x] **AC3 (R3):** Updating a user role or system setting creates an immutable `audit_logs` row with user, action, old/new values (no secrets).
+- [x] **AC4 (R4):** Validation errors and flash messages render cleanly via Inertia `useForm` and MIRAGE `ToastContainer`.
+- [x] **AC5 (R5):** Frontend builds cleanly and renders in both Light and Dark modes using MIRAGE tokens.
 
 ## 8. Required Tests & Verification
 
@@ -69,10 +69,10 @@
 
 ## 9. Review Checklist
 
-- [ ] All requirements (`R1`–`R5`) and acceptance criteria (`AC1`–`AC5`) verified.
-- [ ] Zero secrets committed; `.env.example` clean.
-- [ ] No out-of-scope edits or changes to shared `FRAMEWORK/` / `DESIGN_SYSTEM/`.
-- [ ] Actual diff inspected and verification evidence logged below.
+- [x] All requirements (`R1`–`R5`) and acceptance criteria (`AC1`–`AC5`) verified.
+- [x] Zero secrets committed; `.env.example` clean.
+- [x] No out-of-scope edits or changes to shared `FRAMEWORK/` / `DESIGN_SYSTEM/`.
+- [x] Actual diff inspected and verification evidence logged below.
 
 ## 10. Completion Conditions
 
@@ -88,5 +88,5 @@ Phase may be marked `DONE` only when all criteria and checklist items are verifi
   - `npm test -- --run`: passed (4 files, 10/10 tests including `Settings/Index.test.tsx`)
   - `npm run build`: succeeded in 6.89s (`app-DOYCmGFu.js` 512.78 kB, `app-Dme7n2RY.css` 56.49 kB)
   - Hygiene: `git ls-files KAFALA_APP/.env` empty, raw hex grep in `resources/js/` returned `NONE`, `FRAMEWORK/` and `DESIGN_SYSTEM/` unchanged
-- **Verdict:** `IN_REVIEW` (awaiting final post-execution S7 REVIEW before marking `S7`/`AC1–AC5`/`DONE`)
+- **Verdict:** `PASS — phase_00_foundation DONE`
 - **Notes / Open items:** Non-blocking Vite chunk size warning (`>500 kB`). Optional cleanup deferred: unused `public/images/login-hero.jpg`, `resources/views/welcome.blade.php`, moving `UserSeeder` `env()` reads to `config/` before `config:cache`, and CSP nonce for inline theme boot script.
