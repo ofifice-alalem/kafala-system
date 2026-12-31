@@ -10,6 +10,7 @@ use App\Models\Orphan;
 use App\Models\PaymentMethod;
 use App\Models\Role;
 use App\Models\Sponsor;
+use App\Models\Sponsorship;
 use App\Models\SponsorshipRate;
 use App\Models\SystemSetting;
 use App\Models\User;
@@ -21,6 +22,7 @@ use App\Policies\OrphanPolicy;
 use App\Policies\PaymentMethodPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\SponsorPolicy;
+use App\Policies\SponsorshipPolicy;
 use App\Policies\SponsorshipRatePolicy;
 use App\Policies\SystemSettingPolicy;
 use App\Policies\UserPolicy;
@@ -47,5 +49,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(AgeBracket::class, AgeBracketPolicy::class);
         Gate::policy(SponsorshipRate::class, SponsorshipRatePolicy::class);
         Gate::policy(Sponsor::class, SponsorPolicy::class);
+        Gate::policy(Sponsorship::class, SponsorshipPolicy::class);
     }
 }

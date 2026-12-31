@@ -316,6 +316,38 @@ export default function OrphanShow({
                             </Card>
                         ),
                     },
+                    {
+                        id: 'sponsorships',
+                        label: 'سجل الكفالات',
+                        count: orphan.sponsorships?.length ?? 0,
+                        content: (
+                            <Card className="theme-card p-5">
+                                {!orphan.sponsorships || orphan.sponsorships.length === 0 ? (
+                                    <EmptyState title="لا توجد عقود كفالة" description="يمكن إضافة عقد كفالة جديد من صفحة الكفالات." />
+                                ) : (
+                                    <DataTable
+                                        columns={[
+                                            { key: 'sponsor', header: 'الكفيل', render: (r) => <span className="font-bold">{r.sponsor_name ?? '—'}</span> },
+                                            { key: 'rate', header: 'القيمة', render: (r) => <span className="font-numeral" dir="ltr">{r.rate_total ?? '—'}</span> },
+                                            { key: 'period', header: 'الفترة', render: (r) => <span className="font-numeral text-xs" dir="ltr">{r.start_date ?? '—'} → {r.end_date ?? 'مفتوح'}</span> },
+                                            {
+                                                key: 'status',
+                                                header: 'الحالة',
+                                                render: (r) => (
+                                                    <StatusBadge
+                                                        tone={r.status === 'active' ? 'active' : r.status === 'paused' ? 'warning' : 'error'}
+                                                        label={r.status === 'active' ? 'نشطة' : r.status === 'paused' ? 'موقوفة' : 'منتهية'}
+                                                    />
+                                                ),
+                                            },
+                                        ]}
+                                        data={orphan.sponsorships}
+                                        rowKey={(r) => String(r.id)}
+                                    />
+                                )}
+                            </Card>
+                        ),
+                    },
                 ]}
             />
 

@@ -7,6 +7,7 @@ use Database\Factories\SponsorFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
 #[Fillable([
@@ -39,5 +40,13 @@ class Sponsor extends Model
                 throw new LogicException('sponsor_code is immutable and cannot be changed.');
             }
         });
+    }
+
+    /**
+     * @return HasMany<Sponsorship, $this>
+     */
+    public function sponsorships(): HasMany
+    {
+        return $this->hasMany(Sponsorship::class)->orderByDesc('start_date')->orderByDesc('id');
     }
 }

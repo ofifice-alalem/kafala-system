@@ -4,6 +4,7 @@ import { ArrowRight, Pencil } from 'lucide-react';
 import {
     Button,
     Card,
+    DataTable,
     Dialog,
     EmptyState,
     FormField,
@@ -12,10 +13,12 @@ import {
     Select,
     StatusBadge,
     Textarea,
+    type Column,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
 import type { SharedPageProps } from '@/types';
 import type { SponsorDetail, SponsorStatus, SponsorType } from '@/types/sponsors';
+import type { SponsorSponsorshipRow } from '@/types/sponsorships';
 
 interface SponsorsShowProps {
     sponsor: SponsorDetail;
@@ -65,6 +68,22 @@ export default function SponsorsShow({ sponsor }: SponsorsShowProps) {
             onSuccess: () => setEditOpen(false),
         });
     };
+
+    const sponsorshipColumns: Column<SponsorSponsorshipRow>[] = [
+        { key: 'orphan', header: 'اليتيم', render: (row) => <span className="font-bold">{row.orphan_name ?? '—'}</span> },
+        { key: 'rate', header: 'القيمة', render: (row) => <span className="font-numeral" dir="ltr">{row.rate_total ?? '—'}</span> },
+        { key: 'period', header: 'الفترة', render: (row) => <span className="font-numeral text-xs" dir="ltr">{row.start_date ?? '—'} → {row.end_date ?? 'مفتوح'}</span> },
+        {
+            key: 'status',
+            header: 'الحالة',
+            render: (row) => (
+                <StatusBadge
+                    tone={row.status === 'active' ? 'active' : row.status === 'paused' ? 'warning' : 'error'}
+                    label={row.status === 'active' ? 'نشطة' : row.status === 'paused' ? 'موقوفة' : 'منتهية'}
+                />
+            ),
+        },
+    ];
 
     return (
         <AppShell title={sponsor.full_name} activeNavId="sponsors">
@@ -134,12 +153,16 @@ export default function SponsorsShow({ sponsor }: SponsorsShowProps) {
                     </div>
                 </Card>
 
-                <Card className="theme-card p-6">
-                    <h2 className="text-base font-bold text-foreground mb-4">عقود الكفالة</h2>
-                    <EmptyState
-                        title="لا توجد عقود كفالة مرتبطة بعد"
-                        description="سيتم ربط وعرض عقود الكفالة والخطوط الزمنية في الشرائح التالية (S3 / S5)."
-                    />
+                <Card className="theme-card p-6 space-y-4">
+                    <h2 className="text-base font-bold text-foreground">عقود الكفالة ({sponsor.sponsorships.length})</h2>
+                    {sponsor.sponsorships.length === 0 ? (
+                        <EmptyState
+                            title="لا توجد عقود كفالة مرتبطة"
+                            description="أضف عقد كفالة جديداً من صفحة الكفالات."
+                        />
+                    ) : (
+                        <DataTable columns={sponsorshipColumns} data={sponsor.sponsorships} rowKey={(row) => String(row.id)} />
+                    )}
                 </Card>
             </div>
 

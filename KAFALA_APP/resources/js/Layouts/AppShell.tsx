@@ -3,6 +3,7 @@ import { router, usePage } from '@inertiajs/react';
 import {
     Baby,
     Coins,
+    FileSignature,
     FileText,
     HandHeart,
     Home,
@@ -85,6 +86,13 @@ const DEFAULT_NAV: ShellNavItem[] = [
         href: '/sponsors',
         icon: <HandHeart className="h-4 w-4" />,
         permission: 'sponsors.view',
+    },
+    {
+        id: 'sponsorships',
+        label: 'الكفالات',
+        href: '/sponsorships',
+        icon: <FileSignature className="h-4 w-4" />,
+        permission: 'sponsorships.view',
     },
     {
         id: 'users',

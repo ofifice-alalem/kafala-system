@@ -1,3 +1,5 @@
+import type { OrphanSponsorshipRow } from '@/types/sponsorships';
+
 export interface Paginated<T> {
     data: T[];
     current_page: number;
@@ -142,4 +144,5 @@ export interface OrphanDetail {
     } | null;
     current_guardian: GuardianItem | null;
     guardians: GuardianItem[];
+    sponsorships?: OrphanSponsorshipRow[];
 }

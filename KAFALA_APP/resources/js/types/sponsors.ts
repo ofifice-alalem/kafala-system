@@ -1,3 +1,5 @@
+import type { SponsorSponsorshipRow } from '@/types/sponsorships';
+
 export type SponsorType = 'individual' | 'organization' | 'group';
 export type SponsorStatus = 'active' | 'inactive';
 
@@ -16,5 +18,5 @@ export interface SponsorListItem {
 export interface SponsorDetail extends SponsorListItem {
     address: string | null;
     notes: string | null;
-    sponsorships: unknown[];
+    sponsorships: SponsorSponsorshipRow[];
 }

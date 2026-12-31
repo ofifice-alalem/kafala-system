@@ -67,6 +67,27 @@ class SponsorController extends Controller
     {
         Gate::authorize('view', $sponsor);
 
+        $sponsor->load([
+            'sponsorships.orphan:id,orphan_code,full_name',
+            'sponsorships.ageBracket:id,name',
+            'sponsorships.rate:id,total_amount',
+        ]);
+
+        $sponsorships = $sponsor->sponsorships->map(fn ($s) => [
+            'id' => $s->id,
+            'orphan_id' => $s->orphan_id,
+            'orphan_code' => $s->orphan?->orphan_code,
+            'orphan_name' => $s->orphan?->full_name,
+            'age_bracket_name' => $s->ageBracket?->name,
+            'rate_total' => $s->rate?->total_amount,
+            'sponsorship_type' => $s->sponsorship_type,
+            'duration_label' => $s->duration_label,
+            'start_date' => $s->start_date?->format('Y-m-d'),
+            'end_date' => $s->end_date?->format('Y-m-d'),
+            'status' => $s->status,
+            'end_reason' => $s->end_reason,
+        ])->values()->all();
+
         return Inertia::render('Sponsors/Show', [
             'sponsor' => [
                 'id' => $sponsor->id,
@@ -80,7 +101,7 @@ class SponsorController extends Controller
                 'address' => $sponsor->address,
                 'status' => $sponsor->status,
                 'notes' => $sponsor->notes,
-                'sponsorships' => [],
+                'sponsorships' => $sponsorships,
             ],
         ]);
     }

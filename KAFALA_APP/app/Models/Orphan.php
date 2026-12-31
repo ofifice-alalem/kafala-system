@@ -100,4 +100,12 @@ class Orphan extends Model
     {
         return $this->hasOne(Guardian::class)->where('is_current', true);
     }
+
+    /**
+     * @return HasMany<Sponsorship, $this>
+     */
+    public function sponsorships(): HasMany
+    {
+        return $this->hasMany(Sponsorship::class)->orderByDesc('start_date')->orderByDesc('id');
+    }
 }

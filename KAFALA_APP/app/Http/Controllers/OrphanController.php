@@ -121,6 +121,9 @@ class OrphanController extends Controller
             'family:id,family_code,family_book_number,family_name,deceased_father_name,mother_name,mother_status,orphan_type,members_count,primary_phone,secondary_phone,area,address,status,notes',
             'guardians',
             'currentGuardian',
+            'sponsorships.sponsor:id,sponsor_code,full_name',
+            'sponsorships.ageBracket:id,name',
+            'sponsorships.rate:id,total_amount',
         ]);
 
         $familyPayload = null;
@@ -193,6 +196,20 @@ class OrphanController extends Controller
                     'effective_from' => $guardian->effective_from?->format('Y-m-d'),
                     'effective_to' => $guardian->effective_to?->format('Y-m-d'),
                     'is_current' => $guardian->is_current,
+                ])->values()->all(),
+                'sponsorships' => $orphan->sponsorships->map(fn ($s) => [
+                    'id' => $s->id,
+                    'sponsor_id' => $s->sponsor_id,
+                    'sponsor_code' => $s->sponsor?->sponsor_code,
+                    'sponsor_name' => $s->sponsor?->full_name,
+                    'age_bracket_name' => $s->ageBracket?->name,
+                    'rate_total' => $s->rate?->total_amount,
+                    'sponsorship_type' => $s->sponsorship_type,
+                    'duration_label' => $s->duration_label,
+                    'start_date' => $s->start_date?->format('Y-m-d'),
+                    'end_date' => $s->end_date?->format('Y-m-d'),
+                    'status' => $s->status,
+                    'end_reason' => $s->end_reason,
                 ])->values()->all(),
             ],
             'canViewFamilyNotes' => $canViewFamilyNotes,

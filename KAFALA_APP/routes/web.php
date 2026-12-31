@@ -11,6 +11,7 @@ use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\GuardianController;
 use App\Http\Controllers\OrphanController;
 use App\Http\Controllers\SponsorController;
+use App\Http\Controllers\SponsorshipController;
 use App\Http\Controllers\SponsorshipRateController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -117,6 +118,23 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::patch('/sponsors/{sponsor}', [SponsorController::class, 'update'])
         ->middleware('permission:sponsors.update')
         ->name('sponsors.update');
+
+    // Sponsorships (Phase 02 S3 — non-destructive, no DELETE route)
+    Route::get('/sponsorships', [SponsorshipController::class, 'index'])
+        ->middleware('permission:sponsorships.view')
+        ->name('sponsorships.index');
+    Route::post('/sponsorships', [SponsorshipController::class, 'store'])
+        ->middleware('permission:sponsorships.create')
+        ->name('sponsorships.store');
+    Route::post('/sponsorships/{sponsorship}/pause', [SponsorshipController::class, 'pause'])
+        ->middleware('permission:sponsorships.update')
+        ->name('sponsorships.pause');
+    Route::post('/sponsorships/{sponsorship}/resume', [SponsorshipController::class, 'resume'])
+        ->middleware('permission:sponsorships.update')
+        ->name('sponsorships.resume');
+    Route::post('/sponsorships/{sponsorship}/end', [SponsorshipController::class, 'end'])
+        ->middleware('permission:sponsorships.update')
+        ->name('sponsorships.end');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users
