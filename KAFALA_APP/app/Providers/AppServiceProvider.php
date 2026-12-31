@@ -3,11 +3,17 @@
 namespace App\Providers;
 
 use App\Models\AuditLog;
+use App\Models\Family;
+use App\Models\Guardian;
+use App\Models\Orphan;
 use App\Models\PaymentMethod;
 use App\Models\Role;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Policies\AuditLogPolicy;
+use App\Policies\FamilyPolicy;
+use App\Policies\GuardianPolicy;
+use App\Policies\OrphanPolicy;
 use App\Policies\PaymentMethodPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\SystemSettingPolicy;
@@ -29,5 +35,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(SystemSetting::class, SystemSettingPolicy::class);
         Gate::policy(PaymentMethod::class, PaymentMethodPolicy::class);
         Gate::policy(AuditLog::class, AuditLogPolicy::class);
+        Gate::policy(Family::class, FamilyPolicy::class);
+        Gate::policy(Orphan::class, OrphanPolicy::class);
+        Gate::policy(Guardian::class, GuardianPolicy::class);
     }
 }

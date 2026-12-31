@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import {
+    Baby,
     FileText,
+    Home,
     LayoutDashboard,
     LogOut,
     Moon,
@@ -36,6 +38,7 @@ import type { SharedPageProps } from '@/types';
 interface ShellNavItem extends NavItem {
     href: string;
     adminOnly?: boolean;
+    permission?: string;
 }
 
 const DEFAULT_NAV: ShellNavItem[] = [
@@ -44,6 +47,20 @@ const DEFAULT_NAV: ShellNavItem[] = [
         label: 'لوحة التحكم',
         href: '/dashboard',
         icon: <LayoutDashboard className="h-4 w-4" />,
+    },
+    {
+        id: 'families',
+        label: 'الأسر',
+        href: '/families',
+        icon: <Home className="h-4 w-4" />,
+        permission: 'families.view',
+    },
+    {
+        id: 'orphans',
+        label: 'الأيتام',
+        href: '/orphans',
+        icon: <Baby className="h-4 w-4" />,
+        permission: 'orphans.view',
     },
     {
         id: 'users',
@@ -175,10 +192,21 @@ export const AppShell: React.FC<AppShellProps> = ({
         };
     }, []);
 
-    const navItems = useMemo(
-        () => DEFAULT_NAV.filter((item) => !item.adminOnly || isSystemAdmin),
-        [isSystemAdmin],
-    );
+    const navItems = useMemo(() => {
+        const permissions = user?.permissions ?? [];
+        const hasPerm = (perm: string) =>
+            permissions.includes('*') || permissions.includes(perm);
+
+        return DEFAULT_NAV.filter((item) => {
+            if (item.adminOnly && !isSystemAdmin) {
+                return false;
+            }
+            if (item.permission && !hasPerm(item.permission)) {
+                return false;
+            }
+            return true;
+        });
+    }, [isSystemAdmin, user?.permissions]);
 
     const handleSelectNav = (id: string) => {
         const target = navItems.find((item) => item.id === id);

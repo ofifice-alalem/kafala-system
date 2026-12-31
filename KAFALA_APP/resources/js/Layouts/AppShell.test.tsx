@@ -46,6 +46,8 @@ describe('AppShell MIRAGE Shell', () => {
         );
 
         expect(screen.getByRole('button', { name: 'المستخدمون' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'الأسر' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'الأيتام' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'الأدوار والصلاحيات' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'الإعدادات' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'سجل المراجعة' })).toBeInTheDocument();
@@ -60,15 +62,34 @@ describe('AppShell MIRAGE Shell', () => {
             permissions: ['view', 'create', 'print'],
         };
 
-        render(
+        const { unmount: unmountCashier } = render(
             <AppShell title="لوحة التحكم">
                 <div>محتوى</div>
             </AppShell>,
         );
 
         expect(screen.getByRole('button', { name: 'لوحة التحكم' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'الأسر' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'الأيتام' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'المستخدمون' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'سجل المراجعة' })).not.toBeInTheDocument();
+        unmountCashier();
+
+        mockProps.auth.user = {
+            ...mockProps.auth.user!,
+            role: { code: 'orphan_registrar', name: 'مسجل الأيتام' },
+            permissions: ['families.view', 'orphans.view'],
+        };
+
+        render(
+            <AppShell title="لوحة التحكم">
+                <div>محتوى</div>
+            </AppShell>,
+        );
+
+        expect(screen.getByRole('button', { name: 'الأسر' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'الأيتام' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'المستخدمون' })).not.toBeInTheDocument();
     });
 
     it('renders account menu via Avatar + DropdownMenu and posts logout', async () => {
