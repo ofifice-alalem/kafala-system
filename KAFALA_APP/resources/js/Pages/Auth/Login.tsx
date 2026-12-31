@@ -1,11 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Head, useForm } from '@inertiajs/react';
-import { Eye, EyeOff, Moon, Sun } from 'lucide-react';
+import { Eye, EyeOff, Moon, Phone, Sun } from 'lucide-react';
 import { Alert, Button, Checkbox, FormField, IconButton, Input } from '@mirage/components';
 
 export default function Login() {
     const [showPassword, setShowPassword] = useState(false);
-    const [isDark, setIsDark] = useState(true);
+    const [isDark, setIsDark] = useState(() =>
+        typeof document !== 'undefined' && document.documentElement.classList.contains('dark'),
+    );
 
     const { data, setData, post, processing, errors, reset } = useForm({
         login: '',
@@ -13,9 +15,13 @@ export default function Login() {
         remember: false,
     });
 
-    useEffect(() => {
-        document.documentElement.classList.toggle('dark', isDark);
-    }, [isDark]);
+    const toggleTheme = () => {
+        const next = !isDark;
+        setIsDark(next);
+        if (typeof document !== 'undefined') {
+            document.documentElement.classList.toggle('dark', next);
+        }
+    };
 
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -25,48 +31,56 @@ export default function Login() {
     };
 
     return (
-        <div className="min-h-screen bg-background text-foreground flex flex-col justify-between overflow-hidden relative selection:bg-primary selection:text-primary-foreground">
+        <div className="relative min-h-screen bg-transparent text-foreground flex flex-col justify-between overflow-hidden selection:bg-primary selection:text-primary-foreground">
             <Head title="تسجيل الدخول" />
 
-            {/* Full-bleed editorial background sculpture on desktop */}
-            <div className="pointer-events-none select-none absolute inset-0 overflow-hidden">
+            {/* Seamless 16:9 full-bleed theme-matched scenes (arch on left, clean negative space on right) */}
+            <div
+                aria-hidden="true"
+                className="pointer-events-none select-none fixed inset-0 z-0 overflow-hidden"
+            >
                 <img
-                    src="/images/login-hero.jpg"
+                    src="/images/login-arch-light.jpg"
                     alt=""
-                    aria-hidden="true"
-                    className={`h-full w-full object-cover object-left transition-opacity duration-500 ${
-                        isDark ? 'opacity-90' : 'opacity-15'
-                    }`}
+                    className={`absolute inset-0 h-full w-full object-cover object-left transition-opacity duration-500 ${isDark ? 'opacity-0' : 'opacity-100'
+                        }`}
                 />
+                <img
+                    src="/images/login-arch-dark.jpg"
+                    alt=""
+                    className={`absolute inset-0 h-full w-full object-cover object-left transition-opacity duration-500 ${isDark ? 'opacity-100' : 'opacity-0'
+                        }`}
+                />
+                {/* Subtle theme-aware overlay for crisp text readability in both modes */}
                 <div
                     aria-hidden="true"
-                    className={`absolute inset-0 ${
+                    className={`absolute inset-0 transition-opacity duration-500 ${
                         isDark
-                            ? 'bg-gradient-to-l from-background via-background/80 to-transparent'
-                            : 'bg-gradient-to-l from-background via-background/90 to-background/60'
+                            ? 'bg-gradient-to-l from-background/65 via-background/40 to-background/35'
+                            : 'bg-gradient-to-l from-background/60 via-background/35 to-background/30'
                     }`}
                 />
                 <div
                     aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-background/90 via-transparent to-background/40"
+                    className="absolute inset-0 bg-gradient-to-t from-background/55 via-background/10 to-background/30"
                 />
             </div>
 
-            {/* Minimal editorial watermark echoing MIRAGE typography */}
+            {/* Subtle editorial watermark spanning softly behind the open canvas */}
             <div
                 aria-hidden="true"
                 dir="ltr"
-                className="pointer-events-none select-none hidden lg:flex items-center justify-center fixed inset-x-0 top-1/2 -translate-y-1/2 z-0 overflow-hidden"
+                className="pointer-events-none select-none hidden lg:flex items-center justify-end fixed inset-x-0 top-[28%] -translate-y-1/2 z-[1] px-16 overflow-hidden"
             >
-                <span className="font-numeral font-light tracking-[0.28em] text-[15vw] leading-none text-foreground/[0.06] whitespace-nowrap">
+                <span className="font-numeral font-light tracking-[0.26em] text-[11vw] leading-none text-foreground/[0.045] whitespace-nowrap">
                     KAFALA
                 </span>
             </div>
 
-            {/* Top bar */}
-            <header className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-10 py-6 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                    <span className="text-sm font-bold tracking-[0.18em] text-foreground">
+            {/* Minimal header */}
+            <header className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-12 py-7 flex items-center justify-between">
+                <div className="flex items-center gap-3.5">
+                    <span className="text-sm font-extrabold tracking-[0.18em] text-foreground">
                         كفالة
                     </span>
                     <span className="hidden sm:inline-block h-3.5 w-px bg-border" />
@@ -78,15 +92,15 @@ export default function Login() {
                 <IconButton
                     type="button"
                     label={isDark ? 'الوضع الفاتح' : 'الوضع الداكن'}
-                    onClick={() => setIsDark((prev) => !prev)}
+                    onClick={toggleTheme}
                 >
                     {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                 </IconButton>
             </header>
 
-            {/* Main content */}
-            <main className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-10 py-10 flex-1 flex items-center">
-                <div className="w-full max-w-[380px] space-y-8">
+            {/* Login form anchored naturally in the clean right negative space (RTL start) */}
+            <main className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-12 py-8 flex-1 flex items-center">
+                <div className="w-full max-w-[390px] space-y-8">
                     <div className="space-y-2.5">
                         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-[1.12]">
                             تسجيل الدخول
@@ -117,7 +131,6 @@ export default function Login() {
                                 error={Boolean(errors.login)}
                                 onChange={(e) => setData('login', e.target.value)}
                                 placeholder="admin"
-                                className="h-11 bg-card/70 backdrop-blur-sm"
                             />
                         </FormField>
 
@@ -137,7 +150,7 @@ export default function Login() {
                                     error={Boolean(errors.password)}
                                     onChange={(e) => setData('password', e.target.value)}
                                     placeholder="••••••••"
-                                    className="h-11 pe-11 bg-card/70 backdrop-blur-sm"
+                                    className="pe-10"
                                 />
                                 <button
                                     type="button"
@@ -150,7 +163,7 @@ export default function Login() {
                             </div>
                         </FormField>
 
-                        <div className="pt-0.5">
+                        <div className="pt-0.5 flex items-center justify-between">
                             <Checkbox
                                 checked={data.remember}
                                 onChange={(checked) => setData('remember', checked)}
@@ -158,25 +171,59 @@ export default function Login() {
                             />
                         </div>
 
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            size="lg"
-                            className="w-full h-11 font-bold"
-                            disabled={processing}
-                        >
-                            {processing ? 'جارٍ الدخول...' : 'دخول'}
-                        </Button>
+                        <div className="pt-1">
+                            <Button
+                                type="submit"
+                                variant="primary"
+                                size="lg"
+                                className="w-full sm:w-auto px-12 font-bold"
+                                disabled={processing}
+                            >
+                                {processing ? 'جارٍ الدخول...' : 'دخول'}
+                            </Button>
+                        </div>
                     </form>
                 </div>
             </main>
 
-            {/* Minimal hairline footer */}
-            <footer className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-10 py-6 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
-                <span>منظومة كفالة الأيتام</span>
-                <span className="font-numeral tracking-widest uppercase" dir="ltr">
-                    KAFALA · MIRAGE
-                </span>
+            {/* Corporate Footer (Taqniya Cloud signature) */}
+            <footer className="relative z-10 w-full border-t border-border/60 bg-background/45 backdrop-blur-sm">
+                <div className="w-full max-w-7xl mx-auto px-6 sm:px-12 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm">
+                    <div className="flex items-center gap-3">
+                        <img
+                            src="/images/taqniya-logo.png"
+                            alt="تقنية السحابة"
+                            className="h-8 w-8 object-contain shrink-0"
+                        />
+                        <span className="text-foreground/85">
+                            تم التطوير والتشغيل بواسطة{' '}
+                            <strong className="text-accent font-bold">تقنية السحابة</strong>
+                        </span>
+                        <span className="text-border hidden sm:inline">•</span>
+                        <a
+                            href="https://taqnniya.cloud/"
+                            target="_blank"
+                            rel="noreferrer"
+                            dir="ltr"
+                            className="hidden sm:inline font-numeral text-muted-foreground hover:text-accent transition-colors"
+                        >
+                            taqnniya.cloud
+                        </a>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-foreground/85">
+                        <span className="text-muted-foreground text-xs font-medium">الدعم الفني:</span>
+                        <a
+                            href="tel:0921233218"
+                            dir="ltr"
+                            className="font-numeral font-bold text-foreground hover:text-accent inline-flex items-center gap-1.5 transition-colors tracking-wide"
+                            title="الاتصال بالدعم الفني"
+                        >
+                            <Phone className="h-3.5 w-3.5 text-accent" />
+                            <span>0921233218</span>
+                        </a>
+                    </div>
+                </div>
             </footer>
         </div>
     );
