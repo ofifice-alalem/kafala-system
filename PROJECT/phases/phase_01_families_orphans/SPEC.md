@@ -54,12 +54,14 @@
 - [x] **S4 — Orphans CRUD, Rich Search & Benefit Termination:** `OrphanController`, `StoreOrphanRequest`, `UpdateOrphanRequest`, `TerminateOrphanBenefitRequest`, computed dynamic age, rich paginated search (`AC3`), and non-destructive `POST /orphans/{orphan}/terminate-benefit` (`BR-03`, `BR-08`).
 - [x] **S5 — Historical Guardians Service & Routes:** `GuardianService` / `GuardianController`, `StoreGuardianRequest`, atomic guardian swap with `lockForUpdate()` on `orphans` row (`BR-04`), forbidding closing current guardian without replacement unless `terminated`, and `AuditLogger`.
 - [x] **S6 — MIRAGE UI Pages & Integration Verification:** `Families/Index`, `Families/Show`, `Orphans/Index` (filter `Drawer`), `Orphans/Show` (`Tabs`, guardian swap, benefit termination), Vitest + PHPUnit + `typecheck` + `build` + Verification Log.
+- [x] **S7 — Family-Level Orphan Type Domain Model:** Forward migration moving `orphan_type` from `orphans` to `families` (SQLite-safe index drop), single source of truth (`families.orphan_type`), `prohibited` validation on `children.*.orphan_type` and orphan create/update requests, `sometimes|required` on family update, `whereHas('family', ...)` filtering, updated UI (`Families/Create`, `Families/Show`, `Orphans/Show`), types, factories, tests, and docs. *(Preserves S1–S6 history.)*
 
 ## 7. Acceptance Criteria
 
 - [ ] **AC1 (R1):** Family with 4 children stores 4 independent orphan rows with unique `orphan_code` values that cannot be mutated.
 - [ ] **AC2 (R2):** Optional family fields accept `null` and can be updated later cleanly.
-- [ ] **AC3 (R3):** Search by deceased father name, `family_book_number`, `national_id`, `legacy_serial`, phone, area, or `orphan_code` returns accurate paginated results, and forms persist `orphan_type`, `is_foreign`, `birth_order`, and `members_count`.
+- [ ] **AC3 (R3):** Search by deceased father name, `family_book_number`, `national_id`, `legacy_serial`, phone, area, or `orphan_code` returns accurate paginated results, and forms persist `families.orphan_type`, `is_foreign`, `birth_order`, and `members_count`.
+- [ ] **AC6 (S7):** `orphan_type` is stored exclusively on `families` (`orphans.orphan_type` removed), required on family creation, inherited automatically by all orphans, rejected (`422`) when sent on orphan or child payloads, and updated via `families` with audit logging.
 - [ ] **AC4 (R4):** Changing guardian inside a transaction marks the old guardian `is_current=false` with `effective_to` set, and creates the new `is_current=true` guardian.
 - [ ] **AC5 (R5):** No hard-delete route exists; terminating benefit retains full record and writes an `audit_logs` entry.
 

@@ -79,6 +79,7 @@ describe('Families Index page', () => {
                             family_name: 'أسرة الأمل',
                             deceased_father_name: 'أحمد سالم',
                             mother_name: 'فاطمة',
+                            orphan_type: 'father_deceased',
                             members_count: 4,
                             primary_phone: '0911111111',
                             area: 'طرابلس',

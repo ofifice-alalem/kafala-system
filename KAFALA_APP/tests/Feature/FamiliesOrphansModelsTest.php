@@ -46,11 +46,10 @@ class FamiliesOrphansModelsTest extends TestCase
 
     public function test_relationships_and_dynamic_age_work_correctly(): void
     {
-        $family = Family::factory()->create(['members_count' => 5]);
+        $family = Family::factory()->create(['members_count' => 5, 'orphan_type' => 'both_parents_deceased']);
         $orphan = Orphan::factory()->create([
             'family_id' => $family->id,
             'birth_date' => now()->subYears(10)->subDays(5)->format('Y-m-d'),
-            'orphan_type' => 'both_parents_deceased',
             'is_foreign' => true,
             'birth_order' => 2,
         ]);
@@ -59,6 +58,7 @@ class FamiliesOrphansModelsTest extends TestCase
         $current = Guardian::factory()->create(['orphan_id' => $orphan->id, 'is_current' => true]);
 
         $this->assertSame(10, $orphan->age);
+        $this->assertSame('both_parents_deceased', $orphan->family->orphan_type);
         $this->assertTrue($family->orphans->contains($orphan));
         $this->assertSame($family->id, $orphan->family->id);
         $this->assertCount(2, $orphan->guardians);

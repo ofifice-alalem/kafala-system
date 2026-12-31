@@ -12,6 +12,7 @@ export interface FamilyListItem {
     family_name: string;
     deceased_father_name: string | null;
     mother_name: string | null;
+    orphan_type: 'father_deceased' | 'both_parents_deceased';
     members_count: number | null;
     primary_phone: string | null;
     area: string | null;
@@ -29,7 +30,6 @@ export interface OrphanSummaryItem {
     gender: 'male' | 'female';
     birth_date: string | null;
     age: number | null;
-    orphan_type: 'father_deceased' | 'both_parents_deceased';
     birth_order: number | null;
     benefit_status: 'active' | 'paused' | 'terminated';
     sponsorship_status: 'sponsored' | 'unsponsored' | 'paused' | 'ended';
@@ -44,6 +44,7 @@ export interface FamilyDetail {
     father_death_date: string | null;
     mother_name: string | null;
     mother_status: string | null;
+    orphan_type: 'father_deceased' | 'both_parents_deceased';
     members_count: number | null;
     primary_phone: string | null;
     secondary_phone: string | null;
@@ -80,7 +81,6 @@ export interface OrphanListItem {
     gender: 'male' | 'female';
     birth_date: string | null;
     age: number | null;
-    orphan_type: 'father_deceased' | 'both_parents_deceased';
     birth_order: number | null;
     benefit_status: 'active' | 'paused' | 'terminated';
     sponsorship_status: 'sponsored' | 'unsponsored' | 'paused' | 'ended';
@@ -90,6 +90,7 @@ export interface OrphanListItem {
         family_book_number: string | null;
         family_name: string;
         deceased_father_name: string | null;
+        orphan_type: 'father_deceased' | 'both_parents_deceased';
         primary_phone: string | null;
         area: string | null;
     } | null;
@@ -113,7 +114,6 @@ export interface OrphanDetail {
     gender: 'male' | 'female';
     birth_date: string | null;
     age: number | null;
-    orphan_type: 'father_deceased' | 'both_parents_deceased';
     birth_order: number | null;
     benefit_status: 'active' | 'paused' | 'terminated';
     benefit_start_date: string | null;
@@ -131,6 +131,7 @@ export interface OrphanDetail {
         deceased_father_name: string | null;
         mother_name: string | null;
         mother_status: string | null;
+        orphan_type: 'father_deceased' | 'both_parents_deceased';
         members_count: number | null;
         primary_phone: string | null;
         secondary_phone: string | null;

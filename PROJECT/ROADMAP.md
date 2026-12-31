@@ -33,3 +33,4 @@ Single overview of all v1 execution phases, dependencies, and status. **No phase
 
 - `2026-12-30` — Initial v1 roadmap created from `الوثيقة_المرجعية_الشاملة_منظومة_كفالة_الأيتام.md`.
 - `2026-12-31` — Synced `phase_00_foundation` to `DONE` (verified `S1`–`S7`, `AC1`–`AC5`) and `phase_01_families_orphans` to `APPROVED`.
+- `2026-12-31` — Added and executed `phase_01_families_orphans` `S7` moving `orphan_type` from `orphans` to `families` as the single source of truth (paternal-lineage family definition).

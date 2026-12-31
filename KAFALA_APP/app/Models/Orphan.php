@@ -23,7 +23,6 @@ use LogicException;
     'is_foreign',
     'gender',
     'birth_date',
-    'orphan_type',
     'birth_order',
     'benefit_status',
     'benefit_start_date',

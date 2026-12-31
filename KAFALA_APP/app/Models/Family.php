@@ -18,6 +18,7 @@ use LogicException;
     'father_death_date',
     'mother_name',
     'mother_status',
+    'orphan_type',
     'members_count',
     'primary_phone',
     'secondary_phone',

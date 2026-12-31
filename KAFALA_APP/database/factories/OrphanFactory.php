@@ -25,7 +25,6 @@ class OrphanFactory extends Factory
             'is_foreign' => false,
             'gender' => fake()->randomElement(['male', 'female']),
             'birth_date' => fake()->dateTimeBetween('-15 years', '-1 years')->format('Y-m-d'),
-            'orphan_type' => fake()->randomElement(['father_deceased', 'both_parents_deceased']),
             'birth_order' => fake()->numberBetween(1, 6),
             'benefit_status' => 'active',
             'benefit_start_date' => now()->subMonths(6)->format('Y-m-d'),

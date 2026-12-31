@@ -38,6 +38,7 @@ class UpdateFamilyRequest extends FormRequest
             'father_death_date' => ['nullable', 'date'],
             'mother_name' => ['nullable', 'string', 'max:255'],
             'mother_status' => ['nullable', 'string', 'max:80'],
+            'orphan_type' => ['sometimes', 'required', Rule::in(['father_deceased', 'both_parents_deceased'])],
             'members_count' => ['nullable', 'integer', 'min:1', 'max:255'],
             'primary_phone' => ['nullable', 'string', 'max:30'],
             'secondary_phone' => ['nullable', 'string', 'max:30'],

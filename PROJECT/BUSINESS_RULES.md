@@ -8,7 +8,7 @@ Canonical source of truth for all business rules derived from the master functio
 
 | Term | Definition |
 |---|---|
-| **Family (`أسرة`)** | Grouping record for shared household data (mother, deceased father, address, phones). Children remain independent orphan profiles. |
+| **Family (`أسرة`)** | Grouping record for shared household data defined by **paternal lineage** (same deceased father, mother info, `orphan_type`, address, phones). Children from different fathers belong to separate families; every child remains an independent orphan profile inheriting `families.orphan_type`. |
 | **Orphan (`يتيم`)** | Independent beneficiary with a permanent unique code (`orphan_code`) unaffected by sponsor, guardian, or status changes. |
 | **Guardian (`مسؤول`)** | Authorized person receiving disbursements on the orphan's behalf (mother, uncle, grandparent, etc.). Historical guardians are preserved. |
 | **Sponsor (`كافل`)** | Independent donor entity with a permanent unique code (`sponsor_code`); can sponsor one or multiple orphans simultaneously or historically. |

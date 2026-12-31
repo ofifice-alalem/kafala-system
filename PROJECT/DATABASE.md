@@ -270,6 +270,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 | `father_death_date` | `DATE` | NULLABLE | Date of death if known |
 | `mother_name` | `VARCHAR(255)` | NULLABLE | Mother's name (`أم اليتيم`) |
 | `mother_status` | `VARCHAR(80)` | NULLABLE | Mother status |
+| `orphan_type` | `ENUM` | DEFAULT `'father_deceased'`, INDEX | `'father_deceased'` (`يتيم الأب`), `'both_parents_deceased'` (`يتيم الأبوين`) — single source of truth shared by all orphans in the family |
 | `members_count` | `TINYINT UNSIGNED` | NULLABLE | Total household members (`عدد أفراد الأسرة`) |
 | `primary_phone` | `VARCHAR(30)` | NULLABLE | Primary phone |
 | `secondary_phone` | `VARCHAR(30)` | NULLABLE | Backup phone |
@@ -282,7 +283,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 | `created_at` | `TIMESTAMP` | — | Created timestamp |
 | `updated_at` | `TIMESTAMP` | — | Updated timestamp |
 
-**Indexes:** `INDEX (family_book_number)`, `INDEX (family_name)`, `INDEX (deceased_father_name)`, `INDEX (primary_phone)`, `INDEX (area)`, `INDEX (status)`
+**Indexes:** `INDEX (family_book_number)`, `INDEX (family_name)`, `INDEX (deceased_father_name)`, `INDEX (orphan_type)`, `INDEX (primary_phone)`, `INDEX (area)`, `INDEX (status)`
 
 **Relations:**
 - `families (1)` → `orphans (N)` via `orphans.family_id`.
@@ -306,7 +307,6 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 | `is_foreign` | `BOOLEAN` | DEFAULT `false` | True if non-national (`أجنبي`) |
 | `gender` | `ENUM` | NOT NULL | `'male'`, `'female'` |
 | `birth_date` | `DATE` | NOT NULL | Birth date (age is computed dynamically; never hardcoded) |
-| `orphan_type` | `ENUM` | DEFAULT `'father_deceased'` | `'father_deceased'` (`يتيم الأب`), `'both_parents_deceased'` (`يتيم الأبوين`) |
 | `birth_order` | `TINYINT UNSIGNED` | NULLABLE | Child's order within family (`ترتيبه`) |
 | `benefit_status` | `ENUM` | DEFAULT `'active'` | `'active'`, `'paused'`, `'terminated'` |
 | `benefit_start_date` | `DATE` | NOT NULL | Start of association benefit |
@@ -318,7 +318,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 | `created_at` | `TIMESTAMP` | — | Created timestamp |
 | `updated_at` | `TIMESTAMP` | — | Updated timestamp |
 
-**Indexes:** `UNIQUE (orphan_code)`, `INDEX (legacy_serial)`, `INDEX (national_id)`, `INDEX (family_id)`, `INDEX (full_name)`, `INDEX (orphan_type)`, `INDEX (benefit_status)`, `INDEX (sponsorship_status)`, `INDEX (birth_date)`
+**Indexes:** `UNIQUE (orphan_code)`, `INDEX (legacy_serial)`, `INDEX (national_id)`, `INDEX (family_id)`, `INDEX (full_name)`, `INDEX (benefit_status)`, `INDEX (sponsorship_status)`, `INDEX (birth_date)`
 
 **Relations:**
 - `orphans (N)` → `families (1)` via `family_id`.

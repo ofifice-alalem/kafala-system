@@ -22,6 +22,7 @@ class FamilyFactory extends Factory
             'father_death_date' => fake()->optional()->date('Y-m-d', '-1 year'),
             'mother_name' => fake()->name('female'),
             'mother_status' => 'أرملة',
+            'orphan_type' => fake()->randomElement(['father_deceased', 'both_parents_deceased']),
             'members_count' => fake()->numberBetween(2, 8),
             'primary_phone' => fake()->numerify('091#######'),
             'secondary_phone' => fake()->optional()->numerify('092#######'),

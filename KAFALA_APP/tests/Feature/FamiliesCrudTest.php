@@ -40,13 +40,14 @@ class FamiliesCrudTest extends TestCase
             'family_name' => 'أسرة النور',
             'family_book_number' => 'FB-7788',
             'deceased_father_name' => 'أحمد علي',
+            'orphan_type' => 'both_parents_deceased',
             'members_count' => 5,
             'primary_phone' => '0912345678',
             'area' => 'طرابلس',
             'notes' => 'ملاحظة اجتماعية سرية',
             'children' => [
-                ['full_name' => 'طفل 1', 'gender' => 'male', 'birth_date' => '2016-01-01', 'orphan_type' => 'father_deceased', 'birth_order' => 1, 'benefit_start_date' => '2026-01-01'],
-                ['full_name' => 'طفل 2', 'gender' => 'female', 'birth_date' => '2018-02-02', 'orphan_type' => 'both_parents_deceased', 'is_foreign' => true, 'birth_order' => 2, 'benefit_start_date' => '2026-01-01'],
+                ['full_name' => 'طفل 1', 'gender' => 'male', 'birth_date' => '2016-01-01', 'birth_order' => 1, 'benefit_start_date' => '2026-01-01'],
+                ['full_name' => 'طفل 2', 'gender' => 'female', 'birth_date' => '2018-02-02', 'is_foreign' => true, 'birth_order' => 2, 'benefit_start_date' => '2026-01-01'],
                 ['full_name' => 'طفل 3', 'gender' => 'male', 'birth_date' => '2020-03-03', 'birth_order' => 3, 'benefit_start_date' => '2026-01-01'],
                 ['full_name' => 'طفل 4', 'gender' => 'female', 'birth_date' => '2022-04-04', 'birth_order' => 4, 'benefit_start_date' => '2026-01-01'],
             ],
@@ -55,12 +56,38 @@ class FamiliesCrudTest extends TestCase
         $family = Family::where('family_name', 'أسرة النور')->firstOrFail();
         $response->assertRedirect(route('families.show', $family));
 
+        $this->assertSame('both_parents_deceased', $family->orphan_type);
         $this->assertCount(4, $family->orphans);
         $codes = $family->orphans->pluck('orphan_code')->all();
         $this->assertCount(4, array_unique($codes));
         $this->assertSame('ملاحظة اجتماعية سرية', $family->notes);
         $this->assertDatabaseHas('audit_logs', ['action' => 'family.created', 'entity_id' => $family->id]);
+        $familyCreatedAudit = AuditLog::where('action', 'family.created')->where('entity_id', $family->id)->firstOrFail();
+        $this->assertSame('both_parents_deceased', $familyCreatedAudit->new_values['orphan_type']);
         $this->assertSame(4, AuditLog::where('action', 'orphan.created')->count());
+    }
+
+    public function test_family_orphan_type_is_required_and_child_level_orphan_type_is_prohibited(): void
+    {
+        $registrar = $this->userWithRole('orphan_registrar');
+        $this->actingAs($registrar);
+
+        // Missing family orphan_type returns validation error
+        $this->post('/families', [
+            'family_name' => 'أسرة بدون نوع',
+        ])->assertSessionHasErrors(['orphan_type']);
+
+        // Passing orphan_type inside children is prohibited
+        $this->post('/families', [
+            'family_name' => 'أسرة مرفوضة',
+            'orphan_type' => 'father_deceased',
+            'children' => [
+                ['full_name' => 'طفل', 'gender' => 'male', 'birth_date' => '2018-01-01', 'orphan_type' => 'both_parents_deceased', 'benefit_start_date' => '2026-01-01'],
+            ],
+        ])->assertSessionHasErrors(['children.0.orphan_type']);
+
+        $this->assertDatabaseCount('families', 0);
+        $this->assertDatabaseCount('orphans', 0);
     }
 
     public function test_multi_child_creation_rolls_back_entirely_if_a_child_fails(): void
@@ -79,6 +106,7 @@ class FamiliesCrudTest extends TestCase
         try {
             $this->withoutExceptionHandling()->post('/families', [
                 'family_name' => 'أسرة التراجع',
+                'orphan_type' => 'father_deceased',
                 'children' => [
                     ['full_name' => 'طفل أول', 'gender' => 'male', 'birth_date' => '2019-01-01', 'benefit_start_date' => '2026-01-01'],
                     ['full_name' => 'طفل ثاني', 'gender' => 'female', 'birth_date' => '2021-01-01', 'benefit_start_date' => '2026-01-01'],
@@ -103,6 +131,7 @@ class FamiliesCrudTest extends TestCase
 
         $this->post('/families', [
             'family_name' => 'أسرة ناقصة البيانات',
+            'orphan_type' => 'both_parents_deceased',
             'family_book_number' => null,
             'deceased_father_name' => null,
             'primary_phone' => null,
@@ -111,6 +140,7 @@ class FamiliesCrudTest extends TestCase
         $family = Family::where('family_name', 'أسرة ناقصة البيانات')->firstOrFail();
         $originalCode = $family->family_code;
 
+        // Partial update omitting orphan_type preserves existing value
         $this->patch("/families/{$family->id}", [
             'family_name' => 'أسرة محدّثة',
             'deceased_father_name' => 'سالم محمد',
@@ -120,8 +150,21 @@ class FamiliesCrudTest extends TestCase
 
         $family->refresh();
         $this->assertSame($originalCode, $family->family_code);
+        $this->assertSame('both_parents_deceased', $family->orphan_type);
         $this->assertSame('سالم محمد', $family->deceased_father_name);
         $this->assertDatabaseHas('audit_logs', ['action' => 'family.updated', 'entity_id' => $family->id]);
+
+        // Explicit update changes family orphan_type and logs audit diff
+        $this->patch("/families/{$family->id}", [
+            'family_name' => 'أسرة محدّثة',
+            'orphan_type' => 'father_deceased',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $family->refresh();
+        $this->assertSame('father_deceased', $family->orphan_type);
+        $latestAudit = AuditLog::where('action', 'family.updated')->where('entity_id', $family->id)->latest('id')->firstOrFail();
+        $this->assertSame('both_parents_deceased', $latestAudit->old_values['orphan_type']);
+        $this->assertSame('father_deceased', $latestAudit->new_values['orphan_type']);
     }
 
     public function test_family_code_cannot_be_modified_and_no_delete_route_exists(): void

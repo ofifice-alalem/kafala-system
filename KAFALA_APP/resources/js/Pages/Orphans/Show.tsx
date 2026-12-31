@@ -54,7 +54,6 @@ export default function OrphanShow({
         is_foreign: orphan.is_foreign,
         gender: orphan.gender,
         birth_date: orphan.birth_date ?? '',
-        orphan_type: orphan.orphan_type,
         birth_order: orphan.birth_order ? String(orphan.birth_order) : '',
         benefit_start_date: orphan.benefit_start_date ?? '',
         benefit_status: isTerminated ? '' : orphan.benefit_status,
@@ -94,7 +93,6 @@ export default function OrphanShow({
                 is_foreign: data.is_foreign,
                 gender: data.gender,
                 birth_date: data.birth_date,
-                orphan_type: data.orphan_type,
                 birth_order: data.birth_order ? Number(data.birth_order) : null,
                 benefit_start_date: data.benefit_start_date,
             };
@@ -230,8 +228,14 @@ export default function OrphanShow({
                                     </div>
                                 </div>
                                 <div>
-                                    <p className="text-xs text-muted-foreground">نوع اليتم</p>
-                                    <p className="mt-1">{orphan.orphan_type === 'both_parents_deceased' ? 'يتيم الأبوين' : 'يتيم الأب'}</p>
+                                    <p className="text-xs text-muted-foreground">نوع اليتم (من الأسرة)</p>
+                                    <p className="mt-1">
+                                        {orphan.family
+                                            ? orphan.family.orphan_type === 'both_parents_deceased'
+                                                ? 'يتيم الأبوين'
+                                                : 'يتيم الأب'
+                                            : '—'}
+                                    </p>
                                 </div>
                                 <div>
                                     <p className="text-xs text-muted-foreground">تاريخ الميلاد</p>

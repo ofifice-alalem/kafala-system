@@ -31,12 +31,15 @@ class OrphanController extends Controller
 
         $paginator = Orphan::query()
             ->with([
-                'family:id,family_code,family_book_number,family_name,deceased_father_name,mother_name,primary_phone,secondary_phone,area,status',
+                'family:id,family_code,family_book_number,family_name,deceased_father_name,mother_name,orphan_type,primary_phone,secondary_phone,area,status',
                 'currentGuardian:id,orphan_id,full_name,relationship,phone,effective_from,is_current',
             ])
             ->when(in_array($benefitStatus, ['active', 'paused', 'terminated'], true), fn ($q) => $q->where('benefit_status', $benefitStatus))
             ->when(in_array($sponsorshipStatus, ['sponsored', 'unsponsored', 'paused', 'ended'], true), fn ($q) => $q->where('sponsorship_status', $sponsorshipStatus))
-            ->when(in_array($orphanType, ['father_deceased', 'both_parents_deceased'], true), fn ($q) => $q->where('orphan_type', $orphanType))
+            ->when(
+                in_array($orphanType, ['father_deceased', 'both_parents_deceased'], true),
+                fn ($q) => $q->whereHas('family', fn ($familyQuery) => $familyQuery->where('orphan_type', $orphanType))
+            )
             ->when(in_array($gender, ['male', 'female'], true), fn ($q) => $q->where('gender', $gender))
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($sub) use ($search) {
@@ -77,7 +80,6 @@ class OrphanController extends Controller
             'gender' => $orphan->gender,
             'birth_date' => $orphan->birth_date?->format('Y-m-d'),
             'age' => $orphan->age,
-            'orphan_type' => $orphan->orphan_type,
             'birth_order' => $orphan->birth_order,
             'benefit_status' => $orphan->benefit_status,
             'sponsorship_status' => $orphan->sponsorship_status,
@@ -87,6 +89,7 @@ class OrphanController extends Controller
                 'family_book_number' => $orphan->family->family_book_number,
                 'family_name' => $orphan->family->family_name,
                 'deceased_father_name' => $orphan->family->deceased_father_name,
+                'orphan_type' => $orphan->family->orphan_type,
                 'primary_phone' => $orphan->family->primary_phone,
                 'area' => $orphan->family->area,
             ] : null,
@@ -115,7 +118,7 @@ class OrphanController extends Controller
         Gate::authorize('view', $orphan);
 
         $orphan->load([
-            'family:id,family_code,family_book_number,family_name,deceased_father_name,mother_name,mother_status,members_count,primary_phone,secondary_phone,area,address,status,notes',
+            'family:id,family_code,family_book_number,family_name,deceased_father_name,mother_name,mother_status,orphan_type,members_count,primary_phone,secondary_phone,area,address,status,notes',
             'guardians',
             'currentGuardian',
         ]);
@@ -134,6 +137,7 @@ class OrphanController extends Controller
                 'deceased_father_name' => $orphan->family->deceased_father_name,
                 'mother_name' => $orphan->family->mother_name,
                 'mother_status' => $orphan->family->mother_status,
+                'orphan_type' => $orphan->family->orphan_type,
                 'members_count' => $orphan->family->members_count,
                 'primary_phone' => $orphan->family->primary_phone,
                 'secondary_phone' => $orphan->family->secondary_phone,
@@ -160,7 +164,6 @@ class OrphanController extends Controller
                 'gender' => $orphan->gender,
                 'birth_date' => $orphan->birth_date?->format('Y-m-d'),
                 'age' => $orphan->age,
-                'orphan_type' => $orphan->orphan_type,
                 'birth_order' => $orphan->birth_order,
                 'benefit_status' => $orphan->benefit_status,
                 'benefit_start_date' => $orphan->benefit_start_date?->format('Y-m-d'),
@@ -215,7 +218,6 @@ class OrphanController extends Controller
         ]);
         $data['is_foreign'] = (bool) ($validated['is_foreign'] ?? false);
         $data['gender'] = $validated['gender'];
-        $data['orphan_type'] = $validated['orphan_type'] ?? 'father_deceased';
         $data['benefit_status'] = $validated['benefit_status'] ?? 'active';
         $data['sponsorship_status'] = $validated['sponsorship_status'] ?? 'unsponsored';
 
@@ -236,7 +238,6 @@ class OrphanController extends Controller
                     'is_foreign',
                     'gender',
                     'birth_date',
-                    'orphan_type',
                     'birth_order',
                     'benefit_status',
                     'benefit_start_date',
@@ -265,7 +266,6 @@ class OrphanController extends Controller
             'national_id',
             'gender',
             'birth_date',
-            'orphan_type',
             'birth_order',
             'benefit_start_date',
             'exception_notes',

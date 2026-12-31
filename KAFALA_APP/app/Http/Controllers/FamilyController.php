@@ -56,6 +56,7 @@ class FamilyController extends Controller
             'family_name' => $family->family_name,
             'deceased_father_name' => $family->deceased_father_name,
             'mother_name' => $family->mother_name,
+            'orphan_type' => $family->orphan_type,
             'members_count' => $family->members_count,
             'primary_phone' => $family->primary_phone,
             'area' => $family->area,
@@ -96,6 +97,7 @@ class FamilyController extends Controller
             'father_death_date' => $family->father_death_date?->format('Y-m-d'),
             'mother_name' => $family->mother_name,
             'mother_status' => $family->mother_status,
+            'orphan_type' => $family->orphan_type,
             'members_count' => $family->members_count,
             'primary_phone' => $family->primary_phone,
             'secondary_phone' => $family->secondary_phone,
@@ -114,7 +116,6 @@ class FamilyController extends Controller
                 'gender' => $orphan->gender,
                 'birth_date' => $orphan->birth_date?->format('Y-m-d'),
                 'age' => $orphan->age,
-                'orphan_type' => $orphan->orphan_type,
                 'birth_order' => $orphan->birth_order,
                 'benefit_status' => $orphan->benefit_status,
                 'sponsorship_status' => $orphan->sponsorship_status,
@@ -146,6 +147,7 @@ class FamilyController extends Controller
             'father_death_date',
             'mother_name',
             'mother_status',
+            'orphan_type',
             'members_count',
             'primary_phone',
             'secondary_phone',
@@ -181,7 +183,6 @@ class FamilyController extends Controller
                     'is_foreign' => (bool) ($childData['is_foreign'] ?? false),
                     'gender' => $childData['gender'],
                     'birth_date' => $childData['birth_date'],
-                    'orphan_type' => $childData['orphan_type'] ?? 'father_deceased',
                     'birth_order' => $childData['birth_order'] ?? null,
                     'benefit_start_date' => $childData['benefit_start_date'],
                     'benefit_status' => 'active',
@@ -193,7 +194,7 @@ class FamilyController extends Controller
                     entityType: 'orphan',
                     entityId: $orphan->id,
                     oldValues: null,
-                    newValues: $orphan->only(['orphan_code', 'family_id', 'full_name', 'gender', 'birth_date', 'orphan_type', 'is_foreign', 'birth_order']),
+                    newValues: $orphan->only(['orphan_code', 'family_id', 'full_name', 'gender', 'birth_date', 'is_foreign', 'birth_order']),
                     userId: $request->user()?->id,
                     ipAddress: $request->ip(),
                 );
@@ -228,6 +229,10 @@ class FamilyController extends Controller
             'benefit_ended_at',
             'benefit_end_reason',
         ]);
+
+        if (array_key_exists('orphan_type', $validated)) {
+            $updateData['orphan_type'] = $validated['orphan_type'];
+        }
 
         if ($canUpdateNotes && array_key_exists('notes', $validated)) {
             $updateData['notes'] = $validated['notes'];

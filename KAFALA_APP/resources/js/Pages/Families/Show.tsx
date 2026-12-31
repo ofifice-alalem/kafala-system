@@ -14,6 +14,7 @@ import {
     Select,
     StatusBadge,
     Textarea,
+    cn,
     type Column,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
@@ -43,6 +44,7 @@ export default function FamilyShow({ family, canViewNotes, canUpdateNotes }: Fam
         deceased_father_name: family.deceased_father_name ?? '',
         mother_name: family.mother_name ?? '',
         mother_status: family.mother_status ?? '',
+        orphan_type: family.orphan_type,
         members_count: family.members_count ? String(family.members_count) : '',
         primary_phone: family.primary_phone ?? '',
         secondary_phone: family.secondary_phone ?? '',
@@ -56,7 +58,6 @@ export default function FamilyShow({ family, canViewNotes, canUpdateNotes }: Fam
         full_name: '',
         gender: 'male' as 'male' | 'female',
         birth_date: '',
-        orphan_type: 'father_deceased' as 'father_deceased' | 'both_parents_deceased',
         is_foreign: false,
         birth_order: '',
         national_id: '',
@@ -72,6 +73,7 @@ export default function FamilyShow({ family, canViewNotes, canUpdateNotes }: Fam
                 deceased_father_name: data.deceased_father_name || null,
                 mother_name: data.mother_name || null,
                 mother_status: data.mother_status || null,
+                orphan_type: data.orphan_type,
                 members_count: data.members_count ? Number(data.members_count) : null,
                 primary_phone: data.primary_phone || null,
                 secondary_phone: data.secondary_phone || null,
@@ -165,6 +167,10 @@ export default function FamilyShow({ family, canViewNotes, canUpdateNotes }: Fam
                         <p className="font-bold mt-1">{family.mother_name ?? '—'}</p>
                     </div>
                     <div>
+                        <p className="text-xs text-muted-foreground">نوع اليتم</p>
+                        <p className="font-bold mt-1">{family.orphan_type === 'both_parents_deceased' ? 'يتيم الأبوين' : 'يتيم الأب'}</p>
+                    </div>
+                    <div>
                         <p className="text-xs text-muted-foreground">عدد الأفراد</p>
                         <p className="font-numeral font-bold mt-1">{family.members_count ?? '—'}</p>
                     </div>
@@ -241,6 +247,40 @@ export default function FamilyShow({ family, canViewNotes, canUpdateNotes }: Fam
                         <FormField label="عدد الأفراد" error={editForm.errors.members_count}>
                             <Input type="number" min={1} value={editForm.data.members_count} onChange={(e) => editForm.setData('members_count', e.target.value)} />
                         </FormField>
+                        <FormField label="نوع اليتم" required error={editForm.errors.orphan_type} className="sm:col-span-2">
+                            <div className="grid grid-cols-2 gap-2" role="group" aria-label="نوع اليتم">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="md"
+                                    aria-pressed={editForm.data.orphan_type === 'father_deceased'}
+                                    onClick={() => editForm.setData('orphan_type', 'father_deceased')}
+                                    className={cn(
+                                        'w-full',
+                                        editForm.data.orphan_type === 'father_deceased'
+                                            ? 'bg-primary/20 text-primary-subtle-foreground border-primary/60 hover:bg-primary/25 hover:border-primary/70 hover:text-primary-subtle-foreground'
+                                            : 'bg-card/40 text-muted-foreground border-border hover:border-[hsl(var(--primary-border))] hover:text-foreground hover:bg-card/60',
+                                    )}
+                                >
+                                    يتيم الأب
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="md"
+                                    aria-pressed={editForm.data.orphan_type === 'both_parents_deceased'}
+                                    onClick={() => editForm.setData('orphan_type', 'both_parents_deceased')}
+                                    className={cn(
+                                        'w-full',
+                                        editForm.data.orphan_type === 'both_parents_deceased'
+                                            ? 'bg-primary/20 text-primary-subtle-foreground border-primary/60 hover:bg-primary/25 hover:border-primary/70 hover:text-primary-subtle-foreground'
+                                            : 'bg-card/40 text-muted-foreground border-border hover:border-[hsl(var(--primary-border))] hover:text-foreground hover:bg-card/60',
+                                    )}
+                                >
+                                    يتيم الأبوين
+                                </Button>
+                            </div>
+                        </FormField>
                     </div>
                     {canUpdateNotes && (
                         <FormField label="ملاحظات الأسرة (خاصة)" error={editForm.errors.notes}>
@@ -278,16 +318,6 @@ export default function FamilyShow({ family, canViewNotes, canUpdateNotes }: Fam
                         </FormField>
                         <FormField label="تاريخ الميلاد" required error={orphanForm.errors.birth_date}>
                             <Input type="date" value={orphanForm.data.birth_date} onChange={(e) => orphanForm.setData('birth_date', e.target.value)} />
-                        </FormField>
-                        <FormField label="نوع اليتم" error={orphanForm.errors.orphan_type}>
-                            <Select
-                                value={orphanForm.data.orphan_type}
-                                onChange={(e) => orphanForm.setData('orphan_type', e.target.value as 'father_deceased' | 'both_parents_deceased')}
-                                options={[
-                                    { value: 'father_deceased', label: 'يتيم الأب' },
-                                    { value: 'both_parents_deceased', label: 'يتيم الأبوين' },
-                                ]}
-                            />
                         </FormField>
                         <FormField label="تاريخ بدء الاستفادة" required error={orphanForm.errors.benefit_start_date}>
                             <Input type="date" value={orphanForm.data.benefit_start_date} onChange={(e) => orphanForm.setData('benefit_start_date', e.target.value)} />

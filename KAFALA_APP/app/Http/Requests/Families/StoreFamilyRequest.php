@@ -36,6 +36,7 @@ class StoreFamilyRequest extends FormRequest
             'father_death_date' => ['nullable', 'date'],
             'mother_name' => ['nullable', 'string', 'max:255'],
             'mother_status' => ['nullable', 'string', 'max:80'],
+            'orphan_type' => ['required', Rule::in(['father_deceased', 'both_parents_deceased'])],
             'members_count' => ['nullable', 'integer', 'min:1', 'max:255'],
             'primary_phone' => ['nullable', 'string', 'max:30'],
             'secondary_phone' => ['nullable', 'string', 'max:30'],
@@ -52,7 +53,7 @@ class StoreFamilyRequest extends FormRequest
             'children.*.is_foreign' => ['nullable', 'boolean'],
             'children.*.gender' => ['required', Rule::in(['male', 'female'])],
             'children.*.birth_date' => ['required', 'date'],
-            'children.*.orphan_type' => ['nullable', Rule::in(['father_deceased', 'both_parents_deceased'])],
+            'children.*.orphan_type' => ['prohibited'],
             'children.*.birth_order' => ['nullable', 'integer', 'min:1', 'max:255'],
             'children.*.benefit_start_date' => ['required', 'date'],
         ];

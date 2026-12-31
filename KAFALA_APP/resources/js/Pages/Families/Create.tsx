@@ -82,6 +82,7 @@ export default function FamilyCreate({ canSetNotes }: FamilyCreateProps) {
                 father_death_date: data.father_death_date || null,
                 mother_name: data.mother_name || null,
                 mother_status: data.mother_status || null,
+                orphan_type: data.orphan_type,
                 members_count: data.members_count ? Number(data.members_count) : null,
                 primary_phone: data.primary_phone || null,
                 secondary_phone: data.secondary_phone || null,
@@ -91,7 +92,6 @@ export default function FamilyCreate({ canSetNotes }: FamilyCreateProps) {
                     full_name: child.full_name,
                     gender: child.gender,
                     birth_date: child.birth_date,
-                    orphan_type: data.orphan_type,
                     is_foreign: child.is_foreign,
                     birth_order: child.birth_order ? Number(child.birth_order) : null,
                     benefit_start_date: child.benefit_start_date,
@@ -161,7 +161,7 @@ export default function FamilyCreate({ canSetNotes }: FamilyCreateProps) {
                         <FormField label="حالة الأم" htmlFor="mother-status" error={form.errors.mother_status}>
                             <Input id="mother-status" value={form.data.mother_status} onChange={(e) => form.setData('mother_status', e.target.value)} placeholder="أرملة / ..." />
                         </FormField>
-                        <FormField label="نوع اليتم (يُطبَّق على الأبناء)">
+                        <FormField label="نوع اليتم (يُطبَّق على الأبناء)" required error={form.errors.orphan_type}>
                             <div className="grid grid-cols-2 gap-2" role="group" aria-label="نوع اليتم">
                                 <Button
                                     type="button"

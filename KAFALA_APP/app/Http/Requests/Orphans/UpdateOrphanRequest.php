@@ -31,7 +31,7 @@ class UpdateOrphanRequest extends FormRequest
             'is_foreign' => ['nullable', 'boolean'],
             'gender' => ['required', Rule::in(['male', 'female'])],
             'birth_date' => ['required', 'date', 'before_or_equal:today'],
-            'orphan_type' => ['nullable', Rule::in(['father_deceased', 'both_parents_deceased'])],
+            'orphan_type' => ['prohibited'],
             'birth_order' => ['nullable', 'integer', 'min:1', 'max:255'],
             'benefit_status' => ['nullable', Rule::in(['active', 'paused'])],
             'benefit_start_date' => ['required', 'date'],

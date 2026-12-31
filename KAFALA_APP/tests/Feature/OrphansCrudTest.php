@@ -40,12 +40,13 @@ class OrphansCrudTest extends TestCase
         $this->post('/orphans', [
             'family_id' => $family->id,
             'orphan_code' => 'ORP-9999',
+            'orphan_type' => 'both_parents_deceased',
             'full_name' => 'محاولة',
             'gender' => 'male',
             'birth_date' => '2018-01-01',
             'benefit_start_date' => '2026-01-01',
             'benefit_status' => 'terminated',
-        ])->assertSessionHasErrors(['orphan_code', 'benefit_status']);
+        ])->assertSessionHasErrors(['orphan_code', 'orphan_type', 'benefit_status']);
 
         $this->post('/orphans', [
             'family_id' => $family->id,
@@ -55,7 +56,6 @@ class OrphansCrudTest extends TestCase
             'is_foreign' => true,
             'gender' => 'male',
             'birth_date' => now()->subYears(8)->subDays(10)->format('Y-m-d'),
-            'orphan_type' => 'both_parents_deceased',
             'birth_order' => 2,
             'benefit_start_date' => '2026-01-01',
         ])->assertRedirect();
@@ -65,16 +65,17 @@ class OrphansCrudTest extends TestCase
         $this->assertSame(8, $orphan->age);
         $this->assertDatabaseHas('audit_logs', ['action' => 'orphan.created', 'entity_id' => $orphan->id]);
 
-        // Cannot update orphan_code or set benefit_status=terminated via ordinary update
+        // Cannot update orphan_code, orphan_type, or set benefit_status=terminated via ordinary update
         $this->patch("/orphans/{$orphan->id}", [
             'family_id' => $family->id,
             'orphan_code' => 'ORP-8888',
+            'orphan_type' => 'both_parents_deceased',
             'full_name' => 'يوسف خالد',
             'gender' => 'male',
             'birth_date' => $orphan->birth_date->format('Y-m-d'),
             'benefit_start_date' => '2026-01-01',
             'benefit_status' => 'terminated',
-        ])->assertSessionHasErrors(['orphan_code', 'benefit_status']);
+        ])->assertSessionHasErrors(['orphan_code', 'orphan_type', 'benefit_status']);
 
         $this->patch("/orphans/{$orphan->id}", [
             'family_id' => $family->id,
@@ -101,6 +102,7 @@ class OrphansCrudTest extends TestCase
             'family_book_number' => 'FB-9001',
             'deceased_father_name' => 'عمر المختار',
             'mother_name' => 'فاطمة سالم',
+            'orphan_type' => 'both_parents_deceased',
             'primary_phone' => '0919998888',
             'area' => 'سبها',
             'notes' => 'ملاحظة سرية جداً',
