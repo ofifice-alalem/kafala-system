@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\SystemSettingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
+use App\Http\Controllers\GuardianController;
 use App\Http\Controllers\OrphanController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -60,6 +61,18 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/orphans/{orphan}/terminate-benefit', [OrphanController::class, 'terminateBenefit'])
         ->middleware('permission:orphans.terminate_benefit')
         ->name('orphans.terminate-benefit');
+
+    // Historical Guardians (Phase 01 S5 — non-destructive, no DELETE or standalone close route)
+    Route::get('/orphans/{orphan}/guardians', [GuardianController::class, 'index'])
+        ->middleware('permission:guardians.view')
+        ->name('orphans.guardians.index');
+    Route::post('/orphans/{orphan}/guardians', [GuardianController::class, 'store'])
+        ->middleware('permission:guardians.create')
+        ->name('orphans.guardians.store');
+    Route::patch('/orphans/{orphan}/guardians/{guardian}', [GuardianController::class, 'update'])
+        ->middleware('permission:guardians.update')
+        ->scopeBindings()
+        ->name('orphans.guardians.update');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users
