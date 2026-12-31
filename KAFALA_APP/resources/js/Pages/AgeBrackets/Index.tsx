@@ -1,0 +1,290 @@
+import { useState, type FormEvent } from 'react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Pencil, Plus, Search } from 'lucide-react';
+import {
+    Button,
+    Card,
+    DataTable,
+    Dialog,
+    EmptyState,
+    FormField,
+    Input,
+    PageHeader,
+    Pagination,
+    Select,
+    StatusBadge,
+    Switch,
+    type Column,
+} from '@/Components/Mirage';
+import { AppShell } from '@/Layouts/AppShell';
+import type { SharedPageProps } from '@/types';
+import type { Paginated } from '@/types/families-orphans';
+import type { AgeBracketItem } from '@/types/rates';
+
+interface AgeBracketsIndexProps {
+    brackets: Paginated<AgeBracketItem>;
+    filters: {
+        search: string;
+        gender_scope: string;
+    };
+}
+
+const GENDER_LABELS: Record<'all' | 'male' | 'female', string> = {
+    all: 'الجميع',
+    male: 'ذكور',
+    female: 'إناث',
+};
+
+export default function AgeBracketsIndex({ brackets, filters }: AgeBracketsIndexProps) {
+    const { auth } = usePage<SharedPageProps>().props;
+    const permissions = auth.user?.permissions ?? [];
+    const canManage = permissions.includes('*') || permissions.includes('age_brackets.manage');
+
+    const [search, setSearch] = useState(filters.search ?? '');
+    const [genderScope, setGenderScope] = useState(filters.gender_scope ?? '');
+    const [dialogOpen, setDialogOpen] = useState(false);
+    const [editing, setEditing] = useState<AgeBracketItem | null>(null);
+
+    const form = useForm({
+        name: '',
+        min_age_years: '0',
+        max_age_years: '',
+        gender_scope: 'all' as 'all' | 'male' | 'female',
+        ends_sponsorship_at_max: false,
+        alert_months_before: '3',
+        is_active: true,
+    });
+
+    const openCreate = () => {
+        setEditing(null);
+        form.setData({
+            name: '',
+            min_age_years: '0',
+            max_age_years: '',
+            gender_scope: 'all',
+            ends_sponsorship_at_max: false,
+            alert_months_before: '3',
+            is_active: true,
+        });
+        form.clearErrors();
+        setDialogOpen(true);
+    };
+
+    const openEdit = (item: AgeBracketItem) => {
+        setEditing(item);
+        form.setData({
+            name: item.name,
+            min_age_years: String(item.min_age_years),
+            max_age_years: item.max_age_years !== null ? String(item.max_age_years) : '',
+            gender_scope: item.gender_scope,
+            ends_sponsorship_at_max: item.ends_sponsorship_at_max,
+            alert_months_before: String(item.alert_months_before),
+            is_active: item.is_active,
+        });
+        form.clearErrors();
+        setDialogOpen(true);
+    };
+
+    const handleSearch = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        router.get('/age-brackets', { search, gender_scope: genderScope }, { preserveState: true, replace: true });
+    };
+
+    const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        form.transform((data) => ({
+            name: data.name,
+            min_age_years: Number(data.min_age_years),
+            max_age_years: data.max_age_years !== '' ? Number(data.max_age_years) : null,
+            gender_scope: data.gender_scope,
+            ends_sponsorship_at_max: data.ends_sponsorship_at_max,
+            alert_months_before: Number(data.alert_months_before),
+            is_active: data.is_active,
+        }));
+
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => setDialogOpen(false),
+        };
+
+        if (editing) {
+            form.patch(`/age-brackets/${editing.id}`, options);
+        } else {
+            form.post('/age-brackets', options);
+        }
+    };
+
+    const columns: Column<AgeBracketItem>[] = [
+        { key: 'name', header: 'الفئة', render: (row) => <span className="font-bold text-foreground">{row.name}</span> },
+        {
+            key: 'range',
+            header: 'المدى العمري (سنة)',
+            render: (row) => (
+                <span className="font-numeral" dir="ltr">
+                    {row.min_age_years} – {row.max_age_years ?? '∞'}
+                </span>
+            ),
+        },
+        { key: 'gender_scope', header: 'الجنس المستهدف', render: (row) => GENDER_LABELS[row.gender_scope] },
+        {
+            key: 'alert_months_before',
+            header: 'التنبيه المسبق (أشهر)',
+            render: (row) => <span className="font-numeral">{row.alert_months_before}</span>,
+        },
+        {
+            key: 'ends_at_max',
+            header: 'إنهاء عند الحد الأقصى',
+            render: (row) => (
+                <StatusBadge
+                    tone={row.ends_sponsorship_at_max ? 'warning' : 'info'}
+                    label={row.ends_sponsorship_at_max ? 'نعم' : 'لا'}
+                />
+            ),
+        },
+        {
+            key: 'status',
+            header: 'الحالة',
+            render: (row) => (
+                <StatusBadge
+                    tone={row.is_active ? 'active' : 'error'}
+                    label={row.is_active ? 'نشطة' : 'معطّلة'}
+                />
+            ),
+        },
+        ...(canManage
+            ? [
+                  {
+                      key: 'actions',
+                      header: 'إجراءات',
+                      render: (row: AgeBracketItem) => (
+                          <Button type="button" variant="outline" size="sm" onClick={() => openEdit(row)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                              تعديل
+                          </Button>
+                      ),
+                  },
+              ]
+            : []),
+    ];
+
+    return (
+        <AppShell title="الفئات العمرية" activeNavId="age-brackets">
+            <Head title="الفئات العمرية" />
+            <PageHeader
+                title="الفئات العمرية وأهلية الكفالة"
+                subtitle="ضبط الشرائح العمرية وقواعد الجنس والتنبيه المسبق دون تثبيت حدود في الكود."
+                breadcrumb="الرئيسية / الفئات العمرية"
+                action={
+                    canManage ? (
+                        <Button type="button" variant="primary" onClick={openCreate}>
+                            <Plus className="h-4 w-4" />
+                            فئة عمرية جديدة
+                        </Button>
+                    ) : undefined
+                }
+            />
+
+            <Card className="theme-card p-5 space-y-5">
+                <form onSubmit={handleSearch} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
+                    <div className="relative sm:col-span-2">
+                        <Search className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="بحث باسم الفئة العمرية..."
+                            className="ps-9"
+                        />
+                    </div>
+                    <Select
+                        value={genderScope}
+                        onChange={(e) => setGenderScope(e.target.value)}
+                        options={[
+                            { value: '', label: 'جميع الفئات' },
+                            { value: 'all', label: 'الجميع' },
+                            { value: 'male', label: 'ذكور' },
+                            { value: 'female', label: 'إناث' },
+                        ]}
+                    />
+                    <Button type="submit" variant="secondary">بحث</Button>
+                </form>
+
+                {brackets.data.length === 0 ? (
+                    <EmptyState
+                        title="لا توجد فئات عمرية مضافة"
+                        description="أضف الفئات العمرية المعتمدة من الجمعية للبدء في إنشاء التسعيرات."
+                    />
+                ) : (
+                    <>
+                        <DataTable columns={columns} data={brackets.data} rowKey={(row) => String(row.id)} />
+                        <Pagination
+                            page={brackets.current_page}
+                            totalPages={brackets.last_page}
+                            totalItems={brackets.total}
+                            onPageChange={(page) => router.get('/age-brackets', { search, gender_scope: genderScope, page }, { preserveState: true })}
+                        />
+                    </>
+                )}
+            </Card>
+
+            <Dialog
+                open={dialogOpen}
+                onClose={() => setDialogOpen(false)}
+                title={editing ? 'تعديل الفئة العمرية' : 'إنشاء فئة عمرية'}
+                footer={
+                    <div className="grid grid-cols-2 gap-3 w-full">
+                        <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>إلغاء</Button>
+                        <Button type="submit" form="age-bracket-form" variant="primary" disabled={form.processing}>
+                            {form.processing ? 'جارٍ الحفظ...' : 'حفظ'}
+                        </Button>
+                    </div>
+                }
+            >
+                <form id="age-bracket-form" onSubmit={handleSubmit} className="space-y-4">
+                    <FormField label="اسم الفئة" required error={form.errors.name}>
+                        <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
+                    </FormField>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <FormField label="العمر الأدنى (سنة)" required error={form.errors.min_age_years}>
+                            <Input type="number" min={0} max={100} className="font-numeral" value={form.data.min_age_years} onChange={(e) => form.setData('min_age_years', e.target.value)} />
+                        </FormField>
+                        <FormField label="العمر الأقصى (اختياري)" error={form.errors.max_age_years}>
+                            <Input type="number" min={0} max={100} className="font-numeral" value={form.data.max_age_years} onChange={(e) => form.setData('max_age_years', e.target.value)} />
+                        </FormField>
+                        <FormField label="نطاق الجنس" required error={form.errors.gender_scope}>
+                            <Select
+                                value={form.data.gender_scope}
+                                onChange={(e) => form.setData('gender_scope', e.target.value as 'all' | 'male' | 'female')}
+                                options={[
+                                    { value: 'all', label: 'الجميع' },
+                                    { value: 'male', label: 'ذكور' },
+                                    { value: 'female', label: 'إناث' },
+                                ]}
+                            />
+                        </FormField>
+                        <FormField label="أشهر التنبيه المسبق" required error={form.errors.alert_months_before}>
+                            <Input type="number" min={0} max={36} className="font-numeral" value={form.data.alert_months_before} onChange={(e) => form.setData('alert_months_before', e.target.value)} />
+                        </FormField>
+                    </div>
+                    <FormField label="إنهاء الكفالة عند بلوغ الحد الأقصى">
+                        <div className="pt-1">
+                            <Switch
+                                checked={form.data.ends_sponsorship_at_max}
+                                onChange={(checked) => form.setData('ends_sponsorship_at_max', checked)}
+                                label={form.data.ends_sponsorship_at_max ? 'نعم' : 'لا'}
+                            />
+                        </div>
+                    </FormField>
+                    <FormField label="حالة الفئة">
+                        <div className="pt-1">
+                            <Switch
+                                checked={form.data.is_active}
+                                onChange={(checked) => form.setData('is_active', checked)}
+                                label={form.data.is_active ? 'نشطة' : 'معطّلة'}
+                            />
+                        </div>
+                    </FormField>
+                </form>
+            </Dialog>
+        </AppShell>
+    );
+}

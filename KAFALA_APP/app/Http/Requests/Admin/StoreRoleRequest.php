@@ -29,6 +29,20 @@ class StoreRoleRequest extends FormRequest
         'guardians.view',
         'guardians.create',
         'guardians.update',
+        'age_brackets.view',
+        'age_brackets.manage',
+        'rates.view',
+        'rates.manage',
+        'rates.approve',
+        'sponsors.view',
+        'sponsors.create',
+        'sponsors.update',
+        'sponsorships.view',
+        'sponsorships.create',
+        'sponsorships.update',
+        'sponsorships.override',
+        'alerts.view',
+        'alerts.manage',
     ];
 
     public function authorize(): bool

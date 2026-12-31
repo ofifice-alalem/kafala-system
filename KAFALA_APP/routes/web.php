@@ -5,10 +5,12 @@ use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SystemSettingController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\AgeBracketController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\GuardianController;
 use App\Http\Controllers\OrphanController;
+use App\Http\Controllers\SponsorshipRateController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -76,6 +78,30 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('permission:guardians.update')
         ->scopeBindings()
         ->name('orphans.guardians.update');
+
+    // Age Brackets & Sponsorship Rates (Phase 02 S1 — non-destructive, no DELETE route)
+    Route::get('/age-brackets', [AgeBracketController::class, 'index'])
+        ->middleware('permission:age_brackets.view')
+        ->name('age-brackets.index');
+    Route::post('/age-brackets', [AgeBracketController::class, 'store'])
+        ->middleware('permission:age_brackets.manage')
+        ->name('age-brackets.store');
+    Route::patch('/age-brackets/{ageBracket}', [AgeBracketController::class, 'update'])
+        ->middleware('permission:age_brackets.manage')
+        ->name('age-brackets.update');
+
+    Route::get('/sponsorship-rates', [SponsorshipRateController::class, 'index'])
+        ->middleware('permission:rates.view')
+        ->name('sponsorship-rates.index');
+    Route::post('/sponsorship-rates', [SponsorshipRateController::class, 'store'])
+        ->middleware('permission:rates.manage')
+        ->name('sponsorship-rates.store');
+    Route::patch('/sponsorship-rates/{rate}', [SponsorshipRateController::class, 'update'])
+        ->middleware('permission:rates.manage')
+        ->name('sponsorship-rates.update');
+    Route::post('/sponsorship-rates/{rate}/approve', [SponsorshipRateController::class, 'approve'])
+        ->middleware('permission:rates.approve')
+        ->name('sponsorship-rates.approve');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users

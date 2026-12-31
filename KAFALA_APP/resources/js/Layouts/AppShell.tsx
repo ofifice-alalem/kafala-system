@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { router, usePage } from '@inertiajs/react';
 import {
     Baby,
+    Coins,
     FileText,
     Home,
+    Layers,
     LayoutDashboard,
     LogOut,
     Moon,
@@ -61,6 +63,20 @@ const DEFAULT_NAV: ShellNavItem[] = [
         href: '/orphans',
         icon: <Baby className="h-4 w-4" />,
         permission: 'orphans.view',
+    },
+    {
+        id: 'age-brackets',
+        label: 'الفئات العمرية',
+        href: '/age-brackets',
+        icon: <Layers className="h-4 w-4" />,
+        permission: 'age_brackets.view',
+    },
+    {
+        id: 'sponsorship-rates',
+        label: 'التسعيرات',
+        href: '/sponsorship-rates',
+        icon: <Coins className="h-4 w-4" />,
+        permission: 'rates.view',
     },
     {
         id: 'users',

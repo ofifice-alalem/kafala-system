@@ -2,20 +2,24 @@
 
 namespace App\Providers;
 
+use App\Models\AgeBracket;
 use App\Models\AuditLog;
 use App\Models\Family;
 use App\Models\Guardian;
 use App\Models\Orphan;
 use App\Models\PaymentMethod;
 use App\Models\Role;
+use App\Models\SponsorshipRate;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Policies\AgeBracketPolicy;
 use App\Policies\AuditLogPolicy;
 use App\Policies\FamilyPolicy;
 use App\Policies\GuardianPolicy;
 use App\Policies\OrphanPolicy;
 use App\Policies\PaymentMethodPolicy;
 use App\Policies\RolePolicy;
+use App\Policies\SponsorshipRatePolicy;
 use App\Policies\SystemSettingPolicy;
 use App\Policies\UserPolicy;
 use Illuminate\Support\Facades\Gate;
@@ -38,5 +42,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Family::class, FamilyPolicy::class);
         Gate::policy(Orphan::class, OrphanPolicy::class);
         Gate::policy(Guardian::class, GuardianPolicy::class);
+        Gate::policy(AgeBracket::class, AgeBracketPolicy::class);
+        Gate::policy(SponsorshipRate::class, SponsorshipRatePolicy::class);
     }
 }
