@@ -1,14 +1,14 @@
 # SPEC.md — Phase 01: Families, Orphans & Historical Guardians
 
 - **Phase:** `phase_01_families_orphans`
-- **Status:** `IN_REVIEW`
+- **Status:** `DONE`
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
 
 - **Goal:** Implement independent family, orphan, and historical guardian management with permanent unique codes, multi-field search, and non-destructive benefit termination.
 - **In Scope:**
-  - Models & factories: `families`, `orphans`, `guardians` (reusing the pre-migrated Phase 00 schema — **no new migrations required** unless a verified schema gap is documented).
+  - Models & factories: `families`, `orphans`, `guardians` (reusing the pre-migrated Phase 00 schema, plus the approved **S7** forward migration `2026_12_31_000001_move_orphan_type_to_families_table.php` moving `orphan_type` ownership from `orphans` to `families`).
   - Immutable auto-generated `family_code` and `orphan_code` (`BR-02`).
   - Historical guardian assignment (auto-closes previous guardian `effective_to` and `is_current=false`; forbidding closing the current guardian without replacement unless `benefit_status = 'terminated'`) (`BR-04`).
   - Search by orphan name, `orphan_code`, `national_id`, `legacy_serial`, `family_book_number`, deceased father name, mother/guardian name, phone, family name, and area.
@@ -39,7 +39,7 @@
 
 ## 5. Data, Security, and Contract Impact
 
-- **Data / Schema:** Uses pre-migrated `families`, `orphans`, and `guardians` tables (`DATABASE.md` 10–12, already migrated in `phase_00` including `FK` on `orphans.current_age_bracket_id`). Enforce `UNIQUE (orphan_code)`, `UNIQUE (family_code)`, and `UNIQUE (orphan_id, active_guardian_key)`.
+- **Data / Schema:** Uses pre-migrated `families`, `orphans`, and `guardians` tables (`DATABASE.md` 10–12, already migrated in `phase_00` including `FK` on `orphans.current_age_bracket_id`), updated by the approved **S7** forward migration `2026_12_31_000001_move_orphan_type_to_families_table.php` (historical migrations untouched). Final schema: `families.orphan_type` exists (indexed, single source of truth); `orphans.orphan_type` does not exist; children inherit the family-level value. Enforce `UNIQUE (orphan_code)`, `UNIQUE (family_code)`, and `UNIQUE (orphan_id, active_guardian_key)`.
 - **Security:**
   - Phase 01 permission keys (added to `StoreRoleRequest::ALLOWED_PERMISSIONS` and `RoleSeeder` while preserving all existing generic Phase 00 keys): `families.view`, `families.create`, `families.update`, `orphans.view`, `orphans.create`, `orphans.update`, `orphans.terminate_benefit`, `guardians.view`, `guardians.create`, `guardians.update`.
   - **`families.notes` field-level protection:** Allowed for `system_admin` and `orphan_registrar` **only** (denied for `management_auditor` by default). Enforce server-side: exclude `notes` from Inertia props on reads, and explicitly reject crafted `notes` mutations in `StoreFamilyRequest` / `UpdateFamilyRequest` for unauthorized users.
@@ -58,12 +58,12 @@
 
 ## 7. Acceptance Criteria
 
-- [ ] **AC1 (R1):** Family with 4 children stores 4 independent orphan rows with unique `orphan_code` values that cannot be mutated.
-- [ ] **AC2 (R2):** Optional family fields accept `null` and can be updated later cleanly.
-- [ ] **AC3 (R3):** Search by deceased father name, `family_book_number`, `national_id`, `legacy_serial`, phone, area, or `orphan_code` returns accurate paginated results, and forms persist `families.orphan_type`, `is_foreign`, `birth_order`, and `members_count`.
-- [ ] **AC6 (S7):** `orphan_type` is stored exclusively on `families` (`orphans.orphan_type` removed), required on family creation, inherited automatically by all orphans, rejected (`422`) when sent on orphan or child payloads, and updated via `families` with audit logging.
-- [ ] **AC4 (R4):** Changing guardian inside a transaction marks the old guardian `is_current=false` with `effective_to` set, and creates the new `is_current=true` guardian.
-- [ ] **AC5 (R5):** No hard-delete route exists; terminating benefit retains full record and writes an `audit_logs` entry.
+- [x] **AC1 (R1):** Family with 4 children stores 4 independent orphan rows with unique `orphan_code` values that cannot be mutated.
+- [x] **AC2 (R2):** Optional family fields accept `null` and can be updated later cleanly.
+- [x] **AC3 (R3):** Search by deceased father name, `family_book_number`, `national_id`, `legacy_serial`, phone, area, or `orphan_code` returns accurate paginated results, and forms persist `families.orphan_type`, `is_foreign`, `birth_order`, and `members_count`.
+- [x] **AC6 (S7):** `orphan_type` is stored exclusively on `families` (`orphans.orphan_type` removed), required on family creation, inherited automatically by all orphans, rejected (`422`) when sent on orphan or child payloads, and updated via `families` with audit logging.
+- [x] **AC4 (R4):** Changing guardian inside a transaction marks the old guardian `is_current=false` with `effective_to` set, and creates the new `is_current=true` guardian.
+- [x] **AC5 (R5):** No hard-delete route exists; terminating benefit retains full record and writes an `audit_logs` entry.
 
 ## 8. Required Tests & Verification
 
@@ -71,22 +71,40 @@
 
 ## 9. Review Checklist
 
-- [ ] All requirements and acceptance criteria verified with evidence.
-- [ ] Transactions wrap guardian replacement cleanly.
-- [ ] Unbounded queries prevented (pagination enforced).
-- [ ] Actual diff stays strictly within allowed boundaries.
+- [x] All requirements and acceptance criteria verified with evidence.
+- [x] Transactions wrap guardian replacement cleanly.
+- [x] Unbounded queries prevented (pagination enforced — including `GuardianController::index()` with default `per_page=15`, min `1`, max `100`, and `meta` pagination keeping all historical records accessible).
+- [x] Actual diff stays strictly within allowed boundaries.
 
 ## 10. Completion Conditions
 
 Phase may be marked `DONE` only when all criteria and checklist items are verified with zero open `Critical`/`Major` findings.
 
+- **Closeout Assessment (`2026-12-31`, commit `7d2a24b`):**
+  - All acceptance criteria (`AC1`–`AC6`) verified: **YES**.
+  - All Review Checklist items verified: **YES** (including bounded pagination in `GuardianController::index()`).
+  - Open `Critical` / `Major` findings: **0**.
+  - Deferred non-blocking `Minor` findings (explicitly **not** resolved):
+    1. No dedicated automated tests for extreme `per_page` boundaries (`per_page=500 -> 100`, `per_page=0/-1 -> 1`).
+    2. No independent live-browser visual verification for `S6` (automated Vitest + static source inspection only).
+    3. Vite bundle-size warning (`app-CDbT_WC4.js` `557.89 kB > 500 kB`).
+
 ## 11. Verification Log
 
-- **Checks run:**
-  - `npm run typecheck`: 0 errors
-  - `npm test -- --run`: passed (6 files, 14/14 tests including `Families/Index.test.tsx` and `Orphans/Show.test.tsx`)
-  - `npm run build`: succeeded in 7.91s (`app-BGQvckfc.js` 550.88 kB, `app-CgDtUGzn.css` 56.72 kB)
-  - `php artisan test`: passed (58/58 tests, 734 assertions, 5626ms)
-  - Raw hex audit in `resources/js/`: `NONE`
-- **Verdict:** `IN_REVIEW` (awaiting final post-execution S6 REVIEW before marking `AC1–AC5` / `DONE`)
-- **Notes / Open items:** Non-blocking Vite chunk size warning (`>500 kB`).
+- **Checks run (Recovery Review on commit `7d2a24b` — `2026-12-31`):**
+  - `php artisan test` (SQLite `:memory:`): passed (**59/59 tests, 760 assertions**, `4173ms`) — includes `GuardianController::index()` bounded pagination (`meta` + `?per_page=1&page=2`) and `S7` family-level `orphan_type` coverage.
+  - `npm run typecheck`: **0 errors**.
+  - `npm test -- --run`: passed (**6 files, 14/14 tests**, `3.58s`, including `Families/Index.test.tsx` and `Orphans/Show.test.tsx`).
+  - `npm run build`: succeeded (`3.97s`, `app-CDbT_WC4.js` `557.89 kB`, `app-DpXG4zub.css` `57.80 kB`; non-blocking chunk-size warning).
+- **Schema & Migration checks (live MariaDB `10.11.14`, verified on `7d2a24b`):**
+  - `php artisan migrate:status`: **29 migrations `Ran`** (`2026_01_01_000000..000025` batch `[1]`, `2026_12_31_000001_move_orphan_type_to_families_table` batch `[2]`).
+  - `Schema::hasColumn`: `families.orphan_type=YES`, `orphans.orphan_type=NO`.
+  - Raw hex audit in `resources/js/` (verified on `4fc6739`): `NONE`.
+- **Independent Review References:**
+  - `S7` final review: commit `4fc6739` — **`PASS`** (`families.orphan_type` confirmed single source of truth; `families_orphan_type_index` present; `orphans.orphan_type` removed).
+  - Phase 01 Final Completion Recovery review: commit `7d2a24b` — **`RECOVERY REVIEW PASS`** (bounded pagination added to `GuardianController::index()` preserving `orphan_id`/`guardians` contract + `meta`; `S6` verified via source inspection and automated tests — **no live-browser verification performed**).
+- **Verdict:** **`DONE`** (awaiting final independent closeout review confirmation)
+- **Notes / Open items (deferred, non-blocking):**
+  1. No dedicated automated tests for extreme `per_page` boundaries (`per_page=500 -> 100`, `per_page=0/-1 -> 1`).
+  2. No independent live-browser visual verification for `S6`.
+  3. Non-blocking Vite chunk-size warning (`557.89 kB > 500 kB`).
