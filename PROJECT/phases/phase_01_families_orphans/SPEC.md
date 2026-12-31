@@ -48,7 +48,7 @@
 
 ## 6. Execution Slices *(check off sequentially as each passes verification)*
 
-- [ ] **S1 — Models, Code Generators & Immutability:** `Family`, `Orphan`, `Guardian` models, factories, transaction-safe `family_code` / `orphan_code` generators, and `BR-02` immutability guards with tests.
+- [x] **S1 — Models, Code Generators & Immutability:** `Family`, `Orphan`, `Guardian` models, factories, transaction-safe `family_code` / `orphan_code` generators, and `BR-02` immutability guards with tests.
 - [ ] **S2 — Policies, RBAC Keys & Navigation:** `RoleSeeder` updates for the 10 Phase 01 keys (preserving generic keys), `FamilyPolicy`/`OrphanPolicy`/`GuardianPolicy` (incl. `families.notes` read/write policy), and `AppShell` links (`الأسر`, `الأيتام`).
 - [ ] **S3 — Families CRUD & Multi-Child Creation:** `FamilyController`, `StoreFamilyRequest`, `UpdateFamilyRequest` (enforcing `families.notes` protection), atomic multi-child creation, nullable optional fields (`AC2`), paginated search, and `AuditLogger`.
 - [ ] **S4 — Orphans CRUD, Rich Search & Benefit Termination:** `OrphanController`, `StoreOrphanRequest`, `UpdateOrphanRequest`, `TerminateOrphanBenefitRequest`, computed dynamic age, rich paginated search (`AC3`), and non-destructive `POST /orphans/{orphan}/terminate-benefit` (`BR-03`, `BR-08`).
