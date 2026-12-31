@@ -1,0 +1,24 @@
+import '../css/app.css';
+import type { ComponentType } from 'react';
+import { createInertiaApp } from '@inertiajs/react';
+import { createRoot } from 'react-dom/client';
+
+const appName = import.meta.env.VITE_APP_NAME || 'منظومة كفالة الأيتام';
+
+createInertiaApp({
+    title: (title) => (title ? `${title} - ${appName}` : appName),
+    resolve: (name) => {
+        const pages = import.meta.glob<{ default: ComponentType<any> }>(
+            ['./Pages/**/*.tsx', '!./Pages/**/*.test.tsx'],
+            { eager: true },
+        );
+        const page = pages[`./Pages/${name}.tsx`];
+        if (!page) {
+            throw new Error(`Inertia page not found: ./Pages/${name}.tsx`);
+        }
+        return page;
+    },
+    setup({ el, App, props }) {
+        createRoot(el).render(<App {...props} />);
+    },
+});
