@@ -96,7 +96,9 @@ describe('Families Index page', () => {
 
         expect(screen.getByText('FAM-0005')).toBeInTheDocument();
         expect(screen.getByText('أسرة الأمل')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'أسرة جديدة' })).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'أسرة جديدة' }));
+        expect(mockVisit).toHaveBeenCalledWith('/families/create');
 
         await user.click(screen.getByRole('button', { name: 'عرض' }));
         expect(mockVisit).toHaveBeenCalledWith('/families/5');

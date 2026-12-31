@@ -72,6 +72,15 @@ class FamilyController extends Controller
         ]);
     }
 
+    public function create(Request $request): Response
+    {
+        Gate::authorize('create', Family::class);
+
+        return Inertia::render('Families/Create', [
+            'canSetNotes' => $request->user()?->can('updateNotes', Family::class) ?? false,
+        ]);
+    }
+
     public function show(Request $request, Family $family): Response
     {
         Gate::authorize('view', $family);

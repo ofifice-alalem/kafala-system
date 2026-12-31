@@ -35,6 +35,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/families', [FamilyController::class, 'index'])
         ->middleware('permission:families.view')
         ->name('families.index');
+    Route::get('/families/create', [FamilyController::class, 'create'])
+        ->middleware('permission:families.create')
+        ->name('families.create');
     Route::post('/families', [FamilyController::class, 'store'])
         ->middleware('permission:families.create')
         ->name('families.store');
