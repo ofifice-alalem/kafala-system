@@ -220,4 +220,40 @@ class OrphansCrudTest extends TestCase
 
         $this->assertSame(1, AuditLog::where('action', 'orphan.benefit_terminated')->count());
     }
+
+    public function test_terminated_orphan_cannot_be_reactivated_via_ordinary_update_but_allows_other_fields(): void
+    {
+        $registrar = $this->userWithRole('orphan_registrar');
+        $orphan = Orphan::factory()->create([
+            'benefit_status' => 'terminated',
+            'benefit_end_date' => '2026-12-31',
+            'benefit_end_reason' => 'بلوغ السن القانوني',
+        ]);
+        $this->actingAs($registrar);
+
+        // Reactivating via ordinary PATCH must be rejected
+        $this->patch("/orphans/{$orphan->id}", [
+            'family_id' => $orphan->family_id,
+            'full_name' => $orphan->full_name,
+            'gender' => $orphan->gender,
+            'birth_date' => $orphan->birth_date->format('Y-m-d'),
+            'benefit_start_date' => $orphan->benefit_start_date->format('Y-m-d'),
+            'benefit_status' => 'active',
+        ])->assertSessionHasErrors('benefit_status');
+
+        $this->assertSame('terminated', $orphan->fresh()->benefit_status);
+
+        // Legitimate update without benefit_status must still succeed and keep terminated
+        $this->patch("/orphans/{$orphan->id}", [
+            'family_id' => $orphan->family_id,
+            'full_name' => 'اسم محدّث بعد الإنهاء',
+            'gender' => $orphan->gender,
+            'birth_date' => $orphan->birth_date->format('Y-m-d'),
+            'benefit_start_date' => $orphan->benefit_start_date->format('Y-m-d'),
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $orphan->refresh();
+        $this->assertSame('terminated', $orphan->benefit_status);
+        $this->assertSame('اسم محدّث بعد الإنهاء', $orphan->full_name);
+    }
 }

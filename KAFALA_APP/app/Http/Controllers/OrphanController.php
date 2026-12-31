@@ -279,17 +279,28 @@ class OrphanController extends Controller
 
         $auditKeys = array_keys($updateData);
 
-        DB::transaction(function () use ($orphan, $updateData, $auditKeys, $request) {
-            $oldValues = $orphan->only($auditKeys);
+        DB::transaction(function () use ($orphan, $updateData, $auditKeys, $validated, $request) {
+            $locked = Orphan::query()
+                ->whereKey($orphan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            $orphan->fill($updateData)->save();
+            if ($locked->benefit_status === 'terminated' && array_key_exists('benefit_status', $validated) && $validated['benefit_status'] !== null) {
+                throw ValidationException::withMessages([
+                    'benefit_status' => 'لا يمكن تغيير حالة استفادة يتيم منهية استفادته عبر التعديل العادي.',
+                ]);
+            }
+
+            $oldValues = $locked->only($auditKeys);
+
+            $locked->fill($updateData)->save();
 
             AuditLogger::log(
                 action: 'orphan.updated',
                 entityType: 'orphan',
-                entityId: $orphan->id,
+                entityId: $locked->id,
                 oldValues: $oldValues,
-                newValues: $orphan->only($auditKeys),
+                newValues: $locked->only($auditKeys),
                 userId: $request->user()?->id,
                 ipAddress: $request->ip(),
             );
