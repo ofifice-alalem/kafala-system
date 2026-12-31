@@ -1,7 +1,7 @@
 # SPEC.md — Phase 01: Families, Orphans & Historical Guardians
 
 - **Phase:** `phase_01_families_orphans`
-- **Status:** `APPROVED`
+- **Status:** `IN_REVIEW`
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -53,7 +53,7 @@
 - [x] **S3 — Families CRUD & Multi-Child Creation:** `FamilyController`, `StoreFamilyRequest`, `UpdateFamilyRequest` (enforcing `families.notes` protection), atomic multi-child creation, nullable optional fields (`AC2`), paginated search, and `AuditLogger`.
 - [x] **S4 — Orphans CRUD, Rich Search & Benefit Termination:** `OrphanController`, `StoreOrphanRequest`, `UpdateOrphanRequest`, `TerminateOrphanBenefitRequest`, computed dynamic age, rich paginated search (`AC3`), and non-destructive `POST /orphans/{orphan}/terminate-benefit` (`BR-03`, `BR-08`).
 - [x] **S5 — Historical Guardians Service & Routes:** `GuardianService` / `GuardianController`, `StoreGuardianRequest`, atomic guardian swap with `lockForUpdate()` on `orphans` row (`BR-04`), forbidding closing current guardian without replacement unless `terminated`, and `AuditLogger`.
-- [ ] **S6 — MIRAGE UI Pages & Integration Verification:** `Families/Index`, `Families/Show`, `Orphans/Index` (filter `Drawer`), `Orphans/Show` (`Tabs`, guardian swap, benefit termination), Vitest + PHPUnit + `typecheck` + `build` + Verification Log.
+- [x] **S6 — MIRAGE UI Pages & Integration Verification:** `Families/Index`, `Families/Show`, `Orphans/Index` (filter `Drawer`), `Orphans/Show` (`Tabs`, guardian swap, benefit termination), Vitest + PHPUnit + `typecheck` + `build` + Verification Log.
 
 ## 7. Acceptance Criteria
 
@@ -80,6 +80,11 @@ Phase may be marked `DONE` only when all criteria and checklist items are verifi
 
 ## 11. Verification Log
 
-- **Checks run:** `<pending>`
-- **Verdict:** `<pending>`
-- **Notes / Open items:** `<pending>`
+- **Checks run:**
+  - `npm run typecheck`: 0 errors
+  - `npm test -- --run`: passed (6 files, 14/14 tests including `Families/Index.test.tsx` and `Orphans/Show.test.tsx`)
+  - `npm run build`: succeeded in 7.91s (`app-BGQvckfc.js` 550.88 kB, `app-CgDtUGzn.css` 56.72 kB)
+  - `php artisan test`: passed (58/58 tests, 734 assertions, 5626ms)
+  - Raw hex audit in `resources/js/`: `NONE`
+- **Verdict:** `IN_REVIEW` (awaiting final post-execution S6 REVIEW before marking `AC1–AC5` / `DONE`)
+- **Notes / Open items:** Non-blocking Vite chunk size warning (`>500 kB`).
