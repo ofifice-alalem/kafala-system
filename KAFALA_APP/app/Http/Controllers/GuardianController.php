@@ -10,21 +10,26 @@ use App\Services\GuardianService;
 use App\Support\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class GuardianController extends Controller
 {
-    public function index(Orphan $orphan): JsonResponse
+    public function index(Request $request, Orphan $orphan): JsonResponse
     {
         Gate::authorize('viewAny', Guardian::class);
 
-        $guardians = Guardian::query()
+        $perPage = min(max($request->integer('per_page', 15), 1), 100);
+
+        $paginator = Guardian::query()
             ->where('orphan_id', $orphan->id)
             ->orderByDesc('effective_from')
             ->orderByDesc('id')
-            ->get()
+            ->paginate($perPage);
+
+        $guardians = collect($paginator->items())
             ->map(fn (Guardian $guardian) => [
                 'id' => $guardian->id,
                 'orphan_id' => $guardian->orphan_id,
@@ -44,6 +49,12 @@ class GuardianController extends Controller
         return response()->json([
             'orphan_id' => $orphan->id,
             'guardians' => $guardians,
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
         ]);
     }
 

@@ -171,7 +171,20 @@ class GuardiansHistoryTest extends TestCase
             ->assertOk()
             ->assertJsonPath('orphan_id', $orphan->id)
             ->assertJsonCount(2, 'guardians')
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 1)
             ->assertJsonMissingPath('family.notes');
+
+        // Verify bounded pagination preserves full history across pages without silent truncation
+        $this->actingAs($auditor)
+            ->get("/orphans/{$orphan->id}/guardians?per_page=1&page=2")
+            ->assertOk()
+            ->assertJsonCount(1, 'guardians')
+            ->assertJsonPath('meta.per_page', 1)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonPath('meta.total', 2);
 
         $this->actingAs($auditor)
             ->post("/orphans/{$orphan->id}/guardians", [
