@@ -1,7 +1,7 @@
 # SPEC.md — Phase 00: Foundation, Auth, RBAC & UI Shell
 
 - **Phase:** `phase_00_foundation`
-- **Status:** `DRAFT`
+- **Status:** `APPROVED`
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -27,12 +27,12 @@
 ## 3. Dependencies & Prerequisites
 
 - **Prior phases required:** None.
-- **Docs required:** `PROJECT.md`, `ARCHITECTURE.md`, `DATABASE.md` (tables 1–3, 24–25), `DESIGN_SYSTEM/DOCUMENTATION/`.
+- **Docs required:** `PROJECT.md`, `BUSINESS_RULES.md`, `ARCHITECTURE.md`, `DATABASE.md` (all 25 tables: 1–25), `DESIGN_SYSTEM/DOCUMENTATION/`.
 
 ## 4. Expected Files & Change Boundaries
 
 - **Allowed to modify:**
-  - `app/`, `database/`, `routes/web.php` — session auth, RBAC, seeders, migrations (1–3, 24–25), `HandleInertiaRequests`, `AuditLogger`.
+  - `app/`, `database/`, `routes/web.php` — session auth, RBAC, seeders, migrations (1–25), `User` model & `UserFactory`, `HandleInertiaRequests`, `AuditLogger`.
   - `resources/js/`, `resources/css/` — app shell, auth pages, admin Inertia pages, MIRAGE CSS import.
 - **Do Not Modify:**
   - Shared `FRAMEWORK/` or `DESIGN_SYSTEM/` assets.
