@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Head, useForm } from '@inertiajs/react';
 import { Pencil, Plus } from 'lucide-react';
 import {
+    ACCENT_PRESETS,
     Button,
     Card,
     DataTable,
@@ -15,6 +16,15 @@ import {
     Tabs,
     type Column,
 } from '@/Components/Mirage';
+import {
+    applyAccentById,
+    applyTheme,
+    applyVisualTheme,
+    getInitialAccentId,
+    getInitialDark,
+    getInitialVisualTheme,
+    type VisualTheme,
+} from '@/lib/theme';
 import { AppShell } from '@/Layouts/AppShell';
 
 interface SettingRow {
@@ -40,6 +50,24 @@ export default function SettingsIndex({ settings, paymentMethods }: SettingsInde
     const [editingSetting, setEditingSetting] = useState<SettingRow | null>(null);
     const [methodDialogOpen, setMethodDialogOpen] = useState(false);
     const [editingMethod, setEditingMethod] = useState<PaymentMethodRow | null>(null);
+    const [visualTheme, setVisualTheme] = useState<VisualTheme>(() => getInitialVisualTheme());
+    const [accentId, setAccentId] = useState<string>(() => getInitialAccentId());
+    const [isDark, setIsDark] = useState<boolean>(() => getInitialDark());
+
+    const handleSelectVisualTheme = (next: VisualTheme) => {
+        setVisualTheme(next);
+        applyVisualTheme(next);
+    };
+
+    const handleSelectAccent = (id: string) => {
+        setAccentId(id);
+        applyAccentById(id, getInitialDark());
+    };
+
+    const handleSelectMode = (darkMode: boolean) => {
+        setIsDark(darkMode);
+        applyTheme(darkMode);
+    };
 
     const settingForm = useForm<{ value: string; code: string; symbol: string; description: string }>({
         value: '',
@@ -195,6 +223,90 @@ export default function SettingsIndex({ settings, paymentMethods }: SettingsInde
                                 ) : (
                                     <DataTable columns={methodColumns} data={paymentMethods} rowKey={(row) => String(row.id)} />
                                 )}
+                            </Card>
+                        ),
+                    },
+                    {
+                        id: 'appearance',
+                        label: 'المظهر',
+                        content: (
+                            <Card className="theme-card p-6 mt-4 space-y-8">
+                                <div className="space-y-3">
+                                    <h3 className="text-sm font-bold text-foreground">الوضع اللوني</h3>
+                                    <div className="flex flex-wrap gap-3">
+                                        <Button
+                                            type="button"
+                                            variant={!isDark ? 'primary' : 'outline'}
+                                            onClick={() => handleSelectMode(false)}
+                                        >
+                                            Light Editorial
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant={isDark ? 'primary' : 'outline'}
+                                            onClick={() => handleSelectMode(true)}
+                                        >
+                                            Dark Obsidian
+                                        </Button>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-3 pt-4 border-t border-border">
+                                    <h3 className="text-sm font-bold text-foreground">الطراز البصري (الحواف)</h3>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectVisualTheme('modern')}
+                                            className={`p-4 text-start border transition-colors cursor-pointer rounded-[var(--radius-control)] ${
+                                                visualTheme === 'modern'
+                                                    ? 'border-primary bg-primary-subtle text-foreground'
+                                                    : 'border-border bg-card/50 text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            <p className="text-sm font-bold">Modern</p>
+                                            <p className="text-xs mt-1">حواف حادة (0px) وطابع معماري مسطّح.</p>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectVisualTheme('legacy')}
+                                            className={`p-4 text-start border transition-colors cursor-pointer rounded-[var(--radius-control)] ${
+                                                visualTheme === 'legacy'
+                                                    ? 'border-primary bg-primary-subtle text-foreground'
+                                                    : 'border-border bg-card/50 text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            <p className="text-sm font-bold">Legacy</p>
+                                            <p className="text-xs mt-1">حواف دائرية ناعمة وطابع زجاجي.</p>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-3 pt-4 border-t border-border">
+                                    <h3 className="text-sm font-bold text-foreground">اللون الأساسي</h3>
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                        {ACCENT_PRESETS.map((preset) => {
+                                            const active = accentId === preset.id;
+                                            return (
+                                                <button
+                                                    key={preset.id}
+                                                    type="button"
+                                                    onClick={() => handleSelectAccent(preset.id)}
+                                                    className={`flex items-center gap-3 p-3 border text-start transition-colors cursor-pointer rounded-[var(--radius-control)] ${
+                                                        active
+                                                            ? 'border-primary bg-primary-subtle text-foreground'
+                                                            : 'border-border bg-card/50 text-foreground hover:border-primary/50'
+                                                    }`}
+                                                >
+                                                    <span
+                                                        className="h-5 w-5 shrink-0 border border-border rounded-[var(--radius-badge)]"
+                                                        style={{ backgroundColor: preset.hex }}
+                                                    />
+                                                    <span className="text-xs font-medium truncate">{preset.label}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             </Card>
                         ),
                     },

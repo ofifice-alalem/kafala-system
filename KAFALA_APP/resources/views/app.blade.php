@@ -22,6 +22,10 @@
                     } else if (stored === 'light') {
                         document.documentElement.classList.remove('dark');
                     }
+                    var visual = window.localStorage.getItem('kafala_visual_theme');
+                    if (visual === 'modern' || visual === 'legacy') {
+                        document.documentElement.setAttribute('data-visual-theme', visual);
+                    }
                 } catch (e) {
                     // Safe fallback to Light Editorial
                 }

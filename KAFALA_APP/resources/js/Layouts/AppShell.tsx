@@ -23,7 +23,14 @@ import {
     type NavItem,
     type ToastItem,
 } from '@/Components/Mirage';
-import { applyTheme, getInitialDark } from '@/lib/theme';
+import {
+    applyAccentById,
+    applyTheme,
+    applyVisualTheme,
+    getInitialAccentId,
+    getInitialDark,
+    getInitialVisualTheme,
+} from '@/lib/theme';
 import type { SharedPageProps } from '@/types';
 
 interface ShellNavItem extends NavItem {
@@ -100,6 +107,8 @@ export const AppShell: React.FC<AppShellProps> = ({
 
     useEffect(() => {
         applyTheme(dark);
+        applyVisualTheme(getInitialVisualTheme());
+        applyAccentById(getInitialAccentId(), dark);
     }, [dark]);
 
     const dismissToast = useCallback((id: string) => {
