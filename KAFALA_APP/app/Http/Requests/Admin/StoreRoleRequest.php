@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Http\Requests\Admin;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreRoleRequest extends FormRequest
+{
+    /**
+     * @var array<int, string>
+     */
+    public const ALLOWED_PERMISSIONS = [
+        '*',
+        'view',
+        'create',
+        'update',
+        'approve',
+        'reverse',
+        'print',
+        'export',
+    ];
+
+    public function authorize(): bool
+    {
+        return $this->user()?->hasRole('system_admin') ?? false;
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'code' => ['required', 'string', 'max:60', 'alpha_dash', Rule::unique('roles', 'code')],
+            'name' => ['required', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'permissions' => ['required', 'array', 'min:1'],
+            'permissions.*' => ['required', 'string', 'distinct', Rule::in(self::ALLOWED_PERMISSIONS)],
+        ];
+    }
+}

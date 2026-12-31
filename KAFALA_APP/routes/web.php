@@ -1,5 +1,10 @@
 <?php
 
+use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\PaymentMethodController;
+use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\SystemSettingController;
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -23,11 +28,49 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 
-    // Admin routes (RBAC-protected in S4; full Inertia pages delivered in S6)
     Route::middleware('role:system_admin')->group(function () {
-        Route::get('/users', fn () => response()->json(['status' => 'ok']))->name('users.index');
-        Route::get('/roles', fn () => response()->json(['status' => 'ok']))->name('roles.index');
-        Route::get('/settings', fn () => response()->json(['status' => 'ok']))->name('settings.index');
-        Route::get('/audit-logs', fn () => response()->json(['status' => 'ok']))->name('audit-logs.index');
+        // Users
+        Route::get('/users', [UserController::class, 'index'])
+            ->middleware('permission:view')
+            ->name('users.index');
+        Route::post('/users', [UserController::class, 'store'])
+            ->middleware('permission:create')
+            ->name('users.store');
+        Route::patch('/users/{user}', [UserController::class, 'update'])
+            ->middleware('permission:update')
+            ->name('users.update');
+
+        // Roles
+        Route::get('/roles', [RoleController::class, 'index'])
+            ->middleware('permission:view')
+            ->name('roles.index');
+        Route::post('/roles', [RoleController::class, 'store'])
+            ->middleware('permission:create')
+            ->name('roles.store');
+        Route::patch('/roles/{role}', [RoleController::class, 'update'])
+            ->middleware('permission:update')
+            ->name('roles.update');
+        Route::delete('/roles/{role}', [RoleController::class, 'destroy'])
+            ->middleware('permission:update')
+            ->name('roles.destroy');
+
+        // Settings & Payment Methods
+        Route::get('/settings', [SystemSettingController::class, 'index'])
+            ->middleware('permission:view')
+            ->name('settings.index');
+        Route::patch('/settings/{setting}', [SystemSettingController::class, 'update'])
+            ->middleware('permission:update')
+            ->name('settings.update');
+        Route::post('/payment-methods', [PaymentMethodController::class, 'store'])
+            ->middleware('permission:create')
+            ->name('payment-methods.store');
+        Route::patch('/payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])
+            ->middleware('permission:update')
+            ->name('payment-methods.update');
+
+        // Audit Logs (read-only)
+        Route::get('/audit-logs', [AuditLogController::class, 'index'])
+            ->middleware('permission:view')
+            ->name('audit-logs.index');
     });
 });

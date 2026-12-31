@@ -51,7 +51,7 @@
 - [x] **S3 — Auth & Session:** Implement rate-limited login/logout, CSRF protection, and `HandleInertiaRequests` shared props.
 - [x] **S4 — RBAC & Audit:** Add permission Policies/middleware and centralized `AuditLogger` helper (no secrets logged).
 - [x] **S5 — MIRAGE Shell:** Wire `AppLayout`, `Sidebar`, `Header`, `Avatar`, `DropdownMenu`, Light/Dark theme, and `ToastContainer`.
-- [ ] **S6 — Admin Pages:** Build users, roles, payment methods, settings, and audit-logs Inertia pages.
+- [x] **S6 — Admin Pages:** Build users, roles, payment methods, settings, and audit-logs Inertia pages.
 - [ ] **S7 — Integration Verification:** Run full feature tests, frontend type-check/build, and confirm clean diff.
 
 ## 7. Acceptance Criteria
