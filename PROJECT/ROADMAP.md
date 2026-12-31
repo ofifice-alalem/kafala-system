@@ -18,7 +18,7 @@ Single overview of all v1 execution phases, dependencies, and status. **No phase
 |---|---|---|---|---|---|
 | Phase 00 | `phases/phase_00_foundation/` | Laravel + Inertia.js + React bootstrap, **all 25 migrations (`DATABASE.md` 1–25)**, MIRAGE UI shell, session auth, RBAC, audit logs, settings | **All 25 tables migrated upfront** (+ core seeders) | — | `DONE` |
 | Phase 01 | `phases/phase_01_families_orphans/` | Families, independent orphans, historical guardians, rich search, benefit termination | `families`, `orphans`, `guardians` | `phase_00` | `DONE` |
-| Phase 02 | `phases/phase_02_sponsors_sponsorships/` | Sponsors, age brackets, effective-dated rates, sponsorships, overlap guards, age alerts | `age_brackets`, `sponsorship_rates`, `sponsorship_rate_items`, `sponsors`, `sponsorships`, `alerts` | `phase_01` | `APPROVED` |
+| Phase 02 | `phases/phase_02_sponsors_sponsorships/` | Sponsors, age brackets, effective-dated rates, sponsorships, overlap guards, age alerts | `age_brackets`, `sponsorship_rates`, `sponsorship_rate_items`, `sponsors`, `sponsorships`, `alerts` | `phase_01` | `DONE` |
 | Phase 03 | `phases/phase_03_collections_receipts/` | Multi-orphan/multi-month collection receipts, duplicate-month guard, printing, reversals | `receipts`, `receipt_items`, `treasury_transactions` (inflows) | `phase_02` | `DRAFT` |
 | Phase 04 | `phases/phase_04_entitlements_disbursements/` | 3-metric separation, guardian payouts, printable signature/thumbprint receipt, private attachments, reversals | `disbursements`, `disbursement_items`, `attachments` | `phase_03` | `DRAFT` |
 | Phase 05 | `phases/phase_05_expenses_treasury/` | Expense categories, monthly allocations, aggregate expenses/salaries, overruns, surplus & treasury isolation | `expense_categories`, `expense_category_allocations`, `association_expenses` | `phase_03` | `DRAFT` |
@@ -36,3 +36,4 @@ Single overview of all v1 execution phases, dependencies, and status. **No phase
 - `2026-12-31` — Added and executed `phase_01_families_orphans` `S7` moving `orphan_type` from `orphans` to `families` as the single source of truth (paternal-lineage family definition).
 - `2026-12-31` — Closed `phase_01_families_orphans` as `DONE` (`S1`–`S7`, `AC1`–`AC6`, commits `4fc6739` and `7d2a24b`, `RECOVERY REVIEW PASS`).
 - `2026-12-31` — Approved `phase_02_sponsors_sponsorships` specification (`APPROVED`, final independent `REVIEW` = `PASS` on commit `085d2d8`, `0 Critical / 0 Major / 0 Minor`).
+- `2027-01-01` — Closed `phase_02_sponsors_sponsorships` as `DONE` (`S1`–`S5`, `AC1`–`AC6`, final independent `REVIEW` = `PASS WITH DOCUMENTED MINOR FINDINGS` on commit `14bb9d1`, `0 Critical / 0 Major`; accepted minor findings and verification limitations preserved in Phase 02 `SPEC.md`).

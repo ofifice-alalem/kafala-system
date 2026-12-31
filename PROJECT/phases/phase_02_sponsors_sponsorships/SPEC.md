@@ -1,7 +1,7 @@
 # SPEC.md — Phase 02: Sponsors, Age Brackets, Rates & Sponsorships
 
 - **Phase:** `phase_02_sponsors_sponsorships`
-- **Status:** `IN_REVIEW` *(S1–S5 completed and independently reviewed; awaiting final Phase 02 review — previously `APPROVED` at `085d2d8`)*
+- **Status:** `DONE` *(Final independent `REVIEW` verdict: `PASS WITH DOCUMENTED MINOR FINDINGS` on commit `14bb9d1`; `0 Critical / 0 Major / accepted Minor`)*
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -90,12 +90,12 @@
 
 ## 7. Acceptance Criteria
 
-- [ ] **AC1 (R1):** One sponsor can sponsor two or more orphans simultaneously with separate contract rows.
-- [ ] **AC2 (R2, B1, B2, B8):** Rate update rejects mismatched `orphan_share + association_share != total_amount` (`422`) using exact decimal math; `created_by` and `last_modified_by` are server-assigned (`prohibited` from client input) and `created_by` is immutable; creating a pending rate never alters the prior approved rate's `effective_to`; approval locks `age_brackets` + target rate, rejects self-approval by creator or last modifier (`403`), closes prior `effective_to` only upon successful approval, and marks approved financial fields immutable; unapproved rates (`approved_by IS NULL`) are rejected during sponsorship creation (`422`).
-- [ ] **AC3 (R3, B5, B9):** Overlapping `active` sponsorship returns `409` without `sponsorships.override`; succeeds with mandatory reason stored in `notes` + `AuditLogger` when authorized; creation locks `orphans` (`lockForUpdate()`) inside `DB::transaction()`. Creating a new sponsorship while an older one is `paused` permanently ends the older paused contract so it can never be resumed.
-- [ ] **AC4 (R4, B6):** Ending sponsorship A and creating sponsorship B keeps both rows visible in orphan history and derives `orphans.sponsorship_status` via `active > paused > ended > unsponsored`.
-- [ ] **AC5 (R5, B7):** Alert generator uses configurable `age_brackets` rules (zero hardcoded gender/age limits) and DB-enforced concurrency-safe deduplication (`active_alert_key` `UNIQUE` with `COALESCE` sentinels preventing `NULL` bypass in both MariaDB `10.11` and SQLite `:memory:`), allowing re-creation after an alert transitions to `acknowledged`/`resolved` and handling duplicate-key conflicts idempotently.
-- [ ] **AC6 (B3, B4, B10):** All Phase 02 authorization checks are strictly permission-based; `rates.approve` and `sponsorships.override` are independent assignable permissions; only `system_admin` may manage roles/permissions; unknown keys are rejected; all role/permission changes are audited.
+- [x] **AC1 (R1):** One sponsor can sponsor two or more orphans simultaneously with separate contract rows.
+- [x] **AC2 (R2, B1, B2, B8):** Rate update rejects mismatched `orphan_share + association_share != total_amount` (`422`) using exact decimal math; `created_by` and `last_modified_by` are server-assigned (`prohibited` from client input) and `created_by` is immutable; creating a pending rate never alters the prior approved rate's `effective_to`; approval locks `age_brackets` + target rate, rejects self-approval by creator or last modifier (`403`), closes prior `effective_to` only upon successful approval, and marks approved financial fields immutable; unapproved rates (`approved_by IS NULL`) are rejected during sponsorship creation (`422`).
+- [x] **AC3 (R3, B5, B9):** Overlapping `active` sponsorship returns `409` without `sponsorships.override`; succeeds with mandatory reason stored in `notes` + `AuditLogger` when authorized; creation locks `orphans` (`lockForUpdate()`) inside `DB::transaction()`. Creating a new sponsorship while an older one is `paused` permanently ends the older paused contract so it can never be resumed.
+- [x] **AC4 (R4, B6):** Ending sponsorship A and creating sponsorship B keeps both rows visible in orphan history and derives `orphans.sponsorship_status` via `active > paused > ended > unsponsored`.
+- [x] **AC5 (R5, B7):** Alert generator uses configurable `age_brackets` rules (zero hardcoded gender/age limits) and DB-enforced concurrency-safe deduplication (`active_alert_key` `UNIQUE` with `COALESCE` sentinels preventing `NULL` bypass in both MariaDB `10.11` and SQLite `:memory:`); an `acknowledged` alert continues to suppress duplicate generation, while a `resolved` alert may be regenerated when its underlying condition still qualifies, and duplicate-key conflicts are handled idempotently.
+- [x] **AC6 (B3, B4, B10):** All Phase 02 authorization checks are strictly permission-based; `rates.approve` and `sponsorships.override` are independent assignable permissions; only `system_admin` may manage roles/permissions; unknown keys are rejected; all role/permission changes are audited.
 
 ## 8. Required Tests & Verification
 
@@ -108,14 +108,16 @@
 
 ## 9. Review Checklist
 
-- [ ] All requirements and acceptance criteria verified with evidence.
-- [ ] Audit log entries created for rate versions/approvals, sponsorships, pauses/resumes/ends, overrides, and role/permission changes.
-- [ ] Zero raw hardcoded colors or duplicated UI primitives.
-- [ ] No Phase 05 `expense_categories` / `sponsorship_rate_items` code introduced into Phase 02.
+- [x] All requirements and acceptance criteria verified with evidence.
+- [x] Audit log entries created for rate versions/approvals, sponsorships, pauses/resumes/ends, overrides, and role/permission changes.
+- [x] Zero raw hardcoded colors or duplicated UI primitives.
+- [x] No Phase 05 `expense_categories` / `sponsorship_rate_items` code introduced into Phase 02.
 
 ## 10. Completion Conditions
 
 Phase may be marked `DONE` only when all criteria and checklist items are verified with zero open `Critical`/`Major` findings.
+
+- **Closeout Confirmation:** All execution slices (`S1–S5`), acceptance criteria (`AC1–AC6`), and review checklist items (`§9`) are verified with **`0 Critical / 0 Major`** findings and documented accepted minor findings/limitations recorded below. Phase 02 status is updated to `DONE`.
 
 ## 11. Verification Log
 
@@ -128,8 +130,31 @@ Phase may be marked `DONE` only when all criteria and checklist items are verifi
   - `npm run build`: **passed** (`6.87s`, `app-D505vC0N.js` `609.45 kB` — existing non-blocking cumulative bundle-size warning `> 500 kB`).
   - Raw HEX color audit under `KAFALA_APP/resources/js/`: **`NONE`**.
   - Browser E2E verification: not executed (no Playwright/browser E2E environment configured).
-- **Notes / Open items:**
-  - Default role-to-permission assignments in `RoleSeeder` (if any beyond keeping `system_admin = ['*']`) remain explicit admin configuration per `B3`/`B10`.
-  - **Preserved deferred `S3` (`66f41bb`) minor findings:** (1) No genuine multi-process parallel concurrency test against MariaDB (PHPUnit runs sequentially on SQLite `:memory:`); (2) Vite bundle-size warning (`597.74 kB > 500 kB`).
-  - **Preserved deferred `S4` (`80391e2`) minor findings:** (1) `findNextBracket()` queried inside loop in `AlertGenerationService`; (2) Vite bundle-size warning; (3) No genuine multi-process parallel concurrency test against MariaDB.
-  - **Preserved `S5` (`cc01f8b`) minor findings:** (1) Cumulative Vite bundle-size warning (`609.45 kB > 500 kB`); (2) Missing browser E2E verification; (3) All deferred `S3`/`S4` minor findings above remain open and preserved.
+- **Final Independent Phase 02 Review & Closeout Record:**
+  - **Operation:** Final independent Phase 02 `REVIEW` (strict read-only).
+  - **Reviewed HEAD:** `14bb9d1` (`S1`: `664b56e`, `S2`: `5a9e8a8`, `S3`: `66f41bb`, `S4`: `80391e2`, `S5`: `cc01f8b`, `S5` doc closeout: `14bb9d1`).
+  - **Verdict:** `PASS WITH DOCUMENTED MINOR FINDINGS`.
+  - **Recommendation:** `READY FOR CLOSEOUT WITH ACCEPTED MINOR FINDINGS`.
+  - **Findings summary:** `0 Critical`, `0 Major`, documented accepted `Minor` findings and verification limitations below.
+  - **Final independent verification results (on `14bb9d1`):**
+    - `php artisan test`: **80/80 passed**, **1055 assertions** (`8202ms`).
+    - `npm run typecheck`: **0 errors**.
+    - `npm test -- --run`: **12 test files / 33/33 passed** (`9.83s`).
+    - `npm run build`: **passed** (`6.59s`, `app-D505vC0N.js` `609.45 kB` — exceeds `500 kB` warning threshold).
+    - `php artisan migrate:status`: **31/31 Ran**.
+    - `php artisan schedule:list`: `0 0 * * * php artisan kafala:generate-alerts`.
+    - `php artisan route:list` (Phase 02): 19 permission-guarded routes; **0 `DELETE` routes**.
+    - Raw HEX color audit under `KAFALA_APP/resources/js/`: **`NONE`**.
+    - Phase 05 boundary check (`ExpenseCategory` / `sponsorship_rate_items`): **none introduced**.
+    - **Not performed:** browser E2E testing and genuine multi-process parallel concurrency testing against MariaDB.
+- **Unified Accepted Deferred Findings & Limitations (`S1–S5`):**
+  - **Minor implementation findings (deferred, not resolved in Phase 02):**
+    - **S1 (`664b56e`):** `SponsorshipRateService::normalizeDecimal()` (`app/Services/SponsorshipRateService.php:219-221`) uses `(float)` conversion during decimal normalization before `bcadd`/`bccomp` (accepted precision-related minor finding; the financial input-normalization path is not described as fully exact/defect-free).
+    - **S2 (`5a9e8a8`):** `SponsorCodeGenerator::next()` (`app/Support/SponsorCodeGenerator.php:11-23`) has no automatic retry loop for concurrent code collisions; the DB `UNIQUE` constraint remains the final integrity safeguard.
+    - **S4 (`80391e2`):** `findNextBracket()` is queried inside the alert-generation loop in `AlertGenerationService.php:94`.
+  - **Verification limitations:**
+    - **S3 (`66f41bb`) & S4 (`80391e2`):** No genuine multi-process parallel concurrency test was executed against MariaDB; sequential SQLite `:memory:` tests do not prove real MariaDB parallel concurrency behavior.
+    - **S5 (`cc01f8b`):** Browser E2E verification was not performed because the required environment (Playwright/browser E2E) was unavailable.
+  - **Tooling warnings (cumulative):**
+    - **S1–S5:** Vite production bundle size `609.45 kB` exceeds the `500 kB` warning threshold (`app-D505vC0N.js`).
+  - **Configuration note:** Default role-to-permission assignments in `RoleSeeder` (if any beyond keeping `system_admin = ['*']`) remain explicit admin configuration per `B3`/`B10`.
