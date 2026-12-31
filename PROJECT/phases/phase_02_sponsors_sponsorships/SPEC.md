@@ -1,7 +1,7 @@
 # SPEC.md — Phase 02: Sponsors, Age Brackets, Rates & Sponsorships
 
 - **Phase:** `phase_02_sponsors_sponsorships`
-- **Status:** `IN_REVIEW` *(S1–S4 completed; S5 `EXECUTE` finished awaiting independent `REVIEW` — previously `APPROVED` at `085d2d8`)*
+- **Status:** `IN_REVIEW` *(S1–S5 completed and independently reviewed; awaiting final Phase 02 review — previously `APPROVED` at `085d2d8`)*
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -86,7 +86,7 @@
 - [x] **S2 — Sponsors:** `Sponsor` model, factory, transaction-safe immutable `SponsorCodeGenerator` (`SPN-0001+`), policy, CRUD/search/pagination routes, and independent sponsor profile Inertia pages (`sponsor_type`, `national_id`, `secondary_phone`, filters).
 - [x] **S3 — Sponsorship Lifecycle & Concurrency Guard:** `Sponsorship` model, factory, policy, `SponsorshipService` inside `DB::transaction()` with `lockForUpdate()` on `orphans`, `409` overlap guard on `active` sponsorships, mandatory-reason `sponsorships.override` stored in `notes` + `AuditLogger` (`B9`), automatic permanent ending of older `paused` sponsorships when a new sponsorship starts (`B5`), non-resumable ended contracts, atomic derivation of `orphans.sponsorship_status` (`active > paused > ended > unsponsored`) (`B6`), and `current_age_bracket_id` sync.
 - [x] **S4 — Alerts Engine:** Forward migration adding `active_alert_key` `UNIQUE` constraint to **existing** `alerts` table (`000022` — **not recreating it**), `Alert` model/factory/policy, concurrency-safe idempotent `AlertGenerationService`, daily Scheduler command (`kafala:generate-alerts` in `routes/console.php`), authorized manual trigger (`alerts.manage`), and `open → acknowledged/resolved` lifecycle with `AuditLogger`.
-- [ ] **S5 — UI Timelines & Integration Verification:** Wire `AnnualPaymentTimeline`, `SponsorLineTimeline`, and `SponsorStemTimeline` (ready for live Phase 03 payments), run PHPUnit (incl. concurrency/idempotency/separation-of-duties/RBAC/regression tests), Vitest, `typecheck`, `build`, raw HEX audit, and update Verification Log.
+- [x] **S5 — UI Timelines & Integration Verification:** Wire `AnnualPaymentTimeline`, `SponsorLineTimeline`, and `SponsorStemTimeline` (ready for live Phase 03 payments), run PHPUnit (incl. concurrency/idempotency/separation-of-duties/RBAC/regression tests), Vitest, `typecheck`, `build`, raw HEX audit, and update Verification Log.
 
 ## 7. Acceptance Criteria
 
@@ -121,14 +121,15 @@ Phase may be marked `DONE` only when all criteria and checklist items are verifi
 
 - **Checks run:** Documentation-only specification approval following final independent `REVIEW` on commit `085d2d8` (no application code or migrations executed).
 - **Verdict:** `APPROVED` (final specification review: **`PASS`**, `0 Critical / 0 Major / 0 Minor`, commit `085d2d8`).
-- **S5 `EXECUTE` Verification (pending independent `REVIEW`, no commit created):**
-  - `php artisan test`: **80/80 passed**, **1055 assertions** (`8824ms`) — includes [Phase02IntegrationTest.php](file:///home/taqniya/Desktop/Data/kafala-system/KAFALA_APP/tests/Feature/Phase02IntegrationTest.php).
+- **S5 Verification & Independent Review (commit `cc01f8b`, baseline `a6a684c` — verdict: `PASS WITH DOCUMENTED MINOR FINDINGS`, accepted: `ACCEPT S5 WITH DOCUMENTED MINOR FINDINGS`):**
+  - `php artisan test`: **80/80 passed**, **1055 assertions** (`9175ms` in independent review; `8824ms` in execute) — includes [Phase02IntegrationTest.php](file:///home/taqniya/Desktop/Data/kafala-system/KAFALA_APP/tests/Feature/Phase02IntegrationTest.php).
   - `npm run typecheck`: **0 errors**.
-  - `npm test -- --run`: **12 test files / 33/33 passed** (`10.92s`) — includes `sponsorship-timeline.test.ts`, `Sponsors/Show.test.tsx`, `Orphans/Show.test.tsx`, `Sponsorships/Index.test.tsx`, `Alerts/Index.test.tsx`.
-  - `npm run build`: **passed** (`6.58s`, `app-D505vC0N.js` `609.45 kB` — existing non-blocking bundle-size warning `> 500 kB`).
+  - `npm test -- --run`: **12 test files / 33/33 passed** (`10.30s` in independent review; `10.92s` in execute) — includes `sponsorship-timeline.test.ts`, `Sponsors/Show.test.tsx`, `Orphans/Show.test.tsx`, `Sponsorships/Index.test.tsx`, `Alerts/Index.test.tsx`.
+  - `npm run build`: **passed** (`6.87s`, `app-D505vC0N.js` `609.45 kB` — existing non-blocking cumulative bundle-size warning `> 500 kB`).
   - Raw HEX color audit under `KAFALA_APP/resources/js/`: **`NONE`**.
   - Browser E2E verification: not executed (no Playwright/browser E2E environment configured).
 - **Notes / Open items:**
   - Default role-to-permission assignments in `RoleSeeder` (if any beyond keeping `system_admin = ['*']`) remain explicit admin configuration per `B3`/`B10`.
   - **Preserved deferred `S3` (`66f41bb`) minor findings:** (1) No genuine multi-process parallel concurrency test against MariaDB (PHPUnit runs sequentially on SQLite `:memory:`); (2) Vite bundle-size warning (`597.74 kB > 500 kB`).
   - **Preserved deferred `S4` (`80391e2`) minor findings:** (1) `findNextBracket()` queried inside loop in `AlertGenerationService`; (2) Vite bundle-size warning; (3) No genuine multi-process parallel concurrency test against MariaDB.
+  - **Preserved `S5` (`cc01f8b`) minor findings:** (1) Cumulative Vite bundle-size warning (`609.45 kB > 500 kB`); (2) Missing browser E2E verification; (3) All deferred `S3`/`S4` minor findings above remain open and preserved.
