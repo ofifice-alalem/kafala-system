@@ -9,7 +9,7 @@
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link
-            href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;500&family=Tajawal:wght@400;500;700;800&display=swap"
+            href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;500&family=Cormorant+Garamond:wght@300;400;500&family=Tajawal:wght@400;500;700;800&display=swap"
             rel="stylesheet"
         />
 

@@ -54,11 +54,10 @@ export default function Login() {
                 {/* Subtle theme-aware overlay for crisp text readability in both modes */}
                 <div
                     aria-hidden="true"
-                    className={`absolute inset-0 transition-opacity duration-500 ${
-                        isDark
-                            ? 'bg-gradient-to-l from-background/65 via-background/40 to-background/35'
-                            : 'bg-gradient-to-l from-background/60 via-background/35 to-background/30'
-                    }`}
+                    className={`absolute inset-0 transition-opacity duration-500 ${isDark
+                        ? 'bg-gradient-to-l from-background/65 via-background/40 to-background/35'
+                        : 'bg-gradient-to-l from-background/60 via-background/35 to-background/30'
+                        }`}
                 />
                 <div
                     aria-hidden="true"
@@ -66,13 +65,16 @@ export default function Login() {
                 />
             </div>
 
-            {/* Subtle editorial watermark spanning softly behind the open canvas */}
+            {/* Oversized Regency-style KAFALA watermark spanning across the seam */}
             <div
                 aria-hidden="true"
                 dir="ltr"
-                className="pointer-events-none select-none hidden lg:flex items-center justify-end fixed inset-x-0 top-[28%] -translate-y-1/2 z-[1] px-16 overflow-hidden"
+                className="pointer-events-none select-none hidden lg:flex items-center justify-center fixed inset-x-0 top-1/2 -translate-y-1/2 z-[1] overflow-hidden"
             >
-                <span className="font-numeral font-light tracking-[0.26em] text-[11vw] leading-none text-foreground/[0.045] whitespace-nowrap">
+                <span
+                    className="font-light tracking-[0.14em] text-[17vw] leading-none text-foreground/[0.03] whitespace-nowrap"
+                    style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+                >
                     KAFALA
                 </span>
             </div>
@@ -98,11 +100,11 @@ export default function Login() {
                 </IconButton>
             </header>
 
-            {/* Login form anchored naturally in the clean right negative space (RTL start) */}
-            <main className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-12 py-8 flex-1 flex items-center">
-                <div className="w-full max-w-[390px] space-y-8">
-                    <div className="space-y-2.5">
-                        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-[1.12]">
+            {/* Balanced RTL login form anchored cleanly in the right space */}
+            <main className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-12 py-10 flex-1 flex items-center">
+                <div className="w-full max-w-[400px] space-y-7">
+                    <div className="space-y-2">
+                        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground leading-[1.2]">
                             تسجيل الدخول
                         </h1>
                         <p className="text-sm text-muted-foreground leading-relaxed">
@@ -171,12 +173,12 @@ export default function Login() {
                             />
                         </div>
 
-                        <div className="pt-1">
+                        <div className="pt-2">
                             <Button
                                 type="submit"
                                 variant="primary"
                                 size="lg"
-                                className="w-full sm:w-auto px-12 font-bold"
+                                className="w-full h-11 font-bold"
                                 disabled={processing}
                             >
                                 {processing ? 'جارٍ الدخول...' : 'دخول'}
