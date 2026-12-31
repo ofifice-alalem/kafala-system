@@ -37,8 +37,24 @@ class User extends Authenticatable
         return $this->belongsTo(Role::class);
     }
 
+    public function hasRole(string ...$codes): bool
+    {
+        if (! $this->is_active || $codes === []) {
+            return false;
+        }
+
+        $this->loadMissing('role');
+
+        return $this->role !== null && in_array($this->role->code, $codes, true);
+    }
+
     public function hasPermission(string $permission): bool
     {
+        if (! $this->is_active) {
+            return false;
+        }
+
+        $this->loadMissing('role');
         $permissions = $this->role?->permissions ?? [];
 
         return in_array('*', $permissions, true) || in_array($permission, $permissions, true);
