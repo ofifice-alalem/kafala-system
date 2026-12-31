@@ -1,7 +1,7 @@
 # SPEC.md — Phase 01: Families, Orphans & Historical Guardians
 
 - **Phase:** `phase_01_families_orphans`
-- **Status:** `DRAFT`
+- **Status:** `APPROVED`
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
