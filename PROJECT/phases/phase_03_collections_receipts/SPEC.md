@@ -1,7 +1,7 @@
 # SPEC.md — Phase 03: Sponsor Accounts, Deposits, Explicit Allocations, Reversals & Treasury
 
 - **Phase:** `phase_03_collections_receipts`
-- **Status:** `DRAFT` *(Redesigned `2027-01-01` & recovered following pre-approval review; `AMENDMENT-2027-01` prerequisite **MET**; awaiting final review and project-owner approval)*
+- **Status:** `APPROVED` *(Owner-approved `2027-01-01` following independent `REVIEW = PASS` on commit `53c769d`; `AMENDMENT-2027-01` prerequisite **MET**; ready for `S1` analysis/execution)*
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -209,6 +209,6 @@ Phase may be marked `DONE` only when `AMENDMENT-2027-01` (Phase 02 prerequisite)
 
 ## 8. Verification Log
 
-- **Checks run:** `<pending — documentation recovered 2027-01-01 resolving pre-approval review findings M-1..M-3 and m-1..m-3; implementation NOT started>`
-- **Verdict:** `<pending>`
-- **Notes / Open items:** All 4 `M-4` policy decisions (`D1`–`D4`) are finalized, Phase 02 `AMENDMENT-2027-01` (`27e02ff`, `eb7c2f6`, `ff631b8`, closeout `24161bf`) is **DONE — VERIFIED**, and pre-approval review findings (`M-1`–`M-3`, `m-1`–`m-3`) are documented. Awaiting final pre-approval review and project-owner approval (`DRAFT -> APPROVED`) prior to starting `S1`.
+- **Checks run:** Documentation-only pre-approval independent `REVIEW` on commit `53c769d` (`2027-01-01`, no application code or migrations executed).
+- **Verdict:** `APPROVED` *(Final specification review: **`PASS`**, `0 Critical / 0 Major / 0 Minor`, commit `53c769d`; project-owner approval recorded `2027-01-01`)*
+- **Notes / Open items:** All 4 `M-4` policy decisions (`D1`–`D4`) are finalized, Phase 02 `AMENDMENT-2027-01` (`27e02ff`, `eb7c2f6`, `ff631b8`, closeout `24161bf`) is **DONE — VERIFIED**, and pre-approval review findings (`M-1`–`M-3`, `m-1`–`m-3`) are resolved. Phase 03 is **`APPROVED`** and ready for `S1` (`S1`–`S6` not yet started).
