@@ -1,21 +1,20 @@
-# SPEC.md — Phase 04: Orphan Entitlements, Disbursements & Attachments
+# SPEC.md — Phase 04: Orphan Entitlements & Disbursements
 
 - **Phase:** `phase_04_entitlements_disbursements`
-- **Status:** `APPROVED` *(Owner-approved `2027-01-01` following independent `REVIEW = PASS` on commit `8c58b7e`; `phase_03_collections_receipts` prerequisite `DONE` at `1f1e4ed`; ready for `S1` analysis/execution)*
+- **Status:** `APPROVED` *(Owner-approved `2027-01-01` following independent `REVIEW = PASS` on commit `8c58b7e`; `phase_03_collections_receipts` prerequisite `DONE` at `1f1e4ed`; owner-approved simplification `2027-01-01` removing disbursement attachments from Phase 04 scope)*
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
 
-- **Goal:** Expose each orphan's separated financial metrics (**Allocated Entitlement**, **Disbursed**, and **Available Restricted Balance**), record atomic FIFO payouts to verified current guardians from `orphan_restricted`, support non-destructive reversals, provide printable signature/thumbprint receipts, and secure private scanned attachments.
+- **Goal:** Expose each orphan's separated financial metrics (**Allocated Entitlement**, **Disbursed**, and **Available Restricted Balance**), record atomic FIFO payouts to verified current guardians from `orphan_restricted`, support non-destructive reversals, and provide on-demand printable disbursement receipts.
 - **In Scope:**
-  - Reuse pre-migrated tables `17` (`disbursements`), `18` (`disbursement_items`), `20` (`treasury_transactions`), and `23` (`attachments`), plus one forward uniqueness guard on `disbursements.reversed_disbursement_id`.
+  - Reuse pre-migrated tables `17` (`disbursements`), `18` (`disbursement_items`), and `20` (`treasury_transactions`), plus one forward uniqueness guard on `disbursements.reversed_disbursement_id`.
   - One central **`DisbursementService`** owning entitlement calculation (across all active Phase 03 `receipt_items`, both `base` and `top_up`, BCMath), atomic FIFO disbursement, and full non-destructive reversal.
   - Reuse Phase 03 `CoverageTimelineBuilder`, `AnnualPaymentTimeline`, `AuditLogger`, `BusinessTimezone`, and `MIRAGE` components (no duplicate timeline/eligibility services or raw HEX colors).
   - Non-current guardian exceptions require `disbursements.approve_exception` and mandatory `exception_note` (`BR-04`).
-  - Private attachments stored outside public web root (`PDF, JPG, JPEG, PNG, WebP`, max `5 MB` per file) with permission-checked upload/download and audit logging.
-  - Printable disbursement receipt (`@media print`) with numeric amounts only (`.font-numeral`, no amount-to-words conversion) and signature/thumbprint box.
-  - Dynamic permissions: `disbursements.view`, `disbursements.create`, `disbursements.reverse`, `disbursements.print`, `disbursements.approve_exception`, `attachments.view`, `attachments.create`. Zero `DELETE` routes.
-- **Out of Scope:** Association expenses and surplus calculation (Phase 05), amount-to-words conversion, modifying Phase 03 collection/allocation posting logic, or modifying `FRAMEWORK/` / `DESIGN_SYSTEM/`.
+  - On-demand printable disbursement receipt (`@media print`) with numeric amounts only (`.font-numeral`, no amount-to-words conversion) and a blank signature/thumbprint box, generated without attached images or documents. The orphan's stamp/thumbprint image remains exclusively in the orphan's existing profile/file and is never displayed on or attached to disbursement receipts.
+  - Dynamic permissions: `disbursements.view`, `disbursements.create`, `disbursements.reverse`, `disbursements.print`, `disbursements.approve_exception`. Zero `DELETE` routes.
+- **Out of Scope:** Disbursement attachment upload/download/storage/management (no attachment permissions, routes, controllers, UI, or tests in Phase 04), displaying or attaching the orphan's stamp/thumbprint image on disbursement receipts, association expenses and surplus calculation (Phase 05), amount-to-words conversion, modifying Phase 03 collection/allocation posting logic, or modifying `FRAMEWORK/` / `DESIGN_SYSTEM/`.
 
 ## 2. Authoritative Business-Rule References
 
@@ -41,11 +40,11 @@ All domain invariants remain defined in `PROJECT/BUSINESS_RULES.md` and `PROJECT
 - [x] **S2 — Atomic Disbursement & Reversal** *(depends on S1; DONE — VERIFIED: commit `e0167ea`, independent `REVIEW = PASS WITH MINOR NOTES`, `0 Critical / 0 Major / 1 Minor [m-1: add base/top_up partial FIFO scenario in S4 integration test]`, `Phase04S2Test` `3/3 passed` / `51 assertions`, full suite `128/128 passed` / `1702 assertions`, `0` Phase 04 `DELETE` routes)*
   - `DisbursementService::disburse()` and `reverse()` inside `DB::transaction()` with row locking (`orphans` → `guardians` → active `receipt_items`), `amount <= available_restricted_balance` (`422`), current-guardian check (`disbursements.approve_exception` + `exception_note` for non-current), FIFO `disbursement_items` allocation, `orphan_restricted` treasury `out`/`in` entries, and `audit_logs`.
   - `DisbursementController` and routes: `GET /orphans/{orphan}/entitlements`, `GET /disbursements`, `POST /disbursements`, `GET /disbursements/{disbursement}`, `POST /disbursements/{disbursement}/reverse`.
-- [ ] **S3 — Private Attachments & Printable Receipt** *(depends on S2)*
-  - `AttachmentController` (`POST /attachments`, `GET /attachments/{attachment}/download`) storing files on private disk outside `public/`, enforcing allowed types (`PDF, JPG, JPEG, PNG, WebP`), `5 MB` max size, permissions, and `audit_logs`.
-  - `GET /disbursements/{disbursement}/print` and `Disbursements/Print.tsx` (numeric amounts only, association/orphan/guardian/period/officer details, signature/thumbprint box).
+- [ ] **S3 — On-Demand Printable Receipt** *(depends on S2)*
+  - `GET /disbursements/{disbursement}/print` (`DisbursementController::print`, guarded by `disbursements.print`) and `Disbursements/Print.tsx` (generated on demand with numeric amounts only, association/orphan/guardian/period/officer details, and a blank signature/thumbprint box; no attached documents or images, and no orphan profile stamp/thumbprint image).
+  - Focused feature and Vitest tests covering printable receipt authorization, payload, and rendering (zero attachment routes, controllers, or tests).
 - [ ] **S4 — Minimal UI & Integration Verification** *(depends on S3)*
-  - `Disbursements/{Index,Show}.tsx` and permission-gated entitlements/disbursement/attachment panel in `Orphans/Show.tsx` reusing `MIRAGE` primitives (`ConnectedKpiBar`, `DataTable`, `Dialog`, `Pagination`, `EmptyState`, `Alert`).
+  - `Disbursements/{Index,Show}.tsx` and permission-gated entitlements/disbursement panel in `Orphans/Show.tsx` reusing `MIRAGE` primitives (`ConnectedKpiBar`, `DataTable`, `Dialog`, `Pagination`, `EmptyState`, `Alert`), without disbursement attachment upload/download UI.
   - `Phase04DisbursementsTest`, Vitest coverage, and full regression checks across Phases 00–03.
 
 ## 5. Acceptance Criteria
@@ -54,8 +53,8 @@ All domain invariants remain defined in `PROJECT/BUSINESS_RULES.md` and `PROJECT
 - [ ] **AC2:** Requesting payout exceeding available restricted balance (e.g., `200.00` when `145.00` available) returns `422` and leaves treasury untouched; concurrent payouts cannot over-disburse.
 - [ ] **AC3:** Payout to a non-current guardian is rejected (`403`/`422`) without `disbursements.approve_exception` and mandatory `exception_note`.
 - [ ] **AC4:** Disbursement posts `out` strictly in `fund_bucket = 'orphan_restricted'` (`is_internal_transfer = false`), isolated from `association_general`.
-- [ ] **AC5:** Private attachments reject unauthenticated/unauthorized access (`401`/`403`), enforce `PDF/JPG/JPEG/PNG/WebP` and `5 MB` limit, log upload/download in `audit_logs`, and download cleanly for authorized users.
-- [ ] **AC6:** Reversing a disbursement preserves the original, prevents double reversal, restores available restricted balance via compensating `in` (`disbursement_reversal`) in `orphan_restricted`, and logs `audit_logs`. Printable receipt renders numeric amounts only with signature/thumbprint area.
+- [ ] **AC5:** Reversing a disbursement preserves the original, prevents double reversal, restores available restricted balance via compensating `in` (`disbursement_reversal`) in `orphan_restricted`, and logs `audit_logs`.
+- [ ] **AC6:** On-demand printable disbursement receipt (`GET /disbursements/{disbursement}/print`, guarded by `disbursements.print`) renders numeric amounts only with association/orphan/guardian/period/officer details and a blank signature/thumbprint box, without attaching or displaying uploaded documents or the orphan's profile stamp/thumbprint image.
 
 ## 6. Completion Conditions
 
