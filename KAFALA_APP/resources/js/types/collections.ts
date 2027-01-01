@@ -222,6 +222,11 @@ export interface CoverageMonthItem {
     orphan_share: string;
     association_share: string;
     is_retroactive: boolean;
+    state?: 'covered' | 'shortfall';
+    is_future?: boolean;
+    required_amount?: string | null;
+    remaining?: string;
+    surplus?: string;
 }
 
 export interface CoverageUncoveredItem {

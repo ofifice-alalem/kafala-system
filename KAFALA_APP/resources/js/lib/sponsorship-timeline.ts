@@ -182,18 +182,48 @@ export const PHASE_03_LIVE_COVERAGE_NOTICE =
 export function buildLiveMonthlyItems(
     timeline: SponsorshipCoverageTimeline | undefined,
     year: string,
-): { months: MonthlyTimelineItem[]; coveredCount: number; uncoveredCount: number } {
+): {
+    months: MonthlyTimelineItem[];
+    coveredCount: number;
+    shortfallCount: number;
+    futurePaidCount: number;
+    surplusCount: number;
+    uncoveredCount: number;
+} {
     const numericYear = Number(year);
     const months = buildNeutralMonthlyItems();
 
     if (!timeline || !Number.isInteger(numericYear)) {
-        return { months, coveredCount: 0, uncoveredCount: 0 };
+        return {
+            months,
+            coveredCount: 0,
+            shortfallCount: 0,
+            futurePaidCount: 0,
+            surplusCount: 0,
+            uncoveredCount: 0,
+        };
     }
 
-    const coveredMap = new Map<number, string>();
+    const paidMap = new Map<
+        number,
+        {
+            amount: string;
+            state: 'covered' | 'shortfall';
+            isFuture: boolean;
+            remaining?: string;
+            surplus?: string;
+        }
+    >();
+
     for (const item of timeline.covered_months) {
         if (item.billing_year === numericYear) {
-            coveredMap.set(item.billing_month, item.total_amount);
+            paidMap.set(item.billing_month, {
+                amount: item.total_amount,
+                state: item.state === 'shortfall' ? 'shortfall' : 'covered',
+                isFuture: Boolean(item.is_future),
+                remaining: item.remaining,
+                surplus: item.surplus,
+            });
         }
     }
 
@@ -205,15 +235,35 @@ export function buildLiveMonthlyItems(
     }
 
     let coveredCount = 0;
+    let shortfallCount = 0;
+    let futurePaidCount = 0;
+    let surplusCount = 0;
     let uncoveredCount = 0;
 
     const mapped: MonthlyTimelineItem[] = months.map((m) => {
-        const coveredAmount = coveredMap.get(m.month);
-        if (coveredAmount !== undefined) {
+        const paid = paidMap.get(m.month);
+        if (paid !== undefined) {
+            if (paid.state === 'shortfall') {
+                shortfallCount += 1;
+                return {
+                    month: m.month,
+                    amount: paid.amount,
+                    remaining: paid.remaining,
+                    status: 'partial' as const,
+                };
+            }
+
             coveredCount += 1;
+            if (paid.isFuture) {
+                futurePaidCount += 1;
+            }
+            if (paid.surplus && paid.surplus !== '0.00') {
+                surplusCount += 1;
+            }
+
             return {
                 month: m.month,
-                amount: coveredAmount,
+                amount: paid.amount,
                 status: 'paid' as const,
             };
         }
@@ -230,7 +280,14 @@ export function buildLiveMonthlyItems(
         return m;
     });
 
-    return { months: mapped, coveredCount, uncoveredCount };
+    return {
+        months: mapped,
+        coveredCount,
+        shortfallCount,
+        futurePaidCount,
+        surplusCount,
+        uncoveredCount,
+    };
 }
 
 export function buildLiveSponsorTimelineRows(
@@ -248,11 +305,16 @@ export function buildLiveSponsorTimelineRows(
         const codePart = row.orphan_code ?? '—';
         const statusLabel = SPONSORSHIP_STATUS_META[row.status]?.label ?? row.status;
         const live = buildLiveMonthlyItems(timelineById.get(row.id), year);
+        const parts = [`مغطى: ${live.coveredCount}`];
+        if (live.futurePaidCount > 0) parts.push(`مستقبلي مدفوع: ${live.futurePaidCount}`);
+        if (live.shortfallCount > 0) parts.push(`فرق تسعيرة: ${live.shortfallCount}`);
+        if (live.surplusCount > 0) parts.push(`فائض صدقة: ${live.surplusCount}`);
+        parts.push(`غير مغطى مؤهل: ${live.uncoveredCount}`);
 
         return {
             id: String(row.id),
             orphanName: row.orphan_name ?? '—',
-            age: `${codePart} · ${agePart} · ${statusLabel} · مغطى: ${live.coveredCount} · غير مغطى مؤهل: ${live.uncoveredCount}`,
+            age: `${codePart} · ${agePart} · ${statusLabel} · ${parts.join(' · ')}`,
             months: live.months,
         };
     });
@@ -263,7 +325,13 @@ export function formatLiveCoverageSummary(
     coveredCount: number,
     uncoveredCount: number,
     lastCoveredMonth: string | null,
+    extras?: { shortfallCount?: number; futurePaidCount?: number; surplusCount?: number },
 ): string {
-    const lastPart = lastCoveredMonth ? `آخر شهر مغطى: ${lastCoveredMonth}` : 'لا توجد أشهر مغطاة بعد';
-    return `قيمة العقد: ${rateTotal ?? '—'} · مغطى: ${coveredCount} · غير مغطى مؤهل: ${uncoveredCount} · ${lastPart}`;
+    const parts = [`قيمة العقد: ${rateTotal ?? '—'}`, `مغطى: ${coveredCount}`];
+    if ((extras?.futurePaidCount ?? 0) > 0) parts.push(`مستقبلي مدفوع: ${extras!.futurePaidCount}`);
+    if ((extras?.shortfallCount ?? 0) > 0) parts.push(`فرق تسعيرة: ${extras!.shortfallCount}`);
+    if ((extras?.surplusCount ?? 0) > 0) parts.push(`فائض صدقة: ${extras!.surplusCount}`);
+    parts.push(`غير مغطى مؤهل: ${uncoveredCount}`);
+    parts.push(lastCoveredMonth ? `آخر شهر مغطى: ${lastCoveredMonth}` : 'لا توجد أشهر مغطاة بعد');
+    return parts.join(' · ');
 }

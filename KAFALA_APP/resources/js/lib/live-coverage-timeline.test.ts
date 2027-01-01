@@ -91,4 +91,69 @@ describe('live coverage timeline helpers', () => {
         expect(rows[0].age).toContain('مغطى: 2');
         expect(rows[0].age).toContain('غير مغطى مؤهل: 1');
     });
+
+    it('renders aggregated shortfall, surplus, and future-paid indicators accurately', () => {
+        const result = buildLiveMonthlyItems(
+            {
+                sponsorship_id: 1,
+                last_covered_month: '2027-05',
+                current_business_month: '2027-01',
+                covered_months: [
+                    {
+                        billing_year: 2027,
+                        billing_month: 3,
+                        period: '2027-03',
+                        total_amount: '100.00',
+                        orphan_share: '80.00',
+                        association_share: '20.00',
+                        is_retroactive: false,
+                        state: 'covered',
+                        is_future: true,
+                        remaining: '0.00',
+                        surplus: '20.00',
+                    },
+                    {
+                        billing_year: 2027,
+                        billing_month: 4,
+                        period: '2027-04',
+                        total_amount: '130.00',
+                        orphan_share: '100.00',
+                        association_share: '30.00',
+                        is_retroactive: false,
+                        state: 'covered',
+                        is_future: true,
+                        remaining: '0.00',
+                        surplus: '0.00',
+                    },
+                    {
+                        billing_year: 2027,
+                        billing_month: 5,
+                        period: '2027-05',
+                        total_amount: '100.00',
+                        orphan_share: '80.00',
+                        association_share: '20.00',
+                        is_retroactive: false,
+                        state: 'shortfall',
+                        is_future: true,
+                        remaining: '30.00',
+                        surplus: '0.00',
+                    },
+                ],
+                uncovered_months: [],
+            },
+            '2027',
+        );
+
+        expect(result.coveredCount).toBe(2);
+        expect(result.futurePaidCount).toBe(2);
+        expect(result.surplusCount).toBe(1);
+        expect(result.shortfallCount).toBe(1);
+        expect(result.months[3]).toEqual({ month: 4, amount: '130.00', status: 'paid' });
+        expect(result.months[4]).toEqual({
+            month: 5,
+            amount: '100.00',
+            remaining: '30.00',
+            status: 'partial',
+        });
+    });
 });

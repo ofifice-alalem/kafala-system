@@ -8,10 +8,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Builds live monthly coverage data from active receipt_items and
- * BillingMonthEligibilityService for Sponsor and Orphan detail pages.
+ * Builds live monthly coverage data by reusing BillingMonthEligibilityService::annualCoverageForYear()
+ * so base + top_up receipt_items are aggregated accurately (BCMath, zero floats) and expose
+ * covered, shortfall, surplus, and future-paid states consistently across Sponsor & Orphan pages.
  *
- * Missed / uncovered months are strictly operational indicators — zero debt language.
+ * Missed / uncovered months and shortfalls are strictly operational indicators — zero debt language.
  */
 class CoverageTimelineBuilder
 {
@@ -20,7 +21,7 @@ class CoverageTimelineBuilder
     ) {}
 
     /**
-     * Build coverage timelines keyed by sponsorship_id for a collection of sponsorships.
+     * Build coverage timelines for a collection of sponsorships.
      *
      * @param  Collection<int, Sponsorship>  $sponsorships
      * @return array<int, array{
@@ -34,7 +35,12 @@ class CoverageTimelineBuilder
      *     total_amount: string,
      *     orphan_share: string,
      *     association_share: string,
-     *     is_retroactive: bool
+     *     is_retroactive: bool,
+     *     state: 'covered'|'shortfall',
+     *     is_future: bool,
+     *     required_amount: string|null,
+     *     remaining: string,
+     *     surplus: string
      *   }>,
      *   uncovered_months: array<int, array{
      *     billing_year: int,
@@ -54,15 +60,18 @@ class CoverageTimelineBuilder
 
         $sponsorshipIds = $sponsorships->pluck('id')->all();
 
-        $coveredBySponsorship = DB::table('receipt_items')
+        // Aggregate active base + top_up rows per (sponsorship_id, billing_year, billing_month) in BCMath.
+        $rawRows = DB::table('receipt_items')
             ->whereIn('sponsorship_id', $sponsorshipIds)
             ->where('is_active', 1)
             ->orderBy('billing_year')
             ->orderBy('billing_month')
+            ->orderBy('id')
             ->get([
                 'sponsorship_id',
                 'billing_year',
                 'billing_month',
+                'line_kind',
                 'total_amount',
                 'orphan_share',
                 'association_share',
@@ -70,21 +79,91 @@ class CoverageTimelineBuilder
             ])
             ->groupBy('sponsorship_id');
 
-        $currentBusinessMonth = BusinessTimezone::now()->format('Y-m');
+        $now = BusinessTimezone::now();
+        $currentBusinessMonth = $now->format('Y-m');
         $result = [];
 
         foreach ($sponsorships as $sponsorship) {
-            $coveredRows = $coveredBySponsorship->get($sponsorship->id, collect());
+            $spRows = $rawRows->get($sponsorship->id, collect());
 
-            $coveredMonths = $coveredRows->map(fn ($row) => [
-                'billing_year' => (int) $row->billing_year,
-                'billing_month' => (int) $row->billing_month,
-                'period' => sprintf('%04d-%02d', (int) $row->billing_year, (int) $row->billing_month),
-                'total_amount' => bcadd((string) $row->total_amount, '0.00', 2),
-                'orphan_share' => bcadd((string) $row->orphan_share, '0.00', 2),
-                'association_share' => bcadd((string) $row->association_share, '0.00', 2),
-                'is_retroactive' => (bool) $row->is_retroactive,
-            ])->values()->all();
+            // Group rows by period key so base + top_up combine into one monthly entry.
+            $aggregatedByPeriod = [];
+            $years = [$now->year];
+
+            foreach ($spRows as $row) {
+                $year = (int) $row->billing_year;
+                $month = (int) $row->billing_month;
+                $period = sprintf('%04d-%02d', $year, $month);
+                $years[] = $year;
+
+                if (! isset($aggregatedByPeriod[$period])) {
+                    $aggregatedByPeriod[$period] = [
+                        'billing_year' => $year,
+                        'billing_month' => $month,
+                        'period' => $period,
+                        'total_amount' => '0.00',
+                        'orphan_share' => '0.00',
+                        'association_share' => '0.00',
+                        'is_retroactive' => false,
+                    ];
+                }
+
+                $aggregatedByPeriod[$period]['total_amount'] = bcadd(
+                    $aggregatedByPeriod[$period]['total_amount'],
+                    bcadd((string) $row->total_amount, '0.00', 2),
+                    2,
+                );
+                $aggregatedByPeriod[$period]['orphan_share'] = bcadd(
+                    $aggregatedByPeriod[$period]['orphan_share'],
+                    bcadd((string) $row->orphan_share, '0.00', 2),
+                    2,
+                );
+                $aggregatedByPeriod[$period]['association_share'] = bcadd(
+                    $aggregatedByPeriod[$period]['association_share'],
+                    bcadd((string) $row->association_share, '0.00', 2),
+                    2,
+                );
+
+                if ($row->line_kind === 'base') {
+                    $aggregatedByPeriod[$period]['is_retroactive'] = (bool) $row->is_retroactive;
+                }
+            }
+
+            // Reuse BillingMonthEligibilityService::annualCoverageForYear() for authoritative state,
+            // shortfall, surplus, and is_future resolution per year.
+            $coverageByPeriod = [];
+            foreach (array_unique($years) as $year) {
+                foreach ($this->eligibilityService->annualCoverageForYear($sponsorship, (int) $year) as $entry) {
+                    $coverageByPeriod[$entry['period']] = $entry;
+                }
+            }
+
+            ksort($aggregatedByPeriod);
+            $coveredMonths = [];
+
+            foreach ($aggregatedByPeriod as $period => $agg) {
+                $eval = $coverageByPeriod[$period] ?? null;
+                $isFuture = $eval['is_future'] ?? ($period > $currentBusinessMonth);
+                $state = ($eval !== null && $eval['state'] === 'shortfall') ? 'shortfall' : 'covered';
+                $remaining = $eval['remaining'] ?? '0.00';
+                $surplus = $eval['surplus'] ?? '0.00';
+                $requiredAmount = $eval['required_amount'] ?? $agg['total_amount'];
+
+                $coveredMonths[] = [
+                    'billing_year' => $agg['billing_year'],
+                    'billing_month' => $agg['billing_month'],
+                    'period' => $period,
+                    'total_amount' => $agg['total_amount'],
+                    'orphan_share' => $agg['orphan_share'],
+                    'association_share' => $agg['association_share'],
+                    'is_retroactive' => $agg['is_retroactive'],
+                    'state' => $state,
+                    'is_future' => (bool) $isFuture,
+                    'required_amount' => $requiredAmount,
+                    'remaining' => $remaining,
+                    'surplus' => $surplus,
+                ];
+            }
 
             $uncoveredMonths = [];
             $lastCoveredMonth = null;

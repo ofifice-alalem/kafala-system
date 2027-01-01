@@ -218,6 +218,18 @@ class Amendment202702Test extends TestCase
             'amount' => '1.00',
         ])->assertStatus(422);
 
+        // Confirm CoverageTimelineBuilder aggregates base (100.00) + top_up (30.00) = 130.00 (never 30.00)
+        // and exposes shortfall, surplus, and future-paid states accurately.
+        $timelines = app(\App\Support\CoverageTimelineBuilder::class)->forSponsorships(collect([$w['sponsorship']->fresh()]));
+        $aprAgg = collect($timelines[0]['covered_months'])->firstWhere('period', '2027-04');
+        $mayAgg = collect($timelines[0]['covered_months'])->firstWhere('period', '2027-05');
+        $this->assertSame('130.00', $aprAgg['total_amount']);
+        $this->assertSame('covered', $aprAgg['state']);
+        $this->assertTrue($aprAgg['is_future']);
+        $this->assertSame('100.00', $mayAgg['total_amount']);
+        $this->assertSame('shortfall', $mayAgg['state']);
+        $this->assertSame('30.00', $mayAgg['remaining']);
+
         // AM2-AC6: Cannot reverse base allocation while external active top-ups exist (409)
         $this->actingAs($w['actor'])->postJson("/allocations/{$baseAllocId}/reverse", [
             'reversal_reason' => 'محاولة عكس الأساسي قبل التكميلي',
@@ -260,5 +272,70 @@ class Amendment202702Test extends TestCase
         ])->assertCreated();
 
         $this->assertSame(0, ReceiptItem::query()->where('allocation_id', $baseAllocId)->where('is_active', true)->count());
+    }
+
+    public function test_am2_s1_migration_down_guard_blocks_rollback_when_top_up_rows_exist(): void
+    {
+        $w = $this->makeWorld();
+
+        $this->actingAs($w['actor'])->postJson('/receipts', [
+            'sponsor_id' => $w['sponsor']->id,
+            'payment_method_id' => $w['method']->id,
+            'payment_date' => '2027-01-15',
+            'total_amount' => '300.00',
+        ])->assertCreated();
+
+        $this->actingAs($w['actor'])->postJson('/allocations', [
+            'sponsor_id' => $w['sponsor']->id,
+            'items' => [
+                ['sponsorship_id' => $w['sponsorship']->id, 'billing_year' => 2027, 'billing_month' => 4],
+            ],
+        ])->assertCreated();
+
+        $baseItem = ReceiptItem::query()
+            ->where('orphan_id', $w['orphan']->id)
+            ->where('billing_year', 2027)
+            ->where('billing_month', 4)
+            ->where('line_kind', 'base')
+            ->firstOrFail();
+
+        $w['rate100']->update(['effective_to' => '2027-03-31']);
+        $approver = User::factory()->create(['is_active' => true]);
+        SponsorshipRate::create([
+            'age_bracket_id' => $w['bracket']->id,
+            'total_amount' => '130.00',
+            'orphan_share' => '100.00',
+            'association_share' => '30.00',
+            'effective_from' => '2027-04-01',
+            'effective_to' => null,
+            'status' => 'approved',
+            'approved_by' => $approver->id,
+            'approved_at' => now(),
+            'created_by' => $w['actor']->id,
+        ]);
+
+        $this->actingAs($w['actor'])->postJson('/allocations/top-up', [
+            'base_item_id' => $baseItem->id,
+            'amount' => '30.00',
+        ])->assertCreated();
+
+        $topUpCountBefore = ReceiptItem::query()->where('line_kind', 'top_up')->count();
+        $this->assertSame(1, $topUpCountBefore);
+
+        $migration = require database_path('migrations/2027_01_03_000001_amend_receipt_items_for_top_up.php');
+
+        try {
+            $migration->down();
+            $this->fail('Expected RuntimeException when rolling back AM2-S1 with existing top_up rows.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('top_up rows exist', $e->getMessage());
+        }
+
+        $this->assertSame($topUpCountBefore, ReceiptItem::query()->where('line_kind', 'top_up')->count());
+        $this->assertDatabaseHas('receipt_items', [
+            'id' => $baseItem->id,
+            'line_kind' => 'base',
+            'is_active' => 1,
+        ]);
     }
 }

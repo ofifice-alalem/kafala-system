@@ -439,6 +439,11 @@ export default function OrphanShow({
                                                                     liveMonthly.coveredCount,
                                                                     liveMonthly.uncoveredCount,
                                                                     primaryCoverageTimeline?.last_covered_month ?? null,
+                                                                    {
+                                                                        shortfallCount: liveMonthly.shortfallCount,
+                                                                        futurePaidCount: liveMonthly.futurePaidCount,
+                                                                        surplusCount: liveMonthly.surplusCount,
+                                                                    },
                                                                 )
                                                               : formatContractValueSummary(primarySponsorship.rate_total)
                                                       }
