@@ -11,6 +11,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\GuardianController;
 use App\Http\Controllers\OrphanController;
+use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\SponsorController;
 use App\Http\Controllers\SponsorshipController;
 use App\Http\Controllers\SponsorshipRateController;
@@ -144,6 +145,20 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::patch('/alerts/{alert}/status', [AlertController::class, 'updateStatus'])
         ->middleware('permission:alerts.manage')
         ->name('alerts.update-status');
+
+    // Sponsor Deposits & Accounts (Phase 03 S2 — non-destructive, no DELETE route)
+    Route::get('/receipts', [ReceiptController::class, 'index'])
+        ->middleware('permission:receipts.view')
+        ->name('receipts.index');
+    Route::post('/receipts', [ReceiptController::class, 'store'])
+        ->middleware('permission:receipts.create')
+        ->name('receipts.store');
+    Route::get('/receipts/{receipt}', [ReceiptController::class, 'show'])
+        ->middleware('permission:receipts.view')
+        ->name('receipts.show');
+    Route::get('/sponsors/{sponsor}/account', [ReceiptController::class, 'sponsorAccount'])
+        ->middleware('permission:sponsor_accounts.view')
+        ->name('sponsors.account');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users

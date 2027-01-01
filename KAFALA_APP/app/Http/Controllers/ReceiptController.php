@@ -1,0 +1,187 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\Receipts\StoreDepositRequest;
+use App\Models\Receipt;
+use App\Models\Sponsor;
+use App\Models\SponsorAccountTransaction;
+use App\Services\SponsorAccountBalance;
+use App\Services\SponsorDepositService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+
+class ReceiptController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', Receipt::class);
+
+        $search = trim((string) $request->query('search', ''));
+        $status = trim((string) $request->query('status', ''));
+        $sponsorId = $request->query('sponsor_id');
+
+        $paginator = Receipt::query()
+            ->with([
+                'sponsor:id,sponsor_code,full_name',
+                'paymentMethod:id,name',
+                'creator:id,name',
+            ])
+            ->when(in_array($status, ['posted', 'reversed'], true), fn ($q) => $q->where('status', $status))
+            ->when(is_numeric($sponsorId), fn ($q) => $q->where('sponsor_id', (int) $sponsorId))
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($sub) use ($search): void {
+                    $sub->where('receipt_number', 'like', "%{$search}%")
+                        ->orWhereHas('sponsor', function ($sponsorQuery) use ($search): void {
+                            $sponsorQuery->where('full_name', 'like', "%{$search}%")
+                                ->orWhere('sponsor_code', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->orderByDesc('payment_date')
+            ->orderByDesc('id')
+            ->paginate(15)
+            ->withQueryString();
+
+        $paginator->through(fn (Receipt $r) => [
+            'id' => $r->id,
+            'receipt_number' => $r->receipt_number,
+            'sponsor_id' => $r->sponsor_id,
+            'sponsor' => $r->sponsor ? [
+                'id' => $r->sponsor->id,
+                'sponsor_code' => $r->sponsor->sponsor_code,
+                'full_name' => $r->sponsor->full_name,
+            ] : null,
+            'payment_method_id' => $r->payment_method_id,
+            'payment_method_name' => $r->paymentMethod?->name,
+            'payment_date' => $r->payment_date?->format('Y-m-d'),
+            'total_amount' => $r->total_amount,
+            'status' => $r->status,
+            'reversed_receipt_id' => $r->reversed_receipt_id,
+            'created_by_name' => $r->creator?->name,
+            'notes' => $r->notes,
+            'created_at' => $r->created_at?->toIso8601String(),
+        ]);
+
+        return response()->json([
+            'receipts' => $paginator,
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+                'sponsor_id' => is_numeric($sponsorId) ? (int) $sponsorId : null,
+            ],
+        ]);
+    }
+
+    public function store(StoreDepositRequest $request, SponsorDepositService $service): JsonResponse|RedirectResponse
+    {
+        $receipt = $service->deposit(
+            data: $request->validated(),
+            actor: $request->user(),
+            ipAddress: $request->ip(),
+        );
+
+        $receipt->load([
+            'sponsor:id,sponsor_code,full_name',
+            'paymentMethod:id,name',
+        ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'receipt' => [
+                    'id' => $receipt->id,
+                    'receipt_number' => $receipt->receipt_number,
+                    'sponsor_id' => $receipt->sponsor_id,
+                    'payment_method_id' => $receipt->payment_method_id,
+                    'payment_date' => $receipt->payment_date?->format('Y-m-d'),
+                    'total_amount' => $receipt->total_amount,
+                    'orphan_share_total' => $receipt->orphan_share_total,
+                    'association_share_total' => $receipt->association_share_total,
+                    'status' => $receipt->status,
+                    'notes' => $receipt->notes,
+                ],
+            ], 201);
+        }
+
+        return back()->with('success', "تم تسجيل الإيداع بنجاح برقم إيصال {$receipt->receipt_number}.");
+    }
+
+    public function show(Request $request, Receipt $receipt): JsonResponse
+    {
+        Gate::authorize('view', $receipt);
+
+        $receipt->load([
+            'sponsor:id,sponsor_code,full_name',
+            'paymentMethod:id,name',
+            'creator:id,name',
+        ]);
+
+        return response()->json([
+            'receipt' => [
+                'id' => $receipt->id,
+                'receipt_number' => $receipt->receipt_number,
+                'sponsor_id' => $receipt->sponsor_id,
+                'sponsor' => $receipt->sponsor ? [
+                    'id' => $receipt->sponsor->id,
+                    'sponsor_code' => $receipt->sponsor->sponsor_code,
+                    'full_name' => $receipt->sponsor->full_name,
+                ] : null,
+                'payment_method_id' => $receipt->payment_method_id,
+                'payment_method_name' => $receipt->paymentMethod?->name,
+                'payment_date' => $receipt->payment_date?->format('Y-m-d'),
+                'total_amount' => $receipt->total_amount,
+                'orphan_share_total' => $receipt->orphan_share_total,
+                'association_share_total' => $receipt->association_share_total,
+                'status' => $receipt->status,
+                'reversed_receipt_id' => $receipt->reversed_receipt_id,
+                'reversal_reason' => $receipt->reversal_reason,
+                'created_by_name' => $receipt->creator?->name,
+                'notes' => $receipt->notes,
+                'created_at' => $receipt->created_at?->toIso8601String(),
+            ],
+        ]);
+    }
+
+    public function sponsorAccount(
+        Request $request,
+        Sponsor $sponsor,
+        SponsorAccountBalance $balanceService,
+    ): JsonResponse {
+        Gate::authorize('viewAny', SponsorAccountTransaction::class);
+
+        $balance = $balanceService->forSponsor($sponsor);
+
+        $transactions = SponsorAccountTransaction::query()
+            ->where('sponsor_id', $sponsor->id)
+            ->with('creator:id,name')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(15)
+            ->withQueryString();
+
+        $transactions->through(fn (SponsorAccountTransaction $tx) => [
+            'id' => $tx->id,
+            'transaction_type' => $tx->transaction_type,
+            'direction' => $tx->direction,
+            'amount' => $tx->amount,
+            'reference_type' => $tx->reference_type,
+            'reference_id' => $tx->reference_id,
+            'reason' => $tx->reason,
+            'created_by_name' => $tx->creator?->name,
+            'created_at' => $tx->created_at?->toIso8601String(),
+        ]);
+
+        return response()->json([
+            'sponsor' => [
+                'id' => $sponsor->id,
+                'sponsor_code' => $sponsor->sponsor_code,
+                'full_name' => $sponsor->full_name,
+                'status' => $sponsor->status,
+            ],
+            'balance' => $balance,
+            'transactions' => $transactions,
+        ]);
+    }
+}
