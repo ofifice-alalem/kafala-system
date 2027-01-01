@@ -38,7 +38,7 @@ All domain invariants remain defined in `PROJECT/BUSINESS_RULES.md` and `PROJECT
   - Forward migration adding `UNIQUE (reversed_disbursement_id)` on `disbursements`.
   - `DisbursementService::entitlements()` (BCMath over active `base` + `top_up` `receipt_items` minus active `disbursement_items`); wire into `OrphanController::show()` (replacing hardcoded `'0.00'`).
   - Register `DisbursementPolicy` and `AttachmentPolicy` and add the 7 permission keys to `StoreRoleRequest`.
-- [ ] **S2 — Atomic Disbursement & Reversal** *(depends on S1)*
+- [x] **S2 — Atomic Disbursement & Reversal** *(depends on S1; DONE — VERIFIED: commit `e0167ea`, independent `REVIEW = PASS WITH MINOR NOTES`, `0 Critical / 0 Major / 1 Minor [m-1: add base/top_up partial FIFO scenario in S4 integration test]`, `Phase04S2Test` `3/3 passed` / `51 assertions`, full suite `128/128 passed` / `1702 assertions`, `0` Phase 04 `DELETE` routes)*
   - `DisbursementService::disburse()` and `reverse()` inside `DB::transaction()` with row locking (`orphans` → `guardians` → active `receipt_items`), `amount <= available_restricted_balance` (`422`), current-guardian check (`disbursements.approve_exception` + `exception_note` for non-current), FIFO `disbursement_items` allocation, `orphan_restricted` treasury `out`/`in` entries, and `audit_logs`.
   - `DisbursementController` and routes: `GET /orphans/{orphan}/entitlements`, `GET /disbursements`, `POST /disbursements`, `GET /disbursements/{disbursement}`, `POST /disbursements/{disbursement}/reverse`.
 - [ ] **S3 — Private Attachments & Printable Receipt** *(depends on S2)*

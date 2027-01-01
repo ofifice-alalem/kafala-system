@@ -38,7 +38,7 @@
   - ترحيل لاحق يضيف `UNIQUE (reversed_disbursement_id)` على `disbursements`.
   - `DisbursementService::entitlements()` (BCMath على سطور `receipt_items` النشطة `base` + `top_up` مطروحاً منها `disbursement_items` النشطة) وربطها بـ `OrphanController::show()` بدلاً من `'0.00'` الثابتة.
   - تسجيل `DisbursementPolicy` و`AttachmentPolicy` وإضافة الصلاحيات السبع في `StoreRoleRequest`.
-- [ ] **S2 — الصرف الذري والعكس غير المدمر** *(تعتمد على S1)*
+- [x] **S2 — الصرف الذري والعكس غير المدمر** *(تعتمد على S1؛ DONE — VERIFIED: الالتزام `e0167ea`، مراجعة مستقلة `PASS WITH MINOR NOTES`، `0 Critical / 0 Major / 1 Minor [m-1: إضافة سيناريو صرف FIFO جزئي يعبر base وtop_up ضمن اختبارات تكامل S4]`، `Phase04S2Test` `3/3 passed` / `51 تأكيداً`، وكامل الحزمة `128/128 passed` / `1702 تأكيداً`، `0` مسارات `DELETE` للمرحلة 04)*
   - `DisbursementService::disburse()` و`reverse()` داخل `DB::transaction()` بقفل صفوف (`orphans` ← `guardians` ← `receipt_items` النشطة)، فحص `amount <= available_restricted_balance` (`422`)، فحص المسؤول الحالي (`disbursements.approve_exception` + `exception_note` للاستثناء)، توزيع **FIFO** على `disbursement_items`، قيد خزينة `out`/`in` في `orphan_restricted`، وسجل `audit_logs`.
   - `DisbursementController` والمسارات: `GET /orphans/{orphan}/entitlements`, `GET /disbursements`, `POST /disbursements`, `GET /disbursements/{disbursement}`, `POST /disbursements/{disbursement}/reverse`.
 - [ ] **S3 — المرفقات الخاصة وإيصال الطباعة** *(تعتمد على S2)*
