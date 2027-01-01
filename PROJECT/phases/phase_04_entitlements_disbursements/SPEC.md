@@ -1,7 +1,7 @@
 # SPEC.md — Phase 04: Orphan Entitlements, Disbursements & Attachments
 
 - **Phase:** `phase_04_entitlements_disbursements`
-- **Status:** `DRAFT`
+- **Status:** `APPROVED` *(Owner-approved `2027-01-01` following independent `REVIEW = PASS` on commit `8c58b7e`; `phase_03_collections_receipts` prerequisite `DONE` at `1f1e4ed`; ready for `S1` analysis/execution)*
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
