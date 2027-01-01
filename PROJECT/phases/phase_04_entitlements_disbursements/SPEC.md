@@ -6,10 +6,13 @@
 
 ## 1. Goal & Scope
 
-- **Goal:** Expose the three strictly separated financial metrics per orphan (**Due**, **Collected**, **Disbursed** + **Available Restricted Balance**), record payouts exclusively to verified current guardians, provide printable signature/thumbprint receipts, support private scanned attachments, and enforce non-destructive reversals.
+- **Goal:** Expose the strictly separated financial metrics per orphan (**Allocated Entitlement**, **Disbursed**, and **Available Restricted Balance** — with uncovered months shown operationally, never as debts or automatic entitlements), record payouts exclusively to verified current guardians, provide printable signature/thumbprint receipts, support private scanned attachments, and enforce non-destructive reversals.
 - **In Scope:**
-  - Migrations & models: `disbursements`, `disbursement_items`, `attachments`.
-  - Orphan entitlements view/props (`GET /orphans/{orphan}/entitlements`) separating due, collected, disbursed, and restricted balance (`BR-12`, `BR-14`).
+  - Models & factories (reusing pre-migrated tables `17`, `18`, `23`): `disbursements`, `disbursement_items`, `attachments`.
+  - Orphan entitlements view/props (`GET /orphans/{orphan}/entitlements`) derived strictly from explicitly **allocated** active `receipt_items` (linked to `sponsorship_allocations` from Phase 03) minus active `disbursement_items` (`BR-12`, `BR-14`, `BR-17`).
+  - Compatibility guarantee: active `disbursement_items` linked to a `receipt_items.id` **block** reversing the parent Phase 03 `sponsorship_allocations` row (`BR-18`).
+  - Unallocated sponsor funds (`sponsor_unallocated`) and uncovered months are **never** disbursable.
+  - Previously allocated-and-undistributed entitlements remain preserved and disbursable even after sponsorship termination (`BR-14`, `BR-32`).
   - Atomic disbursement posting guarded by `amount <= available_restricted_balance` (`BR-17`) and verified current guardian (`BR-04`, exception note + approval if non-current).
   - Compensating `out` entry in `treasury_transactions` (`fund_bucket = 'orphan_restricted'`).
   - Private file upload/download for scanned signed receipts & IDs (`attachments`).
@@ -19,7 +22,7 @@
 
 ## 2. Requirements
 
-- **R1:** Every orphan profile displays **Due**, **Collected**, **Disbursed**, and **Collected-Not-Yet-Disbursed** separately (`BR-12`).
+- **R1:** Every orphan profile displays **Allocated Entitlement** (from explicit Phase 03 allocations), **Disbursed**, **Restricted Available Balance**, and operational **Uncovered Months** separately—never creating entitlements for unallocated deposits or unpaid months (`BR-12`, `BR-31`).
 - **R2:** Disbursements exceeding the orphan's available restricted balance fail with `422` (`BR-17`).
 - **R3:** Payouts target the active current guardian (`is_current = true`); exceptions require explicit approval and `exception_note` (`BR-04`).
 - **R4:** Posting creates an `out` entry strictly under `fund_bucket = 'orphan_restricted'` (`BR-14`).
@@ -56,7 +59,7 @@
 
 ## 7. Acceptance Criteria
 
-- [ ] **AC1 (R1):** Collecting 3 months at `145.00` orphan share shows Due=`435.00`, Collected=`435.00`, Disbursed=`0.00`, Restricted=`435.00`. After disbursing `290.00`, Restricted=`145.00`.
+- [ ] **AC1 (R1):** Explicitly allocating 3 months at `145.00` orphan share shows Allocated=`435.00`, Disbursed=`0.00`, Restricted=`435.00`. After disbursing `290.00`, Restricted=`145.00`. Disbursing prevents reversing the parent Phase 03 allocation (`409`). Unallocated sponsor funds and unpaid months never appear as disbursable.
 - [ ] **AC2 (R2):** Requesting payout of `200.00` when Restricted=`145.00` returns `422` and leaves treasury untouched.
 - [ ] **AC3 (R3):** Requesting payout to a past/inactive guardian without approval returns `422`/`403`.
 - [ ] **AC4 (R4):** Treasury ledger separates `orphan_restricted` outflow from `association_general`.

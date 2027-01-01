@@ -158,3 +158,38 @@ Phase may be marked `DONE` only when all criteria and checklist items are verifi
   - **Tooling warnings (cumulative):**
     - **S1–S5:** Vite production bundle size `609.45 kB` exceeds the `500 kB` warning threshold (`app-D505vC0N.js`).
   - **Configuration note:** Default role-to-permission assignments in `RoleSeeder` (if any beyond keeping `system_admin = ['*']`) remain explicit admin configuration per `B3`/`B10`.
+
+---
+
+## 12. Post-Closeout Corrective Amendment (`AMENDMENT-2027-01` — **PENDING IMPLEMENTATION**)
+
+> **Status:** `DOCUMENTED — PENDING IMPLEMENTATION` (prerequisite before `phase_03_collections_receipts` execution).  
+> **Historical Integrity:** Sections `§1–§11` above preserve the original Phase 02 closeout record (`52720ff`, `14bb9d1`, `cc01f8b`) unchanged. Review-fix commit `8fc91ef` (`2027-01-01`) subsequently resolved the `S1` float-cast normalization finding in `SponsorshipRateService` / rate FormRequests and the `S4` bracket-lookup-in-loop finding in `AlertGenerationService` (`84/84` PHPUnit, `33/33` Vitest); `SponsorCodeGenerator` collision retry remains open as a minor item. None of the corrective changes listed below have been implemented yet.
+
+### Why This Amendment Is Required
+Following the Phase 02 closeout, the project owner approved the formal business model amendment (`2027-01-01`, recorded in `BUSINESS_RULES.md` `BR-05`, `BR-06`, `BR-07`, `BR-27`). Two previously implemented Phase 02 behaviors and one missing column directly conflict with the approved model:
+
+1. **Multiple Active Sponsorships (`sponsorships.override`) — PROHIBITED (`BR-05`):**
+   - *Prior Phase 02 behavior:* `SponsorshipService::create()` allowed creating overlapping active sponsorships when the actor held `sponsorships.override` with mandatory reason in `notes`.
+   - *New mandatory invariant:* An orphan may have **only ONE active sponsorship** at any moment. A new sponsorship must be **rejected** while another active sponsorship exists; the existing contract must first be ended explicitly. **No permission may bypass this invariant.**
+   - *Decision on `sponsorships.override`:* No valid independent purpose exists once single-active-sponsor uniqueness is absolute. **Remove `sponsorships.override`** from `StoreRoleRequest::ALLOWED_PERMISSIONS`, `SponsorshipPolicy::override()`, `SponsorshipService`, `StoreSponsorshipRequest`, `RoleSeeder`, and UI. Preserve the existing DB column `sponsorships.overlap_override_by` untouched as a **deprecated legacy column** for historical integrity (never written on new records).
+
+2. **Pause / Resume Sponsorship Lifecycle (`paused` / `resumed`) — REMOVED (`BR-06`):**
+   - *Prior Phase 02 behavior:* `sponsorships.status` included `'paused'`, with `POST /sponsorships/{sponsorship}/pause`, `POST /sponsorships/{sponsorship}/resume`, `SponsorshipService::pause()`/`resume()`, `PauseSponsorshipRequest`, auto-termination of paused contracts on new sponsorship creation (`B5`), and `orphans.sponsorship_status` priority `active > paused > ended > unsponsored` (`B6`).
+   - *New mandatory lifecycle:* Only two sponsorship states exist: **`active`** and **`ended`**. Missing payments never pause or end a sponsorship. Derived `orphans.sponsorship_status` priority is strictly **`active ('sponsored') > ended ('ended') > 'unsponsored'`**.
+   - *Required removals in corrective code task:* Remove `pause` / `resume` routes, `PauseSponsorshipRequest`, `SponsorshipService::pause()`/`resume()`, `paused` filter/UI controls, any pause-related alerts, and tests asserting pause/resume behavior.
+
+3. **Explicit First Covered Billing Month (`BR-07`) — ADDED:**
+   - *Gap:* `sponsorships` currently records `start_date` (`DATE`) only, without distinguishing contract creation/signing date from the explicitly selected full first covered calendar billing month (no daily proration).
+   - *Required addition:* Add `start_billing_year` (`SMALLINT UNSIGNED`) and `start_billing_month` (`TINYINT UNSIGNED`, `CHECK 1..12`) to `sponsorships` via forward migration (nullable for legacy rows awaiting backfill; **required** on all new sponsorships).
+
+### Required Post-Closeout Corrective Work (NOT YET IMPLEMENTED)
+- [ ] **P2-CORR-1 (Forward Migration):** Add preflight checks (fail safely if any `status = 'paused'` row or orphan with `>1` `status = 'active'` row exists — never silently mutate historical data), then:
+  - Add `active_sponsorship_key` (`CASE WHEN status = 'active' THEN 1 ELSE NULL END`, `virtualAs` on SQLite / `storedAs` on MariaDB) + `UNIQUE (orphan_id, active_sponsorship_key)` (`sponsorships_one_active_per_orphan`).
+  - Shrink `sponsorships.status` to `ENUM('active', 'ended')` and `orphans.sponsorship_status` to `ENUM('sponsored', 'unsponsored', 'ended')`.
+  - Add `start_billing_year` and `start_billing_month` (`CHECK 1..12`) to `sponsorships`.
+- [ ] **P2-CORR-2 (Services, Policies & RBAC):** Remove `sponsorships.override` from allowlist/policy/service/requests/seeder; always reject a second active sponsorship (`409`); remove `pause`/`resume` methods, routes, requests, and UI; update `syncOrphanStatus()` to `active ('sponsored') > ended ('ended') > 'unsponsored'`; accept and validate `start_billing_year`/`start_billing_month` on sponsorship creation.
+- [ ] **P2-CORR-3 (UI & Tests):** Update `Sponsorships/Index.tsx`, `Orphans/Show.tsx`, and `Sponsors/Show.tsx` (remove pause/resume buttons, remove override toggle, add explicit first billing month selector); update Phase 02 feature/frontend tests to assert: second active sponsorship always rejected (even with legacy override attempts), DB `UNIQUE` blocks concurrent active sponsorships, no pause/resume routes exist, missing payments do not alter status, and explicit start month is saved and distinct from `start_date`.
+
+### Acceptance Gate Before Phase 03 Execution
+`phase_03_collections_receipts` **must not start `S1` implementation** until `P2-CORR-1` through `P2-CORR-3` are implemented, independently reviewed, and verified with passing backend/frontend tests.

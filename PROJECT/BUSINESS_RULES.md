@@ -1,6 +1,8 @@
 # BUSINESS_RULES.md — Domain Rules and Invariants
 
-Canonical source of truth for all business rules derived from the master functional specification. Reference rule IDs (e.g., `BR-05`) in phase specs and tests.
+Canonical source of truth for all business rules, including the **Formal Business Model Amendment (`2027-01-01`)** establishing independent sponsor accounts, two-step deposit/allocation accounting, strictly one active sponsor per orphan, and the `active`/`ended`-only sponsorship lifecycle. Reference rule IDs (e.g., `BR-05`) in phase specs and tests.
+
+> **Amendment Note (`2027-01-01`):** Rules `BR-05`, `BR-06`, `BR-07`, `BR-12`–`BR-18`, `BR-27`, and `BR-31`–`BR-36` reflect the project owner's approved business model. Older assumptions (single-step receipt-to-orphan allocation, `paused`/`resumed` sponsorship states, `sponsorships.override` bypassing single-active-sponsor uniqueness, sponsor receivables/debts, and daily proration) are **superseded and prohibited**.
 
 ---
 
@@ -11,13 +13,18 @@ Canonical source of truth for all business rules derived from the master functio
 | **Family (`أسرة`)** | Grouping record for shared household data defined by **paternal lineage** (same deceased father, mother info, `orphan_type`, address, phones). Children from different fathers belong to separate families; every child remains an independent orphan profile inheriting `families.orphan_type`. |
 | **Orphan (`يتيم`)** | Independent beneficiary with a permanent unique code (`orphan_code`) unaffected by sponsor, guardian, or status changes. |
 | **Guardian (`مسؤول`)** | Authorized person receiving disbursements on the orphan's behalf (mother, uncle, grandparent, etc.). Historical guardians are preserved. |
-| **Sponsor (`كافل`)** | Independent donor entity with a permanent unique code (`sponsor_code`); can sponsor one or multiple orphans simultaneously or historically. |
-| **Sponsorship (`كفالة`)** | Time-bounded independent contract linking one orphan to one sponsor. Ending a sponsorship never deletes either party or past history. |
-| **Due (`مستحق`)** | Theoretical amount expected for active periods based on effective-dated rates. Not cash in treasury. |
-| **Collected (`محصل`)** | Money actually received from a sponsor and posted on an approved receipt. Enters treasury. |
-| **Disbursed (`مسلّم`)** | Money actually handed to the verified current guardian on an approved disbursement receipt. Leaves treasury. |
-| **Restricted Orphan Balance** | `collected_orphan_share - disbursed_amount`. Belongs strictly to the orphan and is **never** association surplus or general expense funds. |
-| **Association Allocation (`مخصص`)** | Planned monthly budget per expense category (e.g., rent, aggregate salaries). Planned != actually spent. |
+| **Sponsor (`كافل`)** | Independent donor entity with a permanent unique code (`sponsor_code`) and an **independent unallocated financial account**; can sponsor one or multiple orphans simultaneously or historically. No third-party payer accounts exist in v1. |
+| **Sponsorship (`كفالة`)** | Time-bounded independent contract linking one orphan to one sponsor. Only two lifecycle states exist: **`active`** and **`ended`**. No pause/resume state exists. |
+| **Sponsor Deposit (`إيداع كافل`)** | Actual cash received from a registered sponsor, credited in full to that sponsor's unallocated account balance and recorded as a single cash inflow in `treasury_transactions` (`sponsor_unallocated`). Not automatically assigned to any orphan or billing month. |
+| **Sponsor Unallocated Balance (`رصيد الكافل غير المخصص`)** | Derived exclusively from the append-only `sponsor_account_transactions` ledger (`SUM(credits) - SUM(debits)`). Available for future explicit allocations or explicit balance dispositions (`refund` / `donation` / `pending`). Distinct from orphan entitlements and association surplus. |
+| **Allocation (`تخصيص داخلي`)** | Explicit internal accounting operation moving funds from a sponsor's unallocated balance to selected eligible orphan(s) and full calendar billing month(s) using the historical rate effective for each billing month. Zero net impact on total treasury cash. |
+| **Allocated Orphan Entitlement (`استحقاق مخصص لليتيم`)** | Funds explicitly allocated to an orphan and billing month (stored in `receipt_items`, linked to `sponsorship_allocations`). Never created automatically by calendar passage or deposits alone. Preserved even after sponsorship termination until disbursed. |
+| **Disbursed (`مسلّم`)** | Money actually handed to the verified current guardian on an approved disbursement receipt (Phase 04). Leaves treasury from `orphan_restricted`. |
+| **Restricted Orphan Balance (`رصيد اليتيم المقيّد`)** | `allocated_orphan_share - disbursed_amount`. Belongs strictly to the orphan and is **never** sponsor residual balance, association surplus, or general expense funds. |
+| **Uncovered Month (`شهر غير مغطى`)** | Operational indicator of a billing month under an active sponsorship (or gap between ended and new sponsorships) with **no** active allocation. Never a sponsor debt or orphan entitlement. |
+| **Last Covered Month (`آخر شهر مغطى فعلياً`)** | The latest `(billing_year, billing_month)` with an **active successful allocation** for the orphan—never the last deposit date, attempted allocation, or disbursement date. |
+| **Actual Treasury Cash (`النقد الفعلي في الخزينة`)** | Total physical/actual cash held across the three fund buckets (`sponsor_unallocated + orphan_restricted + association_general`). Internal transfers (`allocation_transfer`, `allocation_reversal`, `sponsor_donation`, `surplus_transfer`) have zero net effect on actual cash. |
+| **Association Allocation (`مخصص مصروفات`)** | Planned monthly budget per expense category (e.g., rent, aggregate salaries). Planned != actually spent. |
 
 ---
 
@@ -29,25 +36,53 @@ Canonical source of truth for all business rules derived from the master functio
 - **BR-03:** Complete historical records are preserved: terminated beneficiaries, ended sponsorships, past guardians, and financial records are never hard-deleted.
 - **BR-04:** Changing an orphan's guardian closes the previous guardian's `effective_to` date and records a new active guardian row in the **same transaction**. Closing the current guardian without assigning a replacement is forbidden unless the orphan's benefit is `terminated`. Only the active guardian may receive disbursements unless a documented exception is approved.
 
-### Sponsorship Lifecycle & Coverage
-- **BR-05:** Prevent overlapping active sponsorships for the same orphan on the same date period without an explicit documented override/permission. Sponsorship creation must execute inside `DB::transaction()` and lock the parent `orphans` row (`lockForUpdate()`) before running the overlap check to eliminate concurrency races.
-- **BR-06:** When a sponsor stops, record `end_date` and `end_reason`. A returning/new sponsor always creates a **new** sponsorship record; past gaps remain visible.
-- **BR-07:** When covering past unpaid months under a new sponsorship, verify none of those `(orphan_id, billing_month)` pairs were already collected on a non-reversed receipt. Mark them explicitly as retroactive coverage without silently rewriting the new sponsorship's start date.
-- **BR-08:** Terminating a family/orphan benefit records `benefit_end_date` and `benefit_end_reason`, flags any remaining un-disbursed orphan balance for settlement review, and retains all history.
+### Sponsorship Lifecycle, Uniqueness & Coverage
+- **BR-05 (One Active Sponsor per Orphan — Absolute Invariant):** An orphan may have **only ONE active sponsorship** at any moment. Creating a new sponsorship while another `active` sponsorship exists for that orphan **must be rejected**; the existing sponsorship must first be explicitly ended. **No permission (including any legacy `sponsorships.override`) may bypass this invariant.** Enforced inside `DB::transaction()` locking the parent `orphans` row (`lockForUpdate()`) **and** via a database-level unique guard (`UNIQUE (orphan_id, active_sponsorship_key)`).
+- **BR-06 (Active / Ended Lifecycle Only — No Pause/Resume):** Sponsorship lifecycle states are strictly **`active`** and **`ended`**. No `paused` status, pause operation, resume operation, or pause/resume alert exists. Missing payments never pause or terminate a sponsorship. Derived `orphans.sponsorship_status` priority is strictly **`active ('sponsored') > ended ('ended') > 'unsponsored'`**. Ending a sponsor records `end_date` and `end_reason`; a returning or new sponsor always creates a **new** sponsorship record preserving historical gaps.
+- **BR-07 (Full Calendar Months, Explicit Start Month & Gaps — No Proration):**
+  - Billing uses **full calendar months only**; daily proration is strictly prohibited.
+  - When creating a sponsorship, authorized staff explicitly select the first covered billing month (`start_billing_year`, `start_billing_month`) — e.g., starting on January 15 allows selecting January (full month) or February (full month).
+  - Distinguish explicitly between creation date (`start_date`), termination date (`end_date`), selected first billing month (`start_billing_year`, `start_billing_month`), and actually allocated billing months.
+  - **Last covered month** is strictly the latest `(billing_year, billing_month)` with an active successful allocation.
+  - **Active returning sponsor:** Missed months remain uncovered (not debts); when the sponsor deposits funds later, authorized staff may explicitly allocate those eligible uncovered months under the still-active sponsorship.
+  - **New sponsor after termination:** Show the previous sponsorship's last covered month; the employee explicitly selects the new sponsorship's first billing month (which may precede the new sponsorship's creation date if it follows the previous sponsorship's last covered month, without forcing retroactive allocation). An **ended** sponsorship may **never** be referenced to create new allocations after its termination.
+- **BR-08:** Terminating a family/orphan benefit records `benefit_end_date` and `benefit_end_reason`, preserves and flags any remaining undistributed allocated orphan balance for settlement review, and retains all history.
 
 ### Age Brackets, Rates & Policies
-- **BR-09:** Age brackets and sponsorship amounts are configurable and effective-dated (`effective_from` / `effective_to`). Updating a rate never recalculates past months retroactively.
-- **BR-10:** Generate advance alerts (default: 3 months prior, configurable) before an orphan crosses into a higher age bracket, showing current rate, new rate, and effective date. Alert generation runs daily via Laravel Scheduler (plus safe manual trigger), must be **idempotent** (never duplicate open alerts even after missed days), and handled alerts transition to `acknowledged`/`resolved` while preserving history.
-- **BR-11:** Default end-of-sponsorship policy (configurable): boys end at age 18; girls may continue past 18 until marriage, employment, or approved independence. Exceptions require documented administrative approval.
+- **BR-09 (Historical Effective-Dated Rates by Billing Month):** Age brackets and sponsorship amounts are configurable and effective-dated (`effective_from` / `effective_to`). Monthly allocations **must** resolve the approved rate version effective for the **selected billing month**, never the deposit date or allocation date. Every allocation line preserves `sponsorship_rate_id`, `orphan_share`, `association_share`, and `total_amount` snapshots. Updating a rate never recalculates past allocations retroactively.
+- **BR-10:** Generate advance alerts (configurable per `age_brackets.alert_months_before`, default 3 months prior) before an orphan crosses into a higher age bracket, showing current rate, new rate, and effective date. Alert generation runs daily via Laravel Scheduler (plus safe manual trigger), must be **idempotent** (DB `UNIQUE` `active_alert_key`), and handled alerts transition to `acknowledged`/`resolved` while preserving history.
+- **BR-11:** Default end-of-sponsorship policy is configurable via `age_brackets` admin UI (no hardcoded age/gender limits). Exceptions require documented administrative approval.
 
-### Financial Separation & Non-Destructive Corrections
-- **BR-12:** Strictly separate three metrics per orphan and per period: **Due**, **Collected**, and **Disbursed**. Never collapse them into a single balance figure.
-- **BR-13:** An amount is only recorded in `treasury_transactions` when **actually collected** or **actually disbursed**. Unpaid/due amounts never enter the treasury balance.
-- **BR-14:** Collected orphan-share funds that have not been disbursed remain **restricted liabilities** owed to the orphan. They are strictly excluded from association surplus and general expense availability.
-- **BR-15:** One receipt can cover **multiple orphans and/or multiple months**, provided `receipt_items` explicitly record the exact orphan, `(year, month)`, total amount, orphan share, and association share per line.
-- **BR-16:** Enforce uniqueness against double-collection of the same `(orphan_id, billing_year, billing_month)` across all active (non-reversed) receipt items.
-- **BR-17:** A disbursement cannot exceed the orphan's available **collected-not-yet-disbursed** balance.
-- **BR-18:** Approved financial records (`receipts`, `disbursements`, `association_expenses`, `treasury_transactions`) are **immutable**. Mistakes are corrected exclusively via linked reversal/cancellation entries requiring reason, user, and timestamp.
+### Three-Way Financial Separation, Sponsor Accounts & Non-Destructive Corrections
+- **BR-12 (Three Separate Financial Concepts — Never Collapsed):** Strictly separate:
+  1. **Sponsor Unallocated Balance** (deposited by sponsor, not yet allocated to orphans).
+  2. **Allocated Orphan Entitlement** (internally assigned to an orphan and billing month; further split into **disbursed** vs. **undistributed / restricted orphan balance**).
+  3. **Actual Treasury Cash** (physical cash received and held across `sponsor_unallocated`, `orphan_restricted`, and `association_general`).
+- **BR-13 (Cash-Basis Treasury Inflows & No Double Counting):** Actual treasury cash inflow is recorded **only** when cash is physically received as a sponsor deposit (into `sponsor_unallocated`). Unpaid/uncovered months never enter the treasury. Internal allocations and explicit balance donations are **balanced internal transfers with zero net effect on total cash**—never counted as a second cash inflow.
+- **BR-14 (Strict Fund Bucket Isolation):**
+  - `sponsor_unallocated` funds belong to the sponsor's account until explicitly allocated, refunded, or explicitly donated.
+  - `orphan_restricted` funds belong strictly to the orphan once allocated and remain preserved even if the sponsorship ends.
+  - Neither `sponsor_unallocated` nor `orphan_restricted` may **ever** be counted as association surplus or used for general association expenses.
+- **BR-15 (Two-Step Deposit & Explicit Multi-Orphan Allocation):**
+  - **Step 1 — Deposit (`receipts`):** Belongs to **one** registered sponsor. Server generates a unique `receipt_number` (DB `UNIQUE` with bounded retry on unique-key collision only). Records full cash amount as a ledger `credit` in `sponsor_account_transactions` and a cash inflow into `sponsor_unallocated`. **Never** auto-assigns to any orphan or billing month. No third-party payer accounts exist in v1 (record under the registered sponsor).
+  - **Step 2 — Allocation (`sponsorship_allocations` + `receipt_items`):** Separate explicit operation selecting one sponsor, one or more eligible orphans/sponsorships **belonging to that same sponsor**, and full calendar billing month(s). Deducts total from sponsor unallocated balance via ledger `debit`, creates entitlement lines (`receipt_items`) with historical rate snapshots, and posts balanced internal treasury transfers (`out` from `sponsor_unallocated`, `in` to `orphan_restricted` for orphan share, `in` to `association_general` for association share). Residual sponsor funds remain unallocated and are **never** auto-allocated.
+- **BR-16 (Duplicate Allocation Guard):** Enforce uniqueness against double-allocation of the same `(orphan_id, billing_year, billing_month)` across all active (non-reversed) `receipt_items` via DB `UNIQUE (orphan_id, billing_year, billing_month, active_collection_key)`. Cross-sponsor allocations are strictly prohibited (`allocation.sponsor_id === sponsorship.sponsor_id === receipt_item.sponsor_id`).
+- **BR-17:** A Phase 04 disbursement cannot exceed the orphan's available **allocated-and-undistributed** (`orphan_restricted`) balance. Unallocated sponsor funds and unpaid months are never disbursable.
+- **BR-18 (Immutable Financial Records, Distinct Reversals & Unallocate-First):**
+  - Approved financial records (`receipts`, `sponsorship_allocations`, `receipt_items`, `sponsor_account_transactions`, `sponsor_balance_dispositions`, `disbursements`, `association_expenses`, `treasury_transactions`) are **immutable** and never hard-deleted.
+  - **Allocation Reversal (`allocations.reverse`):** Reverses an entire allocation (no partial allocation reversal in v1). Rejected if **any** entitlement line in that allocation has been used in a Phase 04 disbursement. Creates a separate reversal record (`UNIQUE reversed_allocation_id`), flips `receipt_items.is_active = false`, credits back the sponsor's unallocated balance, posts balanced mirror internal treasury transfers, requires mandatory reason, and logs `audit_logs`. Independent from `receipts.reverse`.
+  - **Deposit Receipt Reversal (`receipts.reverse` — Unallocate-First):** Corrects a data-entry mistake in full (no partial deposit reversal in v1). Creates a separate reversal record (`UNIQUE reversed_receipt_id`), requires mandatory reason, posts debit ledger entry and cash `out` from `sponsor_unallocated`, and logs `audit_logs`. **Rejected** if `sponsor_available_balance < receipt.total_amount` (i.e. funds were consumed by allocations, refunds, or donations). Previously allocated-but-undistributed funds **must** be reversed via allocation reversal first. Negative sponsor balances are strictly prohibited.
+  - **Single-User Reversal Authorization:** Both `receipts.reverse` and `allocations.reverse` are dedicated, independent permissions. The creator of a receipt or allocation may reverse it if they hold the corresponding permission; no mandatory second-user approval is required.
+- **BR-31 (No Sponsor Receivables or Automatic Debts):** Charitable sponsorships never create financial debts or accounts receivable when a sponsor misses a month. Missed months remain visible solely as operational follow-up indicators (uncovered months). No orphan entitlement is created unless an explicit allocation succeeds.
+- **BR-32 (Sponsor Residual Balance Disposition on Termination):** When a sponsorship ends, any remaining sponsor unallocated balance is **never** silently forfeited, transferred, or donated. Silence does not constitute consent. The association must contact the sponsor and record one explicit decision in `sponsor_balance_dispositions`:
+  - **`refund`:** Return selected amount (`<= available_balance`) to the sponsor (`debit` sponsor ledger + actual cash `out` from `sponsor_unallocated`; requires `payment_method_id`, reference, reason, `sponsor_accounts.refund`).
+  - **`donation`:** Explicit sponsor-authorized transfer (`<= available_balance`) to association general funds (`debit` sponsor ledger + internal transfer `sponsor_unallocated -> association_general`; requires reason, evidence note, `sponsor_accounts.donate`; **not** a new cash inflow).
+  - **`pending`:** Keep funds in the sponsor account pending explicit decision (zero financial movement; requires reason, `sponsor_accounts.dispose_pending`).
+  - Duplicate execution and over-disposition exceeding available unallocated balance are prevented via row locking (`sponsors.lockForUpdate()`). Allocated orphan entitlements are strictly excluded from residual balance.
+- **BR-33 (Append-Only Sponsor Account Ledger & Derived Balance):** `sponsor_account_transactions` is append-only (no edits/deletes). The authoritative available sponsor balance is derived strictly from ledger credits minus debits (`SUM(credit) - SUM(debit)`)—never from an unverified mutable balance column.
+- **BR-34 (Atomic Financial Locking Order):** All financial mutations lock rows in strict consistent order inside `DB::transaction()`: (1) `sponsors` row (`lockForUpdate()`) first, (2) relevant `orphans` rows ordered by ascending `id` (for allocations), (3) target financial rows (`sponsorships`, `sponsorship_allocations`, `receipts`, `sponsor_balance_dispositions`).
+- **BR-35 (Exact Decimal Arithmetic):** All money columns use `DECIMAL(12,2)` and all financial calculations use BCMath/exact string-safe decimal arithmetic (`bcadd`, `bcsub`, `bccomp`). Floating-point arithmetic for money is strictly prohibited.
+- **BR-36 (Permission-Based Financial Authorization):** Every Phase 03 authorization check is strictly permission-based (never hardcoded to operational role names). Role permissions remain configurable solely by `system_admin`.
 
 ### Association Expenses & Aggregate Salaries
 - **BR-19:** The system does **not** manage individual employee records or individual payroll. Salaries are recorded strictly as **aggregate payments** under the salaries expense category per financial month (`billing_year`, `billing_month`).
@@ -60,85 +95,115 @@ Canonical source of truth for all business rules derived from the master functio
 - **BR-24:** In v1, in-kind aid tracks **disbursements only** (recipient family or orphan, aid type, quantity, date, staff member, notes). No warehouse stock tracking is required.
 
 ### Audit & Security
-- **BR-25:** Every sensitive action (profile creation/update, guardian change, sponsorship change, rate/allocation change, receipt/disbursement posting or reversal, expense posting, aid disbursement, role/permission change, report export) must write an immutable `audit_logs` entry.
-- **BR-26:** Enforce role-based access control (view, create, update, approve, reverse, print, export) on the server side for every route and resource.
+- **BR-25:** Every sensitive action (profile creation/update, guardian change, sponsorship creation/ending, rate/allocation change, deposit/reversal, allocation/reversal, balance disposition, expense posting, aid disbursement, role/permission change, report export) must write an immutable `audit_logs` entry capturing actor, action, target, reason, and relevant financial context.
+- **BR-26:** Enforce role-based, permission-only access control on the server side for every route, service operation, and resource (never rely on UI hiding alone).
 
-### Accrual, Guardians, Exceptions & Treasury Adjustments
-- **BR-27 (Accrual & Arrears Policy — pending final association confirmation):** Default rule: due accrues monthly from the sponsorship start month (full month default; proration configurable) and pauses/stops when the sponsorship is `paused` or `ended`. Unpaid months during an **active** sponsorship count as **arrears** (never cash). Un-sponsored gaps between two sponsorships are tracked separately as **uncovered gaps**, not sponsor arrears.
-- **BR-28 (Guardian Change With Existing Balance):** When an orphan's guardian changes while a restricted balance remains, the new verified active guardian receives disbursements only after identity verification and the `guardians` transition are logged in `audit_logs` (optional independent approval step configurable via `system_settings`).
+### Operational Gaps, Guardians, Exceptions & Treasury Adjustments
+- **BR-27 (Uncovered Months & Gaps — No Proration, No Arrears Debt):** Unpaid months during an `active` sponsorship and un-sponsored gaps between an ended sponsorship and a new sponsorship are tracked strictly as **uncovered months / operational follow-up indicators**—never as sponsor debt, accounts receivable, orphan entitlements, or treasury cash. Full calendar months apply; daily proration is disabled.
+- **BR-28 (Guardian Change With Existing Balance):** When an orphan's guardian changes while an allocated restricted balance remains, the new verified active guardian receives disbursements only after identity verification and the `guardians` transition are logged in `audit_logs` (optional independent approval step configurable via `system_settings`).
 - **BR-29 (Payout Exception Policy):** Disbursing to anyone other than the current active guardian requires `management_auditor` or `system_admin` approval, a mandatory `exception_note`, optional supporting attachment, and prominent flagging in `audit_logs` and disbursement reports.
-- **BR-30 (Surplus Transfer & Adjustments):** `surplus_transfer` and `adjustment` entries in `treasury_transactions` are strictly restricted to `fund_bucket = 'association_general'`, require `management_auditor` or `system_admin` approval plus a mandatory reason, and write immutable `audit_logs`. **`orphan_restricted` funds may NEVER be transferred into association surplus or general expenses.**
+- **BR-30 (Surplus Transfer & Adjustments):** `surplus_transfer` and `adjustment` entries in `treasury_transactions` are strictly restricted to `fund_bucket = 'association_general'`, require `management_auditor` or `system_admin` approval plus a mandatory reason, and write immutable `audit_logs`. **`orphan_restricted` and `sponsor_unallocated` funds may NEVER be transferred into association surplus or general expenses** (except via an explicit sponsor-authorized `sponsor_donation` disposition under `BR-32`).
 
 ---
 
 ## 3. State Transitions
 
-| Entity | From | Trigger / Action | To | Allowed Role | Conditions |
+| Entity | From | Trigger / Action | To | Required Permission / Role | Conditions |
 |---|---|---|---|---|---|
-| `orphans.benefit_status` | `active` | Terminate benefit | `terminated` | `orphan_registrar` / `system_admin` | Reason & date required; review remaining balance |
+| `orphans.benefit_status` | `active` | Terminate benefit | `terminated` | `orphans.terminate_benefit` | Reason & date required; review remaining allocated balance |
 | `orphans.benefit_status` | `terminated` | Re-activate benefit | `active` | `management_auditor` / `system_admin` | Documented reason required |
-| `sponsorships.status` | `active` | Sponsor stops / pauses | `paused` / `ended` | `sponsorship_coordinator` | Date & reason required; history preserved |
-| `sponsorships.status` | `paused` | Resume | `active` | `sponsorship_coordinator` | No overlapping active sponsorship |
-| `receipts.status` | `posted` | Reverse / cancel | `reversed` | Authorized approver | Creates compensating reversal & treasury entry; reason required |
-| `disbursements.status` | `posted` | Reverse / cancel | `reversed` | Authorized approver | Creates compensating reversal & treasury entry; reason required |
-| `association_expenses.status` | `posted` | Reverse / cancel | `reversed` | Authorized approver | Creates compensating reversal & treasury entry; reason required |
+| `sponsorships.status` | `active` | End sponsorship | `ended` | `sponsorships.update` | Date & reason required; history preserved; prompts review of sponsor unallocated balance |
+| `receipts.status` | `posted` | Reverse deposit receipt | `reversed` | `receipts.reverse` | Full reversal only; `available_balance >= receipt.total_amount`; mandatory reason; separate reversal row (`UNIQUE reversed_receipt_id`); no second-user approval required |
+| `sponsorship_allocations.status` | `posted` | Reverse allocation | `reversed` | `allocations.reverse` | Full reversal only; zero included lines disbursed in Phase 04; mandatory reason; separate reversal row (`UNIQUE reversed_allocation_id`); no second-user approval required |
+| `sponsor_balance_dispositions.status` | `pending` | Execute pending decision | `executed` | `sponsor_accounts.refund` / `sponsor_accounts.donate` | Explicit decision + `available_balance >= amount` + `sponsors` lock |
+| `sponsor_balance_dispositions.status` | `pending` | Cancel pending decision | `cancelled` | `sponsor_accounts.dispose_pending` | Mandatory reason; zero financial movement |
+| `disbursements.status` | `posted` | Reverse / cancel | `reversed` | Authorized approver | Compensating reversal & treasury entry; reason required |
+| `association_expenses.status` | `posted` | Reverse / cancel | `reversed` | Authorized approver | Compensating reversal & treasury entry; reason required |
+
+*(Note: Sponsorship `paused` and `resumed` transitions are **removed and prohibited** per `BR-06`.)*
 
 ---
 
 ## 4. Policies & Standards
 
-- **Precision:** Store all currency amounts as `DECIMAL(12, 2)` (never floats).
+- **Precision:** Store all currency amounts as `DECIMAL(12, 2)` and compute strictly with BCMath/exact string decimals (never floats).
 - **Timezone & Dates:** Store timestamps in UTC; store financial months explicitly as `(billing_year, billing_month)` integers so reporting is timezone-safe.
-- **Printing & Paper Receipts:** Both collection and disbursement receipts must have print-ready layouts including signature/thumbprint space for guardians and unique receipt numbers.
+- **Printing & Paper Receipts:** Both deposit receipts (Phase 03) and disbursement receipts (Phase 04) must have print-ready layouts with unique server-generated numbers; disbursement receipts include signature/thumbprint space for guardians.
 - **Search:** Support fast lookup by orphan name, `orphan_code`, `national_id`, `legacy_serial`, `family_book_number`, deceased father name, mother/guardian name, phone number, family name, and area/address.
 
 ---
 
 ## 5. Financial Workflows & Reconciliation
 
-Worked examples illustrating exact end-to-end money flow and invariants:
+### Workflow A — Sponsor Deposit (Unallocated Cash Inflow)
+1. Sponsor has 3 active orphans: A (`100.00`/mo), B (`100.00`/mo), C (`120.00`/mo).
+2. Sponsor physically pays `520.00`. Cashier records 1 deposit `receipt` (`total_amount = 520.00`, `orphan_share_total = NULL`, `association_share_total = NULL`, server-generated `receipt_number`).
+3. Inside one `DB::transaction()` (locking `sponsors`):
+   - `sponsor_account_transactions`: `credit` `520.00` (`deposit`).
+   - `treasury_transactions`: `in` `520.00`, `fund_bucket = 'sponsor_unallocated'`, `transaction_type = 'deposit'`, `is_internal_transfer = false`.
+   - `audit_logs`: `receipt.deposited`.
+4. Sponsor unallocated balance = **`520.00`**. Actual treasury cash = **`520.00`**. Orphan entitlements = **`0.00`**.
 
-### Workflow A — Collecting 3 Months From a Sponsor
-1. Rate: `165.00`/month (`145.00` orphan net + `20.00` association share).
-2. Cashier posts 1 `receipt` covering 3 months = `495.00` (`435.00` orphan share, `60.00` association share) with 3 `receipt_items` rows.
-3. DB transaction atomically writes two `treasury_transactions` inflows:
-   - `fund_bucket = 'orphan_restricted'`, `direction = 'in'`, `amount = 435.00`
-   - `fund_bucket = 'association_general'`, `direction = 'in'`, `amount = 60.00`
-4. Orphan restricted balance increases by `435.00`. **Disbursed remains `0.00`.**
+### Workflow B — Explicit Allocation (Internal Balanced Transfer)
+1. Employee opens allocation for that sponsor, selects A, B, and C for the eligible billing month (assuming split: `100 = 85 orphan + 15 assoc`; `120 = 100 orphan + 20 assoc`).
+2. Inside one `DB::transaction()` (locking `sponsors`, then `orphans` in ascending `id`):
+   - Confirms `available_balance (520.00) >= total (320.00)` and all sponsorships are active & owned by that sponsor.
+   - Creates `sponsorship_allocations` (`total_amount = 320.00`, `orphan_share_total = 270.00`, `association_share_total = 50.00`).
+   - Creates 3 `receipt_items` rows (`allocation_id`, `sponsor_id`, `sponsorship_id`, `orphan_id`, `sponsorship_rate_id`, `(billing_year, billing_month)`, exact shares, `is_active = true`).
+   - `sponsor_account_transactions`: `debit` `320.00` (`allocation`).
+   - `treasury_transactions` (all `is_internal_transfer = true`, `payment_method_id = NULL`, net cash impact = **`0.00`**):
+     - `out` `320.00` from `sponsor_unallocated`
+     - `in` `270.00` to `orphan_restricted`
+     - `in` `50.00` to `association_general`
+   - `audit_logs`: `allocation.posted`.
+3. Resulting balances:
+   - Sponsor unallocated balance: **`200.00`** (stays untouched; never auto-allocated).
+   - Allocated orphan restricted entitlements: **`270.00`** (A: `85.00`, B: `85.00`, C: `100.00`).
+   - Association general available funds: **`50.00`**.
+   - Actual total treasury cash: `200.00 + 270.00 + 50.00` = **`520.00`** (zero double-counting).
 
-### Workflow B — Disbursing Collected Entitlement to Guardian
-1. Orphan has `435.00` collected-not-yet-disbursed balance.
-2. Officer verifies active guardian (`is_current = true`) and posts `disbursement` for `290.00` (2 months linked in `disbursement_items`; FIFO auto-allocates when lump-sum).
-3. DB transaction atomically writes one `treasury_transactions` outflow:
-   - `fund_bucket = 'orphan_restricted'`, `direction = 'out'`, `amount = 290.00`
-4. Printable receipt issued for signature/thumbprint; optional scan uploaded to private `attachments`.
-5. Orphan restricted balance is now `145.00`. Past `receipts` remain untouched.
+### Workflow C — Historical Rate Allocation Across Rate Change
+1. Rate: Jan–May `100.00`; June onward `120.00`.
+2. In July, sponsor allocates April, May, June, and July.
+3. System resolves rate **by billing month**: April (`100.00`) + May (`100.00`) + June (`120.00`) + July (`120.00`) = **`440.00`**.
+4. Each `receipt_items` row stores its exact `sponsorship_rate_id` and share snapshot.
 
-### Workflow C — Aggregate Association Expenses & Surplus
-1. Monthly allocation for `aggregate_salaries` = `10,000.00`; total `association_general` inflow = `20,000.00`.
-2. Partial payment 1 = `3,000.00`; partial payment 2 = `7,000.00` (both tagged to the same `(billing_year, billing_month)`).
-3. Report shows `actual = 10,000.00`, `remaining_allocation = 0.00`, drill-down shows both vouchers (no individual employee names/salaries).
-4. With `7,000.00` rent paid, total actual expenses = `17,000.00`.
-5. Association surplus = `20,000.00 - 17,000.00 = 3,000.00`. The orphan's un-disbursed `145.00` is **strictly excluded**.
+### Workflow D — Disbursing Allocated Entitlement to Guardian (Phase 04)
+1. Orphan A has `85.00` allocated restricted balance.
+2. Disbursement officer verifies active guardian (`is_current = true`) and posts `disbursement` for `85.00` linked to `receipt_items`.
+3. `treasury_transactions`: `out` `85.00` from `fund_bucket = 'orphan_restricted'`, `is_internal_transfer = false`.
+4. Actual cash decreases by `85.00`; orphan A restricted balance becomes `0.00`. Even if the sponsorship had ended earlier, the entitlement remained preserved until disbursed.
 
-### Workflow D — Reversing a Posted Receipt & Re-Collecting
-1. Posted receipt `#R-100` (`495.00` = `435.00` orphan + `60.00` association) had an incorrect month entered.
-2. Authorized approver runs `POST /receipts/{id}/reverse` with a mandatory `reversal_reason`.
-3. DB transaction atomically:
-   - Marks `#R-100` `status = 'reversed'` (never deletes it) and creates linked reversal reference.
-   - Flips its `receipt_items.is_active = false` (making generated `active_collection_key = NULL` so the month can be validly re-collected).
-   - Writes two compensating `out` entries in `treasury_transactions` (`435.00` from `orphan_restricted`, `60.00` from `association_general`).
-   - Writes an immutable `audit_logs` record.
-4. Cashier posts a new corrected receipt `#R-101` for the right month.
+### Workflow E — Unallocate-First Reversal (Allocation Reversal → Deposit Reversal)
+1. Deposit receipt `#R-100` (`520.00`) was entered erroneously, and `320.00` was already allocated (leaving `200.00` unallocated). None of the `320.00` has been disbursed.
+2. Direct `POST /receipts/{id}/reverse` is **REJECTED (`409`)** because `available_balance (200.00) < 520.00`.
+3. Authorized user with `allocations.reverse` reverses allocation `#A-10`:
+   - Checks zero included `receipt_items` have active `disbursement_items`.
+   - Creates separate reversal allocation row (`reversed_allocation_id = A-10`, `UNIQUE`), marks `#A-10` `status = 'reversed'`, sets `receipt_items.is_active = false`.
+   - `sponsor_account_transactions`: `credit` `320.00` (`allocation_reversal`).
+   - `treasury_transactions`: mirror internal transfers (`in` `320.00` `sponsor_unallocated`, `out` `270.00` `orphan_restricted`, `out` `50.00` `association_general`).
+   - Sponsor unallocated balance is restored to **`520.00`**.
+4. Authorized user with `receipts.reverse` reverses deposit `#R-100`:
+   - Confirms `available_balance (520.00) >= 520.00`.
+   - Creates separate reversal receipt row (`reversed_receipt_id = R-100`, `UNIQUE`), marks `#R-100` `status = 'reversed'`.
+   - `sponsor_account_transactions`: `debit` `520.00` (`deposit_reversal`).
+   - `treasury_transactions`: `out` `520.00` from `sponsor_unallocated` (`is_internal_transfer = false`).
+   - Final sponsor balance = **`0.00`**, actual cash = **`0.00`**.
 
-### Workflow E — Monthly Budget Overrun
-1. Category `aggregate_salaries` has monthly allocation = `10,000.00`. Actual posted spend so far = `9,000.00`.
-2. Officer records a payment of `2,500.00` (bringing actual total to `11,500.00`, overrun = **`-1,500.00`**).
-3. System flags `is_overrun = true`, does **not** raise the `10,000.00` allocation automatically, requires `overrun_approved_by`, creates a `budget_overrun` alert, and displays the exact `-1,500.00` deficit in reports.
+### Workflow F — Sponsorship Termination & Residual Sponsor Balance Disposition
+1. Sponsor ends sponsorship with `200.00` remaining in `sponsor_unallocated` (plus `270.00` already allocated to orphans and not yet disbursed).
+2. System preserves the `270.00` orphan entitlements untouched and displays residual unallocated balance = `200.00`.
+3. Association contacts sponsor and records explicit disposition:
+   - **Refund `200.00`:** `debit` ledger `200.00` (`refund`) + cash `out` `200.00` from `sponsor_unallocated` (`payment_method_id` + reference).
+   - **OR Explicit Donation `200.00`:** `debit` ledger `200.00` (`donation`) + internal transfer `out` `200.00` `sponsor_unallocated` & `in` `200.00` `association_general` (`is_internal_transfer = true`).
+   - **OR Pending `200.00`:** `status = 'pending'`, zero ledger/treasury movement.
 
-### Workflow F — Single Receipt Covering Multiple Orphans
-1. Sponsor pays `285.00` in one receipt covering 1 month for two orphans:
-   - Orphan A (`0–6` bracket, `120.00`): `105.00` orphan share + `15.00` association share.
-   - Orphan B (`12–18` bracket, `165.00`): `145.00` orphan share + `20.00` association share.
-2. One `receipt` header stores `total_amount = 285.00`, `orphan_share_total = 250.00`, `association_share_total = 35.00`, with 2 `receipt_items` rows.
-3. Treasury receives `250.00` (`orphan_restricted`) + `35.00` (`association_general`). Orphan A and Orphan B balances stay completely independent.
+### Workflow G — Aggregate Association Expenses & Surplus (Phase 05)
+1. Total `association_general` inflows (from allocations + explicit sponsor donations) = `20,000.00`.
+2. Partial salary payments `3,000.00` + `7,000.00` = `10,000.00` (zero individual employee records) + rent `7,000.00` = `17,000.00`.
+3. Association surplus = `20,000.00 - 17,000.00 = 3,000.00`. Both `orphan_restricted` and `sponsor_unallocated` balances are **strictly excluded**.
+
+### Workflow H — Monthly Budget Overrun (Phase 05)
+1. Category `aggregate_salaries` allocation = `10,000.00`; actual spend = `9,000.00`.
+2. Officer records `2,500.00` (total `11,500.00`, overrun **`-1,500.00`**).
+3. System flags `is_overrun = true`, never auto-raises allocation, requires `overrun_approved_by`, creates `budget_overrun` alert, and displays `-1,500.00` deficit in reports.

@@ -8,16 +8,16 @@
 
 - **Goal:** Deliver the monthly/custom-period executive dashboard, all required operational and financial reports, clean print views, and permission-gated PDF/Excel exports with audit logging.
 - **In Scope:**
-  - `GET /dashboard/summary`: due, collected, uncollected, disbursed, restricted orphan balance, sponsored/unsponsored counts, overdue sponsors count, orphans with pending balances.
-  - Parameterized reports (`orphans`, `sponsors`, `collections`, `arrears`, `expenses`, `in-kind`) matching Section 16 of the master spec.
-  - Drill-down from summary metrics to underlying records (e.g., uncollected → overdue sponsors & linked orphans).
+  - `GET /dashboard/summary`: sponsor unallocated balance, allocated orphan entitlements, disbursed, restricted orphan balance, association-available surplus, actual total cash (3-bucket sum excluding internal transfers), sponsored/unsponsored counts, sponsors with uncovered months (operational follow-up, never debts), orphans with pending balances.
+  - Parameterized reports (`orphans`, `sponsors`, `sponsor-accounts`, `allocations`, `deposits`, `uncovered-months`, `expenses`, `in-kind`) matching approved business rules (`BR-12`–`BR-14`, `BR-31`–`BR-32`).
+  - Drill-down from summary metrics to underlying records (e.g., uncovered months → sponsors & linked orphans for operational follow-up).
   - Print-friendly layouts preserving numeric clarity and RTL formatting.
   - Server-side PDF & Excel export routes gated by `reports.export` and recorded in `audit_logs`.
 - **Out of Scope:** Modifying transactional rules or introducing external BI platforms.
 
 ## 2. Requirements
 
-- **R1:** Dashboard separates due, collected, uncollected, disbursed, restricted orphan balance, and association-available surplus cleanly.
+- **R1:** Dashboard separates sponsor unallocated balance, allocated orphan entitlement, disbursed, restricted orphan balance, association-available surplus, and total actual cash cleanly (never double-counting internal transfers or treating uncovered months as debts).
 - **R2:** Reports support date/period filtering and pagination (bounded reads).
 - **R3:** PDF/Excel exports respect user permissions and write an `audit_logs` record (`report.exported`).
 - **R4:** Sensitive orphan/family data obeys role permissions in both screen views and exported files.
@@ -51,20 +51,20 @@
 
 ## 7. Acceptance Criteria
 
-- [ ] **AC1 (R1):** Dashboard matches underlying `receipts`, `disbursements`, `association_expenses`, and `treasury_transactions` sums exactly (e.g., `70,000` due − `61,000` collected = `9,000` uncollected).
-- [ ] **AC2 (R2):** Clicking uncollected/restricted totals opens the corresponding filtered detail report.
+- [ ] **AC1 (R1):** Dashboard matches underlying `receipts`, `sponsorship_allocations`, `sponsor_account_transactions`, `sponsor_balance_dispositions`, `disbursements`, `association_expenses`, and `treasury_transactions` sums exactly (actual cash = `sponsor_unallocated + orphan_restricted + association_general`, internal transfers net to `0.00`).
+- [ ] **AC2 (R2):** Clicking uncovered/restricted/unallocated totals opens the corresponding filtered detail report.
 - [ ] **AC3 (R3):** Unauthorized export returns `403`; authorized export downloads valid PDF/Excel and records `audit_logs`.
 - [ ] **AC4 (R4):** Print layout is clean, RTL-aligned, with tabular numerals and no clipped UI chrome.
 
 ## 8. Required Tests & Verification
 
-- **Feature tests:** Dashboard math accuracy against seeded data across reversed & active entries, arrears drill-down, export `403` guard, audit log written on export.
+- **Feature tests:** Dashboard math accuracy against seeded data across reversed & active entries, uncovered-months drill-down (zero debt), export `403` guard, audit log written on export.
 - **Manual/Visual check:** Verify dashboard and print view in both Light and Dark modes.
 
 ## 9. Review Checklist
 
 - [ ] No N+1 query issues or unbounded report reads.
-- [ ] Orphan-restricted balances never merged into association surplus.
+- [ ] `sponsor_unallocated` and `orphan_restricted` balances never merged into association surplus; uncovered months never labeled as sponsor debts.
 - [ ] Quiet luxury KPI styling respected (no filler badges/captions).
 
 ## 10. Completion Conditions

@@ -1,45 +1,48 @@
-# DATABASE.md — Complete Database Schema (25 Tables, Strict Topological FK Order)
+# DATABASE.md — Complete Database Schema (25 Base Tables + 3 Phase 03 Tables)
 
 ## Design Philosophy
 
 Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsorship System with:
-- **Strict topological ordering (`1`–`25`):** Every referenced table (`PK`) appears **before** any table holding a foreign key (`FK`) to it—zero forward FK references.
-- **Complete history & zero silent deletes:** Profiles, guardians, sponsorships, rate versions, and posted financial entries are never hard-deleted. Corrections use linked reversal entries.
-- **Hard financial separation:** Distinct tracking of **Due**, **Collected**, **Disbursed**, **Orphan-Restricted Balance**, and **Association-Available Balance**.
-- **Normalized rate breakdown:** `sponsorship_rate_items` links each rate version directly to `expense_categories` instead of opaque JSON blobs.
-- **Exact precision:** All money columns use `DECIMAL(12, 2)`; financial periods use explicit `(billing_year, billing_month)` integers.
+- **Strict topological ordering (`1`–`25` base tables migrated upfront in `phase_00`, plus `26`–`28` introduced via Phase 03 forward migrations):** Historical migrations are **never** edited or recreated; all structural updates use targeted forward migrations only.
+- **Complete history & zero silent deletes:** Profiles, guardians, sponsorships, rate versions, sponsor account movements, allocations, dispositions, and posted financial entries are never hard-deleted. Corrections use linked reversal entries guarded by database `UNIQUE` constraints.
+- **Three-way financial separation:** Distinct tracking of **Sponsor Unallocated Balance** (`sponsor_unallocated`), **Allocated Orphan Entitlement** (`orphan_restricted`, disbursed vs. undistributed), and **Actual Treasury Cash** (`sponsor_unallocated + orphan_restricted + association_general`).
+- **Normalized rate breakdown:** `sponsorship_rate_items` links each rate version directly to `expense_categories` instead of opaque JSON blobs (Phase 05).
+- **Exact precision:** All money columns use `DECIMAL(12, 2)`; financial periods use explicit `(billing_year, billing_month)` integers; PHP calculations use BCMath/exact strings only.
 - **No individual HR/payroll:** Salaries are tracked strictly as aggregate monthly payments under `expense_categories` / `association_expenses`.
 
 ---
 
-## Table Index: 25 Tables
+## Table Index: 28 Tables (25 Base + 3 Phase 03 Forward Tables)
 
 ```text
  1. roles
  2. users
  3. payment_methods
  4. age_brackets
- 5. sponsorship_rates
+ 5. sponsorship_rates               (amended in Phase 02 forward migration 2026_12_31_000002)
  6. expense_categories
  7. sponsorship_rate_items
  8. expense_category_allocations
  9. in_kind_aid_types
-10. families
-11. orphans
+10. families                        (amended in Phase 01 forward migration 2026_12_31_000001)
+11. orphans                         (forward amendment pending: remove 'paused' from sponsorship_status)
 12. guardians
 13. sponsors
-14. sponsorships
-15. receipts
-16. receipt_items
+14. sponsorships                    (forward amendment pending: active_sponsorship_key UNIQUE, remove 'paused', start_billing_year/month)
+15. receipts                        (Phase 03 forward amendment: nullable share totals, UNIQUE reversed_receipt_id)
+16. receipt_items                   (Phase 03 forward amendment: nullable receipt_id, add allocation_id & sponsor_id)
 17. disbursements
-18. disbursement_items
+18. disbursement_items              (FK receipt_item_id -> receipt_items.id preserved for Phase 04)
 19. association_expenses
-20. treasury_transactions
+20. treasury_transactions           (Phase 03 forward amendment: 3 fund buckets, transfer/refund/donation types, is_internal_transfer, nullable payment_method_id)
 21. in_kind_aid_disbursements
-22. alerts
+22. alerts                          (amended in Phase 02 forward migration 2026_12_31_000003)
 23. attachments
 24. audit_logs
 25. system_settings
+26. sponsor_account_transactions    (NEW — Phase 03 forward migration, append-only sponsor ledger)
+27. sponsorship_allocations         (NEW — Phase 03 forward migration, internal allocation header)
+28. sponsor_balance_dispositions    (NEW — Phase 03 forward migration, refund/donation/pending decisions)
 ```
 
 ---
@@ -312,7 +315,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 | `benefit_start_date` | `DATE` | NOT NULL | Start of association benefit |
 | `benefit_end_date` | `DATE` | NULLABLE | End/termination date |
 | `benefit_end_reason` | `TEXT` | NULLABLE | Termination reason |
-| `sponsorship_status` | `ENUM` | DEFAULT `'unsponsored'` | Cached: `'sponsored'`, `'unsponsored'`, `'paused'`, `'ended'` |
+| `sponsorship_status` | `ENUM` | DEFAULT `'unsponsored'` | Cached: `'sponsored'`, `'unsponsored'`, `'ended'` *(**Forward amendment pending (`AMENDMENT-2027-01`):** base migration `000011` includes `'paused'`, to be removed after preflight check)* |
 | `exception_notes` | `TEXT` | NULLABLE | Documented policy exception |
 | `notes` | `TEXT` | NULLABLE | General notes |
 | `created_at` | `TIMESTAMP` | — | Created timestamp |
@@ -380,13 +383,21 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 **Indexes:** `UNIQUE (sponsor_code)`, `INDEX (national_id)`, `INDEX (full_name)`, `INDEX (phone)`, `INDEX (status)`
 
 **Relations:**
-- `sponsors (1)` → `sponsorships (N)`, `receipts (N)`.
+- `sponsors (1)` → `sponsorships (N)`, `receipts (N)`, `sponsor_account_transactions (N)`, `sponsorship_allocations (N)`, `sponsor_balance_dispositions (N)`.
 
 ---
 
 ### 14. `sponsorships`
 
-**Purpose:** Time-bounded contract linking an independent `orphan` to an independent `sponsor`. Ending or pausing keeps both profiles intact and exposes uncovered historical gaps clearly.
+**Purpose:** Time-bounded contract linking an independent `orphan` to an independent `sponsor`. Ending keeps both profiles intact and exposes uncovered historical gaps clearly.
+
+> **Formal Post-Closeout Amendment (`AMENDMENT-2027-01` — Forward Migration Pending):**
+> - Base migration `000014` currently has `status ENUM('active','paused','ended')` and `overlap_override_by`.
+> - Required forward migration (with preflight check failing safely if any `'paused'` row or duplicate `'active'` orphan exists):
+>   1. Shrink `status` to `ENUM('active', 'ended')` (remove `'paused'` completely).
+>   2. Add `active_sponsorship_key` (`TINYINT`, nullable: `virtualAs` on SQLite / `storedAs` on MariaDB = `CASE WHEN status = 'active' THEN 1 ELSE NULL END`) + **`UNIQUE (orphan_id, active_sponsorship_key)`** (`sponsorships_one_active_per_orphan`) enforcing strictly one active sponsor per orphan.
+>   3. Add `start_billing_year` (`SMALLINT UNSIGNED`, nullable for legacy backfill, **required** on new contracts) and `start_billing_month` (`TINYINT UNSIGNED`, `CHECK 1..12`, nullable for legacy backfill, **required** on new contracts) recording the explicitly selected full first covered billing month (`BR-07`).
+>   4. Preserve `overlap_override_by` untouched as a **deprecated legacy column** (never written on new records; `sponsorships.override` permission removed).
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|
@@ -398,79 +409,99 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 | `sponsorship_type` | `ENUM` | DEFAULT `'private'` | `'private'` (`خاصة`), `'general'` (`عامة`) |
 | `duration_label` | `VARCHAR(40)` | NULLABLE | Commitment period label (`مدة الكفالة`, e.g., `سنة`) |
 | `legacy_serial` | `INT UNSIGNED` | NULLABLE, INDEX | Legacy Excel row serial (`ر.م`) for import traceability |
-| `start_date` | `DATE` | NOT NULL | Contract start date |
-| `end_date` | `DATE` | NULLABLE | End date (`NULL` = active) |
-| `status` | `ENUM` | DEFAULT `'active'` | `'active'`, `'paused'`, `'ended'` |
-| `end_reason` | `TEXT` | NULLABLE | Pause/end reason |
-| `overlap_override_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT, NULLABLE | Approver for exceptional overlap |
+| `start_date` | `DATE` | NOT NULL | Contract creation/signing date (distinct from first billing month) |
+| `start_billing_year` | `SMALLINT UNSIGNED` | NULLABLE (legacy) / REQUIRED (new) | Explicitly selected first covered billing year (`BR-07`, *pending forward migration*) |
+| `start_billing_month` | `TINYINT UNSIGNED` | NULLABLE (legacy) / REQUIRED (new), `CHECK 1..12` | Explicitly selected first covered billing month (`1..12`, full month, no proration, *pending forward migration*) |
+| `end_date` | `DATE` | NULLABLE | Termination date (`NULL` = active) |
+| `status` | `ENUM` | DEFAULT `'active'` | Target: **`'active'`, `'ended'`** (*no `'paused'` after forward migration*) |
+| `active_sponsorship_key` | `TINYINT` | GENERATED (`CASE WHEN status = 'active' THEN 1 ELSE NULL END`) | DB guard enforcing strictly one active sponsorship per orphan (*pending forward migration*) |
+| `end_reason` | `TEXT` | NULLABLE | Termination reason |
+| `overlap_override_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT, NULLABLE | **DEPRECATED / LEGACY** — preserved for history only; never written on new records (`BR-05`) |
 | `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | Creating user |
 | `notes` | `TEXT` | NULLABLE | Notes |
 | `created_at` | `TIMESTAMP` | — | Created timestamp |
 | `updated_at` | `TIMESTAMP` | — | Updated timestamp |
 
-**Indexes:** `INDEX (orphan_id, status, start_date, end_date)`, `INDEX (sponsor_id, status)`
+**Constraints & Indexes:** `UNIQUE (orphan_id, active_sponsorship_key)` (`sponsorships_one_active_per_orphan`), `INDEX (orphan_id, status, start_date, end_date)`, `INDEX (sponsor_id, status)`
 
 **Relations:**
-- `sponsorships (N)` → `orphans (1)`, `sponsors (1)`, `age_brackets (1)`, `sponsorship_rates (1)`, `users (1)` (`created_by`, `overlap_override_by`).
-- `sponsorships (1)` → `receipt_items (N)`, `alerts (N)`.
+- `sponsorships (N)` → `orphans (1)`, `sponsors (1)`, `age_brackets (1)`, `sponsorship_rates (1)`, `users (1)` (`created_by`, legacy `overlap_override_by`).
+- `sponsorships (1)` → `receipt_items (N)`, `alerts (N)`, `sponsor_balance_dispositions (N)`.
 
 ---
 
 ### 15. `receipts`
 
-**Purpose:** Official collection receipt header issued when funds are **actually received** from a sponsor. Supports multi-orphan/multi-month payments and is immutable once posted (corrections use reversals).
+**Purpose:** Official **sponsor cash deposit receipt** issued when funds are actually received from **one** registered sponsor. Deposits credit the sponsor's unallocated account balance (`sponsor_account_transactions`) and enter `treasury_transactions` under `sponsor_unallocated`. **Deposits are strictly separate from allocations.** Immutable once posted (corrections use full reversal rows under Unallocate-First).
+
+> **Phase 03 Forward Migration (reusing existing `000015` — do NOT recreate):**
+> - Make `orphan_share_total` and `association_share_total` **`NULLABLE`** (`DEFAULT NULL`) so new deposit receipts never pretend an orphan/association allocation has already occurred, while preserving any historical non-null rows untouched.
+> - Add **`UNIQUE (reversed_receipt_id)`** (`receipts_reversed_receipt_unique`) enforcing at most one reversal row per original receipt (both MariaDB and SQLite permit multiple `NULL`s).
+> - Verified direction of existing column: on a reversal row, `reversal.reversed_receipt_id = original.id` while `original.status = 'reversed'`.
+> - Add `CHECK (total_amount > 0)` (MariaDB `CHECK` / SQLite trigger).
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | Unique receipt ID |
-| `receipt_number` | `VARCHAR(50)` | UNIQUE, NOT NULL | Printable receipt number |
-| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | Paying sponsor |
-| `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT | Payment method |
+| `receipt_number` | `VARCHAR(50)` | UNIQUE, NOT NULL | Server-generated printable receipt number |
+| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | Single registered paying sponsor |
+| `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT | Actual payment method |
 | `payment_date` | `DATE` | NOT NULL | Actual collection date |
-| `total_amount` | `DECIMAL(12,2)` | NOT NULL | Total collected (`SUM(receipt_items.total_amount)`) |
-| `orphan_share_total` | `DECIMAL(12,2)` | NOT NULL | Total restricted to orphans |
-| `association_share_total` | `DECIMAL(12,2)` | NOT NULL | Total allocated to association |
+| `total_amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | Full cash deposited into sponsor's unallocated balance |
+| `orphan_share_total` | `DECIMAL(12,2)` | **NULLABLE** (`DEFAULT NULL`) | **Legacy / unused on deposits** — shares live exclusively on `sponsorship_allocations` (`BR-15`) |
+| `association_share_total` | `DECIMAL(12,2)` | **NULLABLE** (`DEFAULT NULL`) | **Legacy / unused on deposits** — shares live exclusively on `sponsorship_allocations` (`BR-15`) |
 | `status` | `ENUM` | DEFAULT `'posted'` | `'posted'`, `'reversed'` |
-| `reversed_receipt_id` | `BIGINT UNSIGNED` | FK → `receipts.id`, RESTRICT, NULLABLE | Self-reference to original receipt on reversal |
-| `reversal_reason` | `TEXT` | NULLABLE | Mandatory reversal reason |
-| `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | Posting cashier |
-| `notes` | `TEXT` | NULLABLE | Receipt notes |
+| `reversed_receipt_id` | `BIGINT UNSIGNED` | FK → `receipts.id`, RESTRICT, NULLABLE, **`UNIQUE`** | Self-reference on **reversal row** pointing to original receipt ID |
+| `reversal_reason` | `TEXT` | NULLABLE | Mandatory reason on reversal |
+| `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | Posting employee |
+| `notes` | `TEXT` | NULLABLE | Deposit notes (may note physical payer if delivered by another person; no third-party account) |
 | `created_at` | `TIMESTAMP` | — | Created timestamp |
+
+**Constraints:** `UNIQUE (receipt_number)`, `UNIQUE (reversed_receipt_id)` (`receipts_reversed_receipt_unique`), `CHECK (total_amount > 0)`.
 
 **Relations:**
 - `receipts (N)` → `sponsors (1)`, `payment_methods (1)`, `users (1)`.
-- `receipts (1)` → `receipt_items (N)`.
-- `receipts (1)` → `receipts (0..1)` self-reference via `reversed_receipt_id`.
+- `receipts (1)` → `receipt_items (N)` *(legacy nullable compatibility only; new Phase 03 allocations link via `receipt_items.allocation_id`)*.
+- `receipts (1)` → `receipts (0..1)` self-reference via `reversed_receipt_id` (`reversal` → `original`).
 
 ---
 
 ### 16. `receipt_items`
 
-**Purpose:** Line-by-line distribution of a receipt across individual orphans and months. Enforces the double-collection guard so no orphan-month can be collected twice across active receipts.
+**Purpose:** **Allocated orphan entitlement line items** (one row per orphan and full calendar billing month). **Reused** under the two-step model to preserve the existing Phase 04 foreign key `disbursement_items.receipt_item_id` and existing DB unique guard `receipt_items_unique_active_collection`.
+
+> **Phase 03 Forward Migration (reusing existing `000016` — do NOT recreate):**
+> - Make `receipt_id` **`NULLABLE`** (new allocation lines set `receipt_id = NULL` because funds originate from the sponsor's account balance rather than a single deposit receipt).
+> - Add `allocation_id` (`BIGINT UNSIGNED`, nullable for legacy safety, FK → `sponsorship_allocations.id` `RESTRICT`, indexed; **required and server-assigned** on all new allocations).
+> - Add `sponsor_id` (`BIGINT UNSIGNED`, nullable for legacy safety, FK → `sponsors.id` `RESTRICT`, indexed; **required and server-assigned**, must match `sponsorship_allocations.sponsor_id` and `sponsorships.sponsor_id` to prevent cross-sponsor leakage).
+> - Keep existing `active_collection_key` generated column and `UNIQUE (orphan_id, billing_year, billing_month, active_collection_key)` intact.
+> - Add `CHECK (total_amount > 0 AND orphan_share >= 0 AND association_share >= 0)` (MariaDB `CHECK` / SQLite trigger).
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | Unique item ID |
-| `receipt_id` | `BIGINT UNSIGNED` | FK → `receipts.id`, RESTRICT | Parent receipt |
-| `sponsorship_id` | `BIGINT UNSIGNED` | FK → `sponsorships.id`, RESTRICT | Related sponsorship |
+| `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | Unique entitlement line ID |
+| `allocation_id` | `BIGINT UNSIGNED` | FK → `sponsorship_allocations.id`, RESTRICT, NULLABLE (legacy) / REQUIRED (new) | Parent internal allocation (`sponsorship_allocations`) |
+| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT, NULLABLE (legacy) / REQUIRED (new) | Owning sponsor (must equal allocation & sponsorship sponsor) |
+| `receipt_id` | `BIGINT UNSIGNED` | FK → `receipts.id`, RESTRICT, **NULLABLE** | Legacy only (`NULL` for new allocations) |
+| `sponsorship_id` | `BIGINT UNSIGNED` | FK → `sponsorships.id`, RESTRICT | Active eligible sponsorship (must belong to `sponsor_id`) |
 | `orphan_id` | `BIGINT UNSIGNED` | FK → `orphans.id`, RESTRICT | Benefiting orphan |
-| `sponsorship_rate_id` | `BIGINT UNSIGNED` | FK → `sponsorship_rates.id`, RESTRICT | Applied rate snapshot |
-| `billing_year` | `SMALLINT UNSIGNED` | NOT NULL | Covered year |
-| `billing_month` | `TINYINT UNSIGNED` | NOT NULL | Covered month (`1..12`) |
-| `is_retroactive` | `BOOLEAN` | DEFAULT `false` | True when covering an unpaid past period |
-| `total_amount` | `DECIMAL(12,2)` | NOT NULL | Full orphan-month amount |
-| `orphan_share` | `DECIMAL(12,2)` | NOT NULL | Orphan-restricted portion |
-| `association_share` | `DECIMAL(12,2)` | NOT NULL | Association portion |
-| `is_active` | `BOOLEAN` | DEFAULT `true` | Flipped to `false` on receipt reversal |
-| `active_collection_key` | `TINYINT` | STORED GENERATED (`IF(is_active = 1, 1, NULL)`) | DB-level guard preventing double-collection of an active orphan-month |
+| `sponsorship_rate_id` | `BIGINT UNSIGNED` | FK → `sponsorship_rates.id`, RESTRICT | Historical approved rate snapshot effective for `(billing_year, billing_month)` |
+| `billing_year` | `SMALLINT UNSIGNED` | NOT NULL | Covered calendar year |
+| `billing_month` | `TINYINT UNSIGNED` | NOT NULL, `CHECK 1..12` | Covered calendar month (`1..12`, full month, no proration) |
+| `is_retroactive` | `BOOLEAN` | DEFAULT `false` | True when covering an uncovered month preceding the sponsorship creation date (`BR-07`) |
+| `total_amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | Full allocated orphan-month amount (`orphan_share + association_share`) |
+| `orphan_share` | `DECIMAL(12,2)` | NOT NULL, `CHECK (>= 0)` | Orphan-restricted portion |
+| `association_share` | `DECIMAL(12,2)` | NOT NULL, `CHECK (>= 0)` | Association portion |
+| `is_active` | `BOOLEAN` | DEFAULT `true` | Flipped to `false` on allocation reversal |
+| `active_collection_key` | `TINYINT` | STORED GENERATED (`CASE WHEN is_active = 1 THEN 1 ELSE NULL END`) | Existing DB guard preventing double-allocation of an active orphan-month |
 | `created_at` | `TIMESTAMP` | — | Created timestamp |
 
-**Constraints:** `UNIQUE (orphan_id, billing_year, billing_month, active_collection_key)` (guarantees DB-level uniqueness for active rows while permitting re-collection after reversal).
-**Indexes:** `INDEX (receipt_id)`, `INDEX (sponsorship_id)`, `INDEX (orphan_id, billing_year, billing_month, is_active)`
+**Constraints:** `UNIQUE (orphan_id, billing_year, billing_month, active_collection_key)` (`receipt_items_unique_active_collection`).
+**Indexes:** `INDEX (allocation_id)`, `INDEX (sponsor_id)`, `INDEX (receipt_id)`, `INDEX (sponsorship_id)`, `INDEX (orphan_id, billing_year, billing_month, is_active)`
 
 **Relations:**
-- `receipt_items (N)` → `receipts (1)`, `sponsorships (1)`, `orphans (1)`, `sponsorship_rates (1)`.
-- `receipt_items (1)` → `disbursement_items (N)`.
+- `receipt_items (N)` → `sponsorship_allocations (1)`, `sponsors (1)`, `sponsorships (1)`, `orphans (1)`, `sponsorship_rates (1)`, `receipts (0..1)` (legacy).
+- `receipt_items (1)` → `disbursement_items (N)` (Phase 04 compatibility preserved).
 
 ---
 
@@ -554,28 +585,38 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 
 ### 20. `treasury_transactions`
 
-**Purpose:** Append-only cash ledger storing **only actual cash movements**. Explicit `fund_bucket` guarantees hard isolation between `orphan_restricted` funds and `association_general` funds.
+**Purpose:** Append-only treasury ledger covering **three strictly separated fund buckets**: `sponsor_unallocated`, `orphan_restricted`, and `association_general`. Distinguishes actual physical cash flows (`is_internal_transfer = false`) from balanced internal accounting transfers (`is_internal_transfer = true`) so actual cash is **never** double-counted.
+
+> **Phase 03 Forward Migration (reusing existing `000020` — do NOT recreate):**
+> - Extend `fund_bucket` ENUM to `('sponsor_unallocated', 'orphan_restricted', 'association_general')`.
+> - Extend `transaction_type` ENUM to `('deposit', 'deposit_reversal', 'allocation_transfer', 'allocation_reversal', 'sponsor_refund', 'sponsor_donation', 'receipt', 'receipt_reversal', 'disbursement', 'disbursement_reversal', 'expense', 'expense_reversal', 'surplus_transfer', 'adjustment')` (`'receipt'` / `'receipt_reversal'` retained as superseded legacy values for historical safety).
+> - Make `payment_method_id` **`NULLABLE`** (`NULL` permitted **only** when `is_internal_transfer = true`; required by server validation on all physical cash flows).
+> - Add `is_internal_transfer` (`BOOLEAN`, `DEFAULT false`, indexed with `fund_bucket` and `transaction_date`).
+> - Add `CHECK (amount > 0)` (MariaDB `CHECK` / SQLite trigger).
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | Unique entry ID |
 | `direction` | `ENUM` | NOT NULL | `'in'`, `'out'` |
-| `fund_bucket` | `ENUM` | NOT NULL | `'orphan_restricted'`, `'association_general'` |
-| `transaction_type` | `ENUM` | NOT NULL | `'receipt'`, `'receipt_reversal'`, `'disbursement'`, `'disbursement_reversal'`, `'expense'`, `'expense_reversal'`, `'surplus_transfer'`, `'adjustment'` |
-| `reference_type` | `VARCHAR(60)` | NOT NULL | Source entity name |
+| `fund_bucket` | `ENUM` | NOT NULL | **`'sponsor_unallocated'`**, **`'orphan_restricted'`**, **`'association_general'`** |
+| `transaction_type` | `ENUM` | NOT NULL | `'deposit'`, `'deposit_reversal'`, `'allocation_transfer'`, `'allocation_reversal'`, `'sponsor_refund'`, `'sponsor_donation'`, legacy `'receipt'`/`'receipt_reversal'`, `'disbursement'`, `'disbursement_reversal'`, `'expense'`, `'expense_reversal'`, `'surplus_transfer'`, `'adjustment'` |
+| `is_internal_transfer` | `BOOLEAN` | DEFAULT `false` | `true` for balanced internal transfers (zero net impact on total actual cash) |
+| `reference_type` | `VARCHAR(60)` | NOT NULL | Source entity (`receipt`, `sponsorship_allocation`, `sponsor_balance_disposition`, `disbursement`, `association_expense`) |
 | `reference_id` | `BIGINT UNSIGNED` | NOT NULL | Source entity ID |
-| `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT | Payment method |
-| `amount` | `DECIMAL(12,2)` | NOT NULL | Positive movement amount |
-| `transaction_date` | `DATE` | NOT NULL | Actual cash movement date |
+| `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT, **NULLABLE** | Required for physical cash movements; `NULL` for internal transfers |
+| `amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | Positive movement amount |
+| `transaction_date` | `DATE` | NOT NULL | Movement date |
 | `billing_year` | `SMALLINT UNSIGNED` | NULLABLE | Related year |
 | `billing_month` | `TINYINT UNSIGNED` | NULLABLE | Related month |
 | `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | Acting user |
 | `notes` | `TEXT` | NULLABLE | Context note |
 | `created_at` | `TIMESTAMP` | — | Created timestamp |
 
+**Indexes:** `INDEX (reference_type, reference_id)`, `INDEX (fund_bucket, transaction_date)`, `INDEX (is_internal_transfer, fund_bucket, transaction_date)`
+
 **Relations:**
-- `treasury_transactions (N)` → `payment_methods (1)`, `users (1)`.
-- Polymorphic reference to `receipts`, `disbursements`, or `association_expenses` via `(reference_type, reference_id)`.
+- `treasury_transactions (N)` → `payment_methods (0..1)`, `users (1)`.
+- Polymorphic reference to `receipts`, `sponsorship_allocations`, `sponsor_balance_dispositions`, `disbursements`, or `association_expenses` via `(reference_type, reference_id)`.
 
 ---
 
@@ -682,3 +723,119 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 
 **Relations:**
 - `system_settings (N)` → `users (0..1)` via `updated_by`.
+
+---
+
+## New Phase 03 Tables (Forward Migrations Only — Never Modify Base `1–25`)
+
+---
+
+### 26. `sponsor_account_transactions` *(NEW — Phase 03 S1)*
+
+**Purpose:** Append-only financial ledger for each sponsor's independent unallocated account (`BR-12`, `BR-15`, `BR-33`). **Single source of truth** for the sponsor's available unallocated balance (`SUM(credit) - SUM(debit)` computed inside `DB::transaction()` after `sponsors` row `lockForUpdate()`). Never updated or deleted; corrections use reversal entries.
+
+| Field | Type | Constraints | Description |
+|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | Unique ledger entry ID |
+| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | Owning sponsor account |
+| `transaction_type` | `ENUM` | NOT NULL | `'deposit'`, `'deposit_reversal'`, `'allocation'`, `'allocation_reversal'`, `'refund'`, `'donation'` |
+| `direction` | `ENUM` | NOT NULL | `'credit'` (`deposit`, `allocation_reversal`), `'debit'` (`deposit_reversal`, `allocation`, `refund`, `donation`) |
+| `amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | Always positive movement amount |
+| `reference_type` | `VARCHAR(60)` | NOT NULL | Source entity (`receipt`, `sponsorship_allocation`, `sponsor_balance_disposition`) |
+| `reference_id` | `BIGINT UNSIGNED` | NOT NULL | Source entity ID |
+| `reason` | `TEXT` | NULLABLE | Mandatory on reversals, refunds, and donations |
+| `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | Acting user |
+| `created_at` | `TIMESTAMP` | NOT NULL | Immutable creation timestamp (no `updated_at`) |
+
+**Constraints & Indexes:**
+- `UNIQUE (transaction_type, reference_type, reference_id)` (`sponsor_ledger_unique_event`) — prevents duplicate ledger postings for the same source event.
+- `INDEX (sponsor_id, created_at, id)` (`sponsor_ledger_sponsor_timeline_idx`).
+- `CHECK (amount > 0)` (MariaDB `CHECK` / SQLite trigger).
+- Direction invariant enforced at service boundary (and `CHECK` on MariaDB where supported): `credit` only for `deposit`/`allocation_reversal`; `debit` only for `deposit_reversal`/`allocation`/`refund`/`donation`.
+
+**Relations:**
+- `sponsor_account_transactions (N)` → `sponsors (1)`, `users (1)`.
+
+---
+
+### 27. `sponsorship_allocations` *(NEW — Phase 03 S1)*
+
+**Purpose:** Header record for an explicit internal allocation operation moving funds from a single sponsor's unallocated account balance to one or more eligible orphan/month entitlement lines (`receipt_items`) (`BR-15`, `BR-16`, `BR-18`). Reversal creates a separate compensating row pointing to the original via `reversed_allocation_id` (`UNIQUE`).
+
+| Field | Type | Constraints | Description |
+|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | Unique allocation ID |
+| `allocation_number` | `VARCHAR(50)` | UNIQUE, NOT NULL | Server-generated allocation reference |
+| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | Funding sponsor (must match every child `receipt_items.sponsor_id` and `sponsorships.sponsor_id`) |
+| `total_amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | Total deducted from sponsor balance (`orphan_share_total + association_share_total`) |
+| `orphan_share_total` | `DECIMAL(12,2)` | NOT NULL, `CHECK (>= 0)` | Sum of orphan shares transferred to `orphan_restricted` |
+| `association_share_total` | `DECIMAL(12,2)` | NOT NULL, `CHECK (>= 0)` | Sum of association shares transferred to `association_general` |
+| `status` | `ENUM` | DEFAULT `'posted'` | `'posted'`, `'reversed'` |
+| `reversed_allocation_id` | `BIGINT UNSIGNED` | FK → `sponsorship_allocations.id`, RESTRICT, NULLABLE, **`UNIQUE`** | Self-reference on **reversal row** pointing to original allocation ID |
+| `reversal_reason` | `TEXT` | NULLABLE | Mandatory reason on reversal |
+| `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | Acting user |
+| `posted_at` | `TIMESTAMP` | NOT NULL | Posting timestamp |
+| `reversed_at` | `TIMESTAMP` | NULLABLE | Reversal timestamp (set on original when reversed) |
+| `notes` | `TEXT` | NULLABLE | Notes |
+| `created_at` | `TIMESTAMP` | — | Created timestamp |
+| `updated_at` | `TIMESTAMP` | — | Updated timestamp |
+
+**Constraints & Indexes:**
+- `UNIQUE (allocation_number)`.
+- `UNIQUE (reversed_allocation_id)` (`sponsorship_allocations_reversed_unique`) — prevents duplicate reversals.
+- `INDEX (sponsor_id, status, created_at)`.
+- `CHECK (total_amount > 0 AND orphan_share_total >= 0 AND association_share_total >= 0)`.
+
+**Relations:**
+- `sponsorship_allocations (N)` → `sponsors (1)`, `users (1)`.
+- `sponsorship_allocations (1)` → `receipt_items (N)` via `receipt_items.allocation_id`.
+- `sponsorship_allocations (1)` → `sponsorship_allocations (0..1)` self-reference via `reversed_allocation_id`.
+
+---
+
+### 28. `sponsor_balance_dispositions` *(NEW — Phase 03 S1)*
+
+**Purpose:** Records explicit sponsor decisions for remaining unallocated funds (especially after sponsorship termination): **`refund`**, **`donation`**, or **`pending`** (`BR-32`). Separates a recorded pending decision (zero financial movement) from an executed financial disposition (`executed`). Silence or termination never implies donation.
+
+| Field | Type | Constraints | Description |
+|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | Unique disposition ID |
+| `disposition_number` | `VARCHAR(50)` | UNIQUE, NOT NULL | Server-generated disposition reference |
+| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | Sponsor whose unallocated balance is being decided |
+| `sponsorship_id` | `BIGINT UNSIGNED` | FK → `sponsorships.id`, RESTRICT, NULLABLE | Optional link to the ended sponsorship triggering balance review |
+| `disposition_type` | `ENUM` | NOT NULL | `'refund'`, `'donation'`, `'pending'` |
+| `amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | Amount covered by this decision (`<= available_balance` at execution) |
+| `status` | `ENUM` | DEFAULT `'pending'` | `'pending'`, `'executed'`, `'cancelled'` |
+| `decision_date` | `DATE` | NOT NULL | Date sponsor communicated the decision |
+| `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT, NULLABLE | Required for `refund`; `NULL` for `donation` / `pending` |
+| `transaction_reference` | `VARCHAR(120)` | NULLABLE | Bank/cheque/payout reference (when applicable for `refund`) |
+| `reason` | `TEXT` | NOT NULL | Mandatory explanation / decision summary |
+| `evidence_note` | `TEXT` | NULLABLE | Supporting evidence reference (written request, call log, receipt ref) |
+| `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | Employee recording the decision |
+| `executed_at` | `TIMESTAMP` | NULLABLE | Timestamp when financial movement executed (`NULL` for `pending`/`cancelled`) |
+| `executed_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT, NULLABLE | Employee executing the movement |
+| `created_at` | `TIMESTAMP` | — | Created timestamp |
+| `updated_at` | `TIMESTAMP` | — | Updated timestamp |
+
+**Constraints & Indexes:**
+- `UNIQUE (disposition_number)`.
+- `INDEX (sponsor_id, status, disposition_type)`.
+- `INDEX (sponsorship_id)`.
+- `CHECK (amount > 0)`.
+
+**Status & Integrity Rules:**
+- `pending`: zero entries written to `sponsor_account_transactions` or `treasury_transactions`. May be cancelled (`status = 'cancelled'`) with reason + `audit_logs`, or later transitioned to `executed` under `sponsors.lockForUpdate()` + row lock on the disposition row.
+- `refund` (`executed`): writes `debit` (`refund`) in `sponsor_account_transactions` + physical cash `out` (`sponsor_refund`, `is_internal_transfer = false`) from `sponsor_unallocated`.
+- `donation` (`executed`): writes `debit` (`donation`) in `sponsor_account_transactions` + balanced internal transfer (`sponsor_donation`, `is_internal_transfer = true`) `out` `sponsor_unallocated` / `in` `association_general`.
+- Duplicate execution is blocked by row lock + `status === 'pending'` check + `UNIQUE (transaction_type, reference_type, reference_id)` on `sponsor_account_transactions`.
+
+---
+
+## Cross-Table Invariants Enforced via Transaction & Locking (`BR-34`)
+
+SQL/InnoDB cannot natively enforce cross-table balance checks or sponsor-ownership equality across `sponsorship_allocations`, `receipt_items`, and `sponsorships`. Every financial service enforces:
+1. Single `DB::transaction()`.
+2. Fixed lock order: **`sponsors` row (`lockForUpdate()`) first** → relevant **`orphans` rows ascending by `id`** → target contract/allocation/receipt/disposition rows.
+3. Exact BCMath check: `available_balance >= requested_amount` (never negative sponsor balance).
+4. Cross-sponsor ownership check: `allocation.sponsor_id === sponsorship.sponsor_id === receipt_item.sponsor_id`.
+5. Phase 04 disbursement check: allocation reversal queries active `disbursement_items` joined to `receipt_items` where `allocation_id = original.id` and rejects with `409` if any exists.

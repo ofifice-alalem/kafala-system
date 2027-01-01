@@ -289,7 +289,7 @@
 | `benefit_start_date` | `DATE` | NOT NULL | بدء الاستفادة |
 | `benefit_end_date` | `DATE` | NULLABLE | نهاية الاستفادة |
 | `benefit_end_reason` | `TEXT` | NULLABLE | سبب الإنهاء |
-| `sponsorship_status` | `ENUM` | DEFAULT `'unsponsored'` | `'sponsored'`, `'unsponsored'`, `'paused'`, `'ended'` |
+| `sponsorship_status` | `ENUM` | DEFAULT `'unsponsored'` | `'sponsored'`, `'unsponsored'`, `'ended'` *(تعديل لاحق منتظر `AMENDMENT-2027-01`: إزالة `'paused'`)* |
 | `exception_notes` | `TEXT` | NULLABLE | استثناء موثق |
 | `notes` | `TEXT` | NULLABLE | ملاحظات عامة |
 | `created_at` / `updated_at` | `TIMESTAMP` | — | التواريخ |
@@ -346,13 +346,19 @@
 | `created_at` / `updated_at` | `TIMESTAMP` | — | التواريخ |
 
 **العلاقات:**
-- `sponsors (1)` ← `sponsorships (N)`, `receipts (N)`.
+- `sponsors (1)` ← `sponsorships (N)`, `receipts (N)`, `sponsor_account_transactions (N)`, `sponsorship_allocations (N)`, `sponsor_balance_dispositions (N)`.
 
 ---
 
 ### 14. `sponsorships`
 
-**الوظيفة:** يمثّل عقد الكفالة المستقل الذي يربط يتيماً بكافل خلال فترة زمنية محددة. إنهاء الكفالة أو توقفها لا يحذف أي طرف وتبقى الفترات الفاصلة (بلا كفالة) ظاهرة في التاريخ.
+**الوظيفة:** يمثّل عقد الكفالة المستقل الذي يربط يتيماً بكافل. إنهاء الكفالة لا يحذف أي طرف وتبقى الفجوات والأشهر غير المغطاة ظاهرة في التاريخ.
+
+> **تعديل تصحيحي بعد الإغلاق (`AMENDMENT-2027-01` — ترحيل لاحق منتظر):**
+> - تقليص `status` إلى `ENUM('active', 'ended')` وإلغاء `'paused'` كلياً (مع فحص مسبق يرفض أي بيانات `'paused'` قائمة).
+> - إضافة `active_sponsorship_key` (`UNIQUE (orphan_id, active_sponsorship_key)`) لضمان **كافل نشط واحد فقط لكل يتيم**.
+> - إضافة `start_billing_year` و`start_billing_month` (`1..12`) لتسجيل أول شهر فوترة مختار صراحةً (`BR-07`).
+> - إبقاء `overlap_override_by` كعمود تاريخي قديم مهمل (`DEPRECATED`) لا يُكتب فيه مستقبلاً.
 
 | الحقل | النوع | القيود | الوصف |
 |---|---|---|---|
@@ -364,75 +370,76 @@
 | `sponsorship_type` | `ENUM` | DEFAULT `'private'` | `'private'` (`خاصة`), `'general'` (`عامة`) |
 | `duration_label` | `VARCHAR(40)` | NULLABLE | مدة الكفالة (`سنة`...) |
 | `legacy_serial` | `INT UNSIGNED` | NULLABLE, INDEX | الرقم التسلسلي القديم في الإكسل (`ر.م`) للمطابقة |
-| `start_date` | `DATE` | NOT NULL | بداية الكفالة |
-| `end_date` | `DATE` | NULLABLE | نهاية الكفالة (`NULL` = نشطة) |
-| `status` | `ENUM` | DEFAULT `'active'` | `'active'`, `'paused'`, `'ended'` |
-| `end_reason` | `TEXT` | NULLABLE | سبب الإيقاف/الإنهاء |
-| `overlap_override_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT, NULLABLE | معتمد التداخل الاستثنائي |
+| `start_date` | `DATE` | NOT NULL | تاريخ إنشاء/توقيع الكفالة |
+| `start_billing_year` | `SMALLINT UNSIGNED` | NULLABLE (قديم) / REQUIRED (جديد) | سنة أول شهر فوترة مختار صراحةً |
+| `start_billing_month` | `TINYINT UNSIGNED` | NULLABLE (قديم) / REQUIRED (جديد), `CHECK 1..12` | أول شهر فوترة مختار (`1..12`، شهر كامل بلا تجزئة) |
+| `end_date` | `DATE` | NULLABLE | تاريخ الإنهاء (`NULL` = نشطة) |
+| `status` | `ENUM` | DEFAULT `'active'` | المستهدف: **`'active'`, `'ended'`** |
+| `active_sponsorship_key` | `TINYINT` | GENERATED (`CASE WHEN status = 'active' THEN 1 ELSE NULL END`) | قيد تفرد الكفالة النشطة الواحدة لكل يتيم |
+| `end_reason` | `TEXT` | NULLABLE | سبب الإنهاء |
+| `overlap_override_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT, NULLABLE | **مهمل / قديم (`DEPRECATED`)** — محفوظ للتاريخ فقط |
 | `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | المسجِّل |
 | `notes` | `TEXT` | NULLABLE | ملاحظات |
 | `created_at` / `updated_at` | `TIMESTAMP` | — | التواريخ |
 
 **العلاقات:**
 - `sponsorships (N)` → `orphans (1)`, `sponsors (1)`, `age_brackets (1)`, `sponsorship_rates (1)`, `users (1)`.
-- `sponsorships (1)` ← `receipt_items (N)`, `alerts (N)`.
+- `sponsorships (1)` ← `receipt_items (N)`, `alerts (N)`, `sponsor_balance_dispositions (N)`.
 
 ---
 
 ### 15. `receipts`
 
-**الوظيفة:** رأس إيصال القبض الرسمي عند **استلام المال فعلياً** من الكافل. يدعم تغطية عدة أيتام/أشهر في إيصال واحد، ولا يُحذف بعد اعتماده؛ يُصحَّح عبر قيد عكسي مرتبط.
+**الوظيفة:** رأس إيصال **إيداع نقدي لكافل واحد** عند استلام المال فعلياً. يدخل بالكامل في رصيد الكفيل غير المخصص و`sponsor_unallocated`، **ولا يوزّع أيتاماً تلقائياً**. تعديل لاحق بالمرحلة 03: جعل `orphan_share_total` و`association_share_total` `NULLABLE` وإضافة قيد **`UNIQUE (reversed_receipt_id)`** و`CHECK (total_amount > 0)`.
 
 | الحقل | النوع | القيود | الوصف |
 |---|---|---|---|
 | `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | المعرف |
-| `receipt_number` | `VARCHAR(50)` | UNIQUE, NOT NULL | رقم الإيصال المطبوع |
-| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | الكافل |
+| `receipt_number` | `VARCHAR(50)` | UNIQUE, NOT NULL | رقم الإيصال المولّد خادمياً |
+| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | الكافل المسجل |
 | `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT | وسيلة الدفع |
-| `payment_date` | `DATE` | NOT NULL | تاريخ القبض الفعلي |
-| `total_amount` | `DECIMAL(12,2)` | NOT NULL | الإجمالي المقبوض |
-| `orphan_share_total` | `DECIMAL(12,2)` | NOT NULL | إجمالي حصة الأيتام |
-| `association_share_total` | `DECIMAL(12,2)` | NOT NULL | إجمالي حصة الجمعية |
+| `payment_date` | `DATE` | NOT NULL | تاريخ الإيداع الفعلي |
+| `total_amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | إجمالي الإيداع |
+| `orphan_share_total` | `DECIMAL(12,2)` | **NULLABLE** | قديم / غير مستخدم في الإيداعات |
+| `association_share_total` | `DECIMAL(12,2)` | **NULLABLE** | قديم / غير مستخدم في الإيداعات |
 | `status` | `ENUM` | DEFAULT `'posted'` | `'posted'`, `'reversed'` |
-| `reversed_receipt_id` | `BIGINT UNSIGNED` | FK → `receipts.id`, RESTRICT, NULLABLE | مرجع الأصل عند العكس |
+| `reversed_receipt_id` | `BIGINT UNSIGNED` | FK → `receipts.id`, RESTRICT, NULLABLE, **`UNIQUE`** | في صف العكس: يشير لمعرف الإيصال الأصلي |
 | `reversal_reason` | `TEXT` | NULLABLE | سبب العكس الإلزامي |
-| `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | موظف القبض |
-| `notes` | `TEXT` | NULLABLE | ملاحظات |
+| `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | الموظف المسجِّل |
+| `notes` | `TEXT` | NULLABLE | ملاحظات (يمكن ذكر اسم الموصّل الفعلي بلا حساب طرف ثالث) |
 | `created_at` | `TIMESTAMP` | — | تاريخ الإنشاء |
 
 **العلاقات:**
 - `receipts (N)` → `sponsors (1)`, `payment_methods (1)`, `users (1)`.
-- `receipts (1)` ← `receipt_items (N)`.
-- `receipts (1)` ↔ `receipts (0..1)` علاقة ذاتية عبر `reversed_receipt_id`.
+- `receipts (1)` ↔ `receipts (0..1)` عبر `reversed_receipt_id`.
 
 ---
 
 ### 16. `receipt_items`
 
-**الوظيفة:** تفصيل توزيع إيصال القبض لكل يتيم ولكل شهر على حدة. هو خط الدفاع الأساسي لمنع تحصيل نفس الشهر مرتين عن نفس اليتيم.
+**الوظيفة:** **بنود استحقاق الأيتام المخصّصة** (سطر لكل يتيم وشهر ميلادي كامل). أُعيد استخدام هذا الجدول لحماية توافق المفتاح الأجنبي `disbursement_items.receipt_item_id` في المرحلة 04 وقيد `receipt_items_unique_active_collection`. تعديل لاحق بالمرحلة 03: جعل `receipt_id` `NULLABLE`، إضافة `allocation_id` (FK → `sponsorship_allocations.id`) و`sponsor_id` (FK → `sponsors.id`).
 
 | الحقل | النوع | القيود | الوصف |
 |---|---|---|---|
 | `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | المعرف |
-| `receipt_id` | `BIGINT UNSIGNED` | FK → `receipts.id`, RESTRICT | الإيصال الأب |
-| `sponsorship_id` | `BIGINT UNSIGNED` | FK → `sponsorships.id`, RESTRICT | الكفالة |
+| `allocation_id` | `BIGINT UNSIGNED` | FK → `sponsorship_allocations.id`, RESTRICT | عملية التخصيص الأب (إلزامي للسجلات الجديدة) |
+| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | الكافل المالك (يجب أن يطابق التخصيص والكفالة) |
+| `receipt_id` | `BIGINT UNSIGNED` | FK → `receipts.id`, RESTRICT, **NULLABLE** | قديم فقط (`NULL` للتخصيصات الجديدة) |
+| `sponsorship_id` | `BIGINT UNSIGNED` | FK → `sponsorships.id`, RESTRICT | الكفالة النشطة المؤهلة |
 | `orphan_id` | `BIGINT UNSIGNED` | FK → `orphans.id`, RESTRICT | اليتيم |
-| `sponsorship_rate_id` | `BIGINT UNSIGNED` | FK → `sponsorship_rates.id`, RESTRICT | النسخة السعرية المطبقة |
+| `sponsorship_rate_id` | `BIGINT UNSIGNED` | FK → `sponsorship_rates.id`, RESTRICT | النسخة السعرية التاريخية لشهر الفوترة |
 | `billing_year` | `SMALLINT UNSIGNED` | NOT NULL | السنة المغطاة |
-| `billing_month` | `TINYINT UNSIGNED` | NOT NULL | الشهر المغطى (`1..12`) |
-| `is_retroactive` | `BOOLEAN` | DEFAULT `false` | تغطية فترة سابقة |
-| `total_amount` | `DECIMAL(12,2)` | NOT NULL | مبلغ السطر الكلي |
-| `orphan_share` | `DECIMAL(12,2)` | NOT NULL | حصة اليتيم المقيّدة |
-| `association_share` | `DECIMAL(12,2)` | NOT NULL | حصة الجمعية |
-| `is_active` | `BOOLEAN` | DEFAULT `true` | تصبح `false` عند عكس الإيصال |
-| `active_collection_key` | `TINYINT` | STORED GENERATED (`IF(is_active = 1, 1, NULL)`) | يمنع ازدواج تحصيل نفس الشهر النشط على مستوى قاعدة البيانات |
+| `billing_month` | `TINYINT UNSIGNED` | NOT NULL | الشهر المغطى (`1..12`، كامل بلا تجزئة) |
+| `is_retroactive` | `BOOLEAN` | DEFAULT `false` | تغطية شهر غير مغطى سابق لتاريخ إنشاء الكفالة |
+| `total_amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | إجمالي السطر |
+| `orphan_share` | `DECIMAL(12,2)` | NOT NULL, `CHECK (>= 0)` | حصة اليتيم المقيّدة |
+| `association_share` | `DECIMAL(12,2)` | NOT NULL, `CHECK (>= 0)` | حصة الجمعية |
+| `is_active` | `BOOLEAN` | DEFAULT `true` | تصبح `false` عند عكس التخصيص |
+| `active_collection_key` | `TINYINT` | STORED GENERATED (`CASE WHEN is_active = 1 THEN 1 ELSE NULL END`) | قيد منع ازدواج التخصيص النشط لنفس اليتيم والشهر |
 | `created_at` | `TIMESTAMP` | — | تاريخ الإنشاء |
 
-**القيود:** `UNIQUE (orphan_id, billing_year, billing_month, active_collection_key)` (ضمان فعلي على مستوى قاعدة البيانات مع السماح بإعادة التحصيل بعد العكس).
-
-**العلاقات:**
-- `receipt_items (N)` → `receipts (1)`, `sponsorships (1)`, `orphans (1)`, `sponsorship_rates (1)`.
-- `receipt_items (1)` ← `disbursement_items (N)`.
+**القيود:** `UNIQUE (orphan_id, billing_year, billing_month, active_collection_key)`.
+**العلاقات:** `receipt_items (N)` → `sponsorship_allocations (1)`, `sponsors (1)`, `sponsorships (1)`, `orphans (1)`, `sponsorship_rates (1)` | `receipt_items (1)` ← `disbursement_items (N)`.
 
 ---
 
@@ -515,27 +522,34 @@
 
 ### 20. `treasury_transactions`
 
-**الوظيفة:** دفتر الخزنة المالي (Append-only) يسجّل **الحركات النقدية الفعلية فقط**. عمود `fund_bucket` يفصل بصرامة بين أموال الأيتام المقيّدة وأموال الجمعية المتاحة للصرف العام.
+**الوظيفة:** دفتر الخزنة المالي (Append-only) بثلاثة أوعية مفصولة بصرامة: **`sponsor_unallocated`**، **`orphan_restricted`**، و**`association_general`**. يميّز بين التدفق النقدي الفعلي (`is_internal_transfer = false`) والتحويلات الداخلية المتوازنة (`is_internal_transfer = true`) لمنع مضاعفة النقد.
 
 | الحقل | النوع | القيود | الوصف |
 |---|---|---|---|
 | `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | المعرف |
 | `direction` | `ENUM` | NOT NULL | `'in'`, `'out'` |
-| `fund_bucket` | `ENUM` | NOT NULL | `'orphan_restricted'`, `'association_general'` |
-| `transaction_type` | `ENUM` | NOT NULL | `'receipt'`, `'receipt_reversal'`, `'disbursement'`, `'disbursement_reversal'`, `'expense'`, `'expense_reversal'`, `'surplus_transfer'`, `'adjustment'` |
-| `reference_type` | `VARCHAR(60)` | NOT NULL | الكيان المصدر |
+| `fund_bucket` | `ENUM` | NOT NULL | **`'sponsor_unallocated'`, `'orphan_restricted'`, `'association_general'`** |
+| `transaction_type` | `ENUM` | NOT NULL | `'deposit'`, `'deposit_reversal'`, `'allocation_transfer'`, `'allocation_reversal'`, `'sponsor_refund'`, `'sponsor_donation'`, قديم `'receipt'`/`'receipt_reversal'`, `'disbursement'`, `'disbursement_reversal'`, `'expense'`, `'expense_reversal'`, `'surplus_transfer'`, `'adjustment'` |
+| `is_internal_transfer` | `BOOLEAN` | DEFAULT `false` | `true` للتحويلات الداخلية (أثرها الصافي على النقد = `0`) |
+| `reference_type` | `VARCHAR(60)` | NOT NULL | الكيان المصدر (`receipt`, `sponsorship_allocation`, `sponsor_balance_disposition`, `disbursement`, `association_expense`) |
 | `reference_id` | `BIGINT UNSIGNED` | NOT NULL | معرف السجل المصدر |
-| `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT | وسيلة الدفع |
-| `amount` | `DECIMAL(12,2)` | NOT NULL | قيمة الحركة الموجبة |
+| `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT, **NULLABLE** | إلزامي للنقد الفعلي، `NULL` للتحويلات الداخلية |
+| `amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | قيمة الحركة الموجبة |
 | `transaction_date` | `DATE` | NOT NULL | تاريخ الحركة |
 | `billing_year` / `billing_month` | `SMALLINT`/`TINYINT` | NULLABLE | الفترة المالية |
 | `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | المستخدم المنفذ |
 | `notes` | `TEXT` | NULLABLE | ملاحظات |
 | `created_at` | `TIMESTAMP` | — | تاريخ الإنشاء |
 
-**العلاقات:**
-- `treasury_transactions (N)` → `payment_methods (1)`, `users (1)`.
-- مرجع متعدد الأشكال (Polymorphic) إلى `receipts` أو `disbursements` أو `association_expenses` عبر `(reference_type, reference_id)`.
+---
+
+## جداول المرحلة 03 الجديدة (ترحيلات لاحقة فقط — `26–28`)
+
+- **26. `sponsor_account_transactions`:** دفتر أستاذ إضافي فقط لحساب الكفيل غير المخصص (`sponsor_id`, `transaction_type`, `direction`, `amount > 0`, `reference_type`, `reference_id`, `reason`, `created_by`, `created_at`). قيد `UNIQUE (transaction_type, reference_type, reference_id)`. المصدر الوحيد لرصيد الكفيل المتاح (`SUM(credit) - SUM(debit)`).
+- **27. `sponsorship_allocations`:** رأس عملية التخصيص الداخلي (`allocation_number UNIQUE`, `sponsor_id`, `total_amount > 0`, `orphan_share_total`, `association_share_total`, `status: posted|reversed`, `reversed_allocation_id UNIQUE`, `reversal_reason`, `created_by`, `posted_at`, `reversed_at`, `notes`).
+- **28. `sponsor_balance_dispositions`:** قرارات الكفيل الصريحة للرصيد المتبقي (`disposition_number UNIQUE`, `sponsor_id`, `sponsorship_id nullable`, `disposition_type: refund|donation|pending`, `amount > 0`, `status: pending|executed|cancelled`, `decision_date`, `payment_method_id nullable`, `transaction_reference nullable`, `reason`, `evidence_note nullable`, `created_by`, `executed_at`, `executed_by`).
+
+*(ملاحظة التوافق الكامل مع `PROJECT/DATABASE.md`: راجع النسخة الإنجليزية لتفاصيل كل حقل وفهرس وقيود `CHECK` / triggers في MariaDB وSQLite.)*
 
 ---
 

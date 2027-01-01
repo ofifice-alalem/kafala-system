@@ -1,72 +1,32 @@
-# ARCHITECTURE.md — معمارية Laravel + Inertia.js + React *(نسخة عربية مؤقتة)*
+# ARCHITECTURE.md — معمارية Laravel + Inertia.js + React *(نسخة عربية متزامنة)*
 
-معمارية موحّدة (Monolith) تتبع **الاتفاقيات الأصلية لـ Laravel وInertia.js وReact** بدون الحاجة لعقد REST API منفصل في الإصدار الأول.
+معمارية موحّدة (Monolith) تتبع الاتفاقيات الأصلية لـ Laravel وInertia.js وReact بدون عقد REST API منفصل في الإصدار الأول.
 
----
+## 1. المكونات والطبقات
 
-## 1. هيكلة مستودع المشروع الفعلي
+- **Controllers / Requests:** التوجيه، المصادقة، تحقق FormRequest، صلاحيات Policy، إرجاع صفحات Inertia أو تحويلات مع flash.
+- **Domain Services:** العمليات الذرّية متعددة الجداول (`SponsorDepositService`, `SponsorshipAllocationService`, `ReversalService`, `SponsorDispositionService`, `SponsorshipService`, الصرف، الخزينة، وسجل التدقيق).
+- **Models & Migrations:** 25 جدولاً أساسياً مُرحّلاً في `phase_00` + ترحيلات لاحقة فقط (`Forward Migrations`) دون تعديل التاريخ، وحسابات `DECIMAL(12,2)` / BCMath.
+- **Inertia React Pages:** استهلاك مكونات `MIRAGE DESIGN_SYSTEM/PACKAGES/REACT/` وقوالب طباعة `@media print`.
 
-*(خارج مستودع التوثيق هذا.)*
+## 2. الاتفاقيات التقنية الأساسية
 
-```text
-orphan-sponsorship/
-├── app/
-│   ├── Http/
-│   │   ├── Controllers/              # متحكمات صفحات وإجراءات Inertia
-│   │   ├── Middleware/               # HandleInertiaRequests (مشاركة المستخدم والصلاحيات والـ flash)
-│   │   └── Requests/                 # التحقق من المدخلات عبر FormRequest
-│   ├── Models/                       # نماذج Eloquent والعلاقات والـ casts
-│   ├── Policies/                     # التحقق من الأدوار والصلاحيات
-│   ├── Services/                     # عمليات النطاق الذرّية متعددة الجداول
-│   └── Support/                      # AuditLogger, ReceiptNumberGenerator, Date helpers
-├── database/
-│   ├── migrations/                   # ترحيلات مرتبة مطابقة لـ DATABASE.md
-│   └── seeders/                      # الأدوار ووسائل الدفع والإعدادات الافتراضية
-├── resources/
-│   ├── css/                          # استيراد توكنز MIRAGE
-│   └── js/
-│       ├── Components/               # تراكيب خاصة بالمشروع مبنية على MIRAGE DESIGN_SYSTEM
-│       ├── Layouts/                  # القالب العام المبني على AppLayout/Sidebar/Header
-│       ├── Pages/                    # صفحات React عبر Inertia
-│       └── app.tsx                   # نقطة تشغيل Inertia + React
-├── routes/
-│   └── web.php                       # جميع المسارات المحمية بالجلسة وCSRF
-├── storage/app/private/              # المرفقات الخاصة والإيصالات الممسوحة
-└── tests/Feature/                    # اختبارات السلوك والمسارات وقواعد العمل
-```
+- **ترتيب القفل لمنع التزامن والإنفاق المزدوج (`BR-34`):** (1) قفل `sponsors` (`lockForUpdate()`) أولاً، (2) قفل `orphans` بترتيب تصاعدي للـ `id` عند التخصيص، (3) قفل السجلات المستهدفة.
+- **خزينة ثلاثية الأوعية:** `sponsor_unallocated`، `orphan_restricted`، و`association_general` مع علم `is_internal_transfer` لمنع عدّ النقد مرتين.
+- **دفاتر إضافية فقط (`Append-Only`):** `sponsor_account_transactions` و`treasury_transactions` غير قابلة للتعديل أو الحذف؛ العكس عبر صفوف منفصلة بقيود `UNIQUE`.
+- **صلاحيات ديناميكية:** مبنية على المفاتيح فقط دون ربط صلب بأسماء الأدوار؛ إدارة الأدوار محصورة بـ `system_admin`.
+- **دقة مالية صارمة:** `DECIMAL(12,2)` + BCMath نصي فقط (صفر `float`)، وأشهر ميلادية كاملة `(billing_year, billing_month)` بلا تجزئة يومية.
 
----
+## 3. سجل القرارات المعمارية (`ADR`)
 
-## 2. الطبقات والمسؤوليات
-
-| الطبقة | المسؤولية | الاعتماديات المسموحة |
-|---|---|---|
-| **Controllers / Requests** | التوجيه، المصادقة، تحقق FormRequest، صلاحيات Policy، إرجاع صفحات Inertia أو تحويلات مع flash | Services وModels |
-| **Domain Services** | العمليات الذرّية متعددة الجداول (ترحيل/عكس الإيصالات والصرف والمصروفات، منع تداخل الكفالات، الخزنة، التدقيق) | Eloquent Models داخل `DB::transaction()` |
-| **Models & Migrations** | التخزين، القيود، الفهارس، التحويلات (`decimal:2`) | قاعدة البيانات |
-| **Inertia React Pages** | العرض، تجربة المستخدم، قوالب الطباعة، استهلاك `DESIGN_SYSTEM/PACKAGES/REACT/` | خصائص Inertia و`router` / `useForm` |
-
----
-
-## 3. الاتفاقيات التقنية الأساسية
-
-- **المصادقة:** جلسات Laravel القياسية + حماية CSRF وتحديد معدل محاولات الدخول (`Rate Limiting`).
-- **الصلاحيات:** Policies + Middleware على الخادم لكل إجراء؛ عدم الاعتماد على إخفاء الأزرار في الواجهة.
-- **المعاملات الذرّية:** كل عملية ترحيل أو عكس مالي تتم داخل `DB::transaction()` واحد يحدّث الخزنة وسجل التدقيق معاً.
-- **عدم قابلية الحذف المالي:** لا توجد مسارات حذف للعمليات المعتمدة؛ التصحيح عبر مسارات عكس `POST` صريحة.
-- **المبالغ والفترات:** `DECIMAL(12,2)` وأزواج صحيحة `(billing_year, billing_month)`.
-- **المرفقات الخاصة:** تخزين خارج المسار العام (`storage/app/private/`) وتنزيل عبر مسارات محمية بالصلاحية فقط.
-- **الهوية التصميمية:** قبل استخدام أي مكون مشترك، يجب قراءة مواصفاته في `DESIGN_SYSTEM/DOCUMENTATION/COMPONENTS_CATALOG.md` و`USAGE_GUIDELINES.md` وواجهات المكون الفعلية في `DESIGN_SYSTEM/PACKAGES/REACT/components/`. استخدام مكونات MIRAGE الجاهزة (`AppLayout`, `Sidebar`, `Header`, `DataTable`, `Tabs`, `StatCard`, `ConnectedKpiBar`, `OpenKpiStrip`, `AnnualPaymentTimeline`, `SponsorLineTimeline`, `SponsorStemTimeline`, `DatePicker`, `Select`, `DropdownMenu`, `Avatar`, `Dialog`, `Drawer`, `Alert`, `ToastContainer`).
-- **الطباعة والتصدير:** صفحات طباعة نظيفة (`@media print`) وتصدير PDF/Excel من الخادم مع توثيقه في `audit_logs`.
-
----
-
-## 4. سجل القرارات المعمارية (`ADR`)
-
-| المعرف | التاريخ | القرار | السبب | الحالة |
-|---|---|---|---|---|
-| `ADR-01` | 2026-12-30 | مشروع موحد Laravel + Inertia.js + React | أبسط في المصادقة والتحقق والتوجيه من API منفصل مع إعادة استخدام كاملة لمكتبة MIRAGE | `ACCEPTED` |
-| `ADR-02` | 2026-12-30 | سجل مالي إضافي فقط مع مسارات عكس | يحمي أثر التدقيق ويمنع التعديل أو الحذف الصامت | `ACCEPTED` |
-| `ADR-03` | 2026-12-30 | عمود `fund_bucket` صريح في `treasury_transactions` | يضمن الفصل الصارم بين أموال الأيتام وأموال الجمعية | `ACCEPTED` |
-| `ADR-04` | 2026-12-30 | مرتبات إجمالية فقط (بدون HR أو رواتب فردية) | يطابق نطاق الوثيقة ويمنع التعقيد الزائد | `ACCEPTED` |
-| `ADR-05` | 2026-12-30 | قيم كفالة ومخصصات مؤرخة بسريان | يسمح بتعديل السياسات دون إفساد الأشهر التاريخية | `ACCEPTED` |
+| المعرف | التاريخ | القرار | الحالة |
+|---|---|---|---|
+| `ADR-01` | 2026-12-30 | مشروع موحد Laravel + Inertia.js + React | `ACCEPTED` |
+| `ADR-02` | 2026-12-30 | سجل مالي إضافي فقط مع مسارات عكس | `ACCEPTED` |
+| `ADR-03` | 2026-12-30 | توسيع `fund_bucket` إلى 3 أوعية + `is_internal_transfer` لمنع مضاعفة النقد | `AMENDED` |
+| `ADR-04` | 2026-12-30 | مرتبات إجمالية فقط (بدون HR أو رواتب فردية) | `ACCEPTED` |
+| `ADR-05` | 2026-12-30 | قيم كفالة ومخصصات مؤرخة بسريان | `ACCEPTED` |
+| `ADR-06` | 2027-01-01 | نموذج حسابات الكفلاء ذو الخطوتين (`receipts` للإيداع + `sponsorship_allocations` للتخصيص + `sponsor_account_transactions`) | `ACCEPTED` |
+| `ADR-07` | 2027-01-01 | إعادة استخدام `receipt_items` لبنود التخصيص (`receipt_id` nullable + `allocation_id` + `sponsor_id`) لحماية توافق Phase 04 | `ACCEPTED` |
+| `ADR-08` | 2027-01-01 | كافل نشط واحد فقط لكل يتيم وإلغاء الإيقاف/الاستئناف و`sponsorships.override` | `ACCEPTED` |
+| `ADR-09` | 2027-01-01 | عكس وفق قاعدة فك التخصيص أولاً بصلاحيتين مستقلتين (`allocations.reverse`, `receipts.reverse`) | `ACCEPTED` |

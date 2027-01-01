@@ -3,8 +3,8 @@
 ## Identity
 
 - **Name:** Orphan Sponsorship Management System (`منظومة كفالة الأيتام`)
-- **Status:** `DISCOVERY` (documentation finalized, awaiting association policy approvals and `phase_00` execution approval)
-- **Summary:** A web-based charitable association system managing the complete orphan sponsorship lifecycle: families, independent orphan profiles, historical guardians, sponsors, sponsorship contracts, effective-dated age-bracket rates, sponsor collections & receipts, orphan entitlements & disbursements, aggregate association expenses & treasury ledger, in-kind aid disbursements, reporting, permissions, and audit logging.
+- **Status:** `IN_PROGRESS` (`phase_00`, `phase_01` `DONE`; `phase_02` `DONE` with formal post-closeout amendment pending implementation; `phase_03` redesigned as `DRAFT` awaiting independent review and approval)
+- **Summary:** A web-based charitable association system managing the complete orphan sponsorship lifecycle: families, independent orphan profiles, historical guardians, sponsors with independent unallocated financial accounts, sponsorship contracts (active/ended, strictly one active sponsor per orphan), effective-dated age-bracket rates, cash deposits & printable receipts, explicit allocations to orphan entitlements & full calendar billing months, disbursements to verified guardians, aggregate association expenses & three-bucket treasury ledger, in-kind aid disbursements, reporting, granular RBAC, and immutable audit logging.
 
 ## Roles / Users
 
@@ -12,8 +12,8 @@
 |---|---|---|
 | System Administrator | `system_admin` | Users, roles, permissions, global settings, audit review |
 | Orphan & Family Registrar | `orphan_registrar` | Families, orphans, guardians, profile updates & benefit termination |
-| Sponsorship Coordinator | `sponsorship_coordinator` | Sponsorship creation, suspension, ending, historical gaps, age alerts |
-| Collection / Cashier Officer | `cashier` | Sponsor receipts, payment recording, receipt printing & reversals (if permitted) |
+| Sponsorship Coordinator | `sponsorship_coordinator` | Sponsorship creation (explicit first billing month), ending, uncovered-gap visibility, age alerts |
+| Collection / Cashier Officer | `cashier` | Sponsor cash deposits, receipt printing, explicit allocations, and reversals (if granted permissions) |
 | Disbursement Officer | `disbursement_officer` | Orphan payouts to verified current guardians, signature/thumbprint receipts |
 | Expenses Officer | `expenses_officer` | Expense categories, monthly allocations, aggregate expense payments |
 | In-Kind Aid Officer | `aid_officer` | In-kind aid disbursement records (no warehouse stock in v1) |
@@ -23,42 +23,42 @@
 
 ### In Scope (v1)
 - Families, independent orphan profiles, historical guardians, and rich search.
-- Independent sponsor profiles supporting one-to-many orphan sponsorships.
-- Sponsorship lifecycle with full history, gap tracking, and optional past-month coverage guards.
-- Configurable, effective-dated age brackets and sponsorship values with allocation breakdown (orphan net vs. association categories).
-- Actual collection receipts (multi-orphan / multi-month) with formal printable receipts and non-destructive reversals.
-- Separate tracking of **due**, **collected**, **disbursed**, and **collected-not-yet-disbursed** orphan balances.
+- Independent sponsor profiles with **independent sponsor unallocated financial accounts** and append-only account ledgers.
+- Sponsorship lifecycle with **two states only (`active`, `ended`)**, **strictly one active sponsor per orphan**, full history, explicit first billing month selection (full calendar months, no proration), and uncovered-month visibility (no sponsor debts).
+- Configurable, effective-dated age brackets and sponsorship values with allocation breakdown (orphan net vs. association categories), resolved by billing month.
+- **Two-step financial workflow:** (1) actual cash deposit receipts into `sponsor_unallocated` (printable, server-numbered, non-destructive Unallocate-First reversals), and (2) explicit internal allocation to eligible orphans and billing months creating orphan entitlements without double-counting cash.
+- Explicit sponsor residual balance dispositions after sponsorship termination: **refund**, **explicit donation to association**, or **pending** (zero silent forfeiture or automatic donation).
+- Separate tracking of **sponsor unallocated balance**, **allocated orphan entitlement** (disbursed vs. undistributed), and **actual treasury cash** across three buckets (`sponsor_unallocated`, `orphan_restricted`, `association_general`).
 - Disbursements strictly to the verified current guardian with printable signature/thumbprint receipt and scanned attachment upload.
 - Association expense categories, monthly allocations, and aggregate expense payments (**including aggregate salaries with zero individual employee payroll**).
-- Treasury ledger strictly separating **orphan-restricted funds** from **association-available funds**, plus surplus/deficit reporting.
 - In-kind aid **disbursements only** (no warehouse inventory management in v1).
-- Dashboards, reports, printing, PDF/Excel export, granular RBAC, immutable audit logs, and backup awareness.
+- Dashboards, reports, printing, PDF/Excel export, granular permission-based RBAC, immutable audit logs, and backup awareness.
 
 ### Out of Scope (v1)
 - Individual employee HR records or per-employee payroll management.
 - Warehouse inventory tracking for in-kind donations.
-- General donations, fundraising campaigns, school/clothing sub-programs, social visit workflows, and external sponsor portal (deferred to future releases).
+- Third-party payer accounts or workflows (physical delivery by another person is recorded under the registered sponsor).
+- Sponsorship pause/resume workflows, sponsor receivables/debt accounting, automatic monthly entitlement generation, automatic allocation of residual deposits, partial allocation reversals, and partial deposit reversals.
+- General fundraising campaigns, school/clothing sub-programs, social visit workflows, and external sponsor portal (deferred to future releases).
 
 ## Technology Choices
 
-- **Backend / Server:** Laravel (Inertia.js controllers, session auth, policy-based RBAC, transactional integrity, migrations, FormRequest validation)
+- **Backend / Server:** Laravel (Inertia.js controllers, session auth, policy-based RBAC, transactional integrity, migrations, FormRequest validation, BCMath exact decimal arithmetic)
 - **Frontend / UI:** React + TypeScript via **Inertia.js** consuming the company **MIRAGE `DESIGN_SYSTEM/PACKAGES/REACT/`** package
-- **Database / Storage:** MySQL / MariaDB (InnoDB, transactional, exact `DECIMAL` money columns, foreign-key constraints) + private local/object storage for scanned receipt attachments
+- **Database / Storage:** MySQL / MariaDB (InnoDB, transactional, exact `DECIMAL(12,2)` money columns, foreign-key constraints) + private local/object storage for scanned receipt attachments
 - **Integration Style:** Unified monolith (**Laravel + Inertia.js + React**)
 - **Use `API_CONTRACT.md`?:** `NO` (`NOT APPLICABLE` — Inertia props replace a decoupled REST API)
 
-## Pending Association Approvals (Before Locking v1 Policy Values)
+## Pending Association Policy Items (Non-Blocking for Amended Core Model)
 
-1. Final age brackets and monthly sponsorship amounts.
+1. Final age brackets and monthly sponsorship amounts (configurable in admin UI).
 2. End-of-sponsorship policy for boys (age 18) vs. girls (marriage/employment/independence) and exceptions.
-3. Lead time for age-transition alerts (e.g., 3 months prior).
-4. Exact split between orphan net share and association categories (deducted on collection vs. internal allocation).
-5. Policy on covering un-sponsored past months when starting a new sponsorship.
-6. Approval threshold/role for budget-category overruns.
-7. Approval roles for receipt/disbursement posting, correction, and reversal.
-8. Required verification documents when disbursing to guardians.
-9. Policy for carrying forward or reallocating association surplus.
-10. Backup cadence and document retention periods.
+3. Lead time for age-transition alerts (configurable per age bracket, default 3 months prior).
+4. Exact split between orphan net share and association categories (Phase 05 detailed breakdown).
+5. Approval threshold/role for budget-category overruns (Phase 05).
+6. Required verification documents when disbursing to guardians (Phase 04).
+7. Policy for carrying forward or reallocating association surplus (Phase 05).
+8. Backup cadence and document retention periods.
 
 ## Links & Key References
 
