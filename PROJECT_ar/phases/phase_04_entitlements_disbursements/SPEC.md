@@ -40,7 +40,7 @@
 - [x] **S2 — الصرف الذري والعكس غير المدمر** *(تعتمد على S1؛ DONE — VERIFIED: الالتزام `e0167ea`، مراجعة مستقلة `PASS WITH MINOR NOTES`، `0 Critical / 0 Major / 1 Minor [m-1: إضافة سيناريو صرف FIFO جزئي يعبر base وtop_up ضمن اختبارات تكامل S4]`، `Phase04S2Test` `3/3 passed` / `51 تأكيداً`، وكامل الحزمة `128/128 passed` / `1702 تأكيداً`، `0` مسارات `DELETE` للمرحلة 04)*
   - `DisbursementService::disburse()` و`reverse()` داخل `DB::transaction()` بقفل صفوف (`orphans` ← `guardians` ← `receipt_items` النشطة)، فحص `amount <= available_restricted_balance` (`422`)، فحص المسؤول الحالي (`disbursements.approve_exception` + `exception_note` للاستثناء)، توزيع **FIFO** على `disbursement_items`، قيد خزينة `out`/`in` في `orphan_restricted`، وسجل `audit_logs`.
   - `DisbursementController` والمسارات: `GET /orphans/{orphan}/entitlements`, `GET /disbursements`, `POST /disbursements`, `GET /disbursements/{disbursement}`, `POST /disbursements/{disbursement}/reverse`.
-- [ ] **S3 — إيصال الصرف القابل للطباعة عند الطلب** *(تعتمد على S2)*
+- [x] **S3 — إيصال الصرف القابل للطباعة عند الطلب** *(تعتمد على S2؛ DONE — VERIFIED: الالتزام `ef4a4d7`، مراجعة مستقلة `PASS`، `0 Critical / 0 Major / 0 Minor`، `Phase04S3Test` `3/3 passed` / `91 تأكيداً`، `Print.test.tsx` `2/2 passed`، كامل PHPUnit `131/131 passed` / `1793 تأكيداً`، Vitest `16/16` ملفاً / `41/41` اختباراً، و`typecheck`/`build`/`NO_RAW_HEX=OK`)*
   - `GET /disbursements/{disbursement}/print` (`DisbursementController::print`، محمي بـ `disbursements.print`) وصفحة `Disbursements/Print.tsx` (يُنشأ عند الطلب بالأرقام فقط دون تفقيط، متضمناً بيانات الجمعية واليتيم والمسؤول والفترة والموظف وخانة فارغة للتوقيع/البصمة؛ دون أي مستندات أو صور مرفقة ودون عرض صورة ختم/بصمة اليتيم من ملفه).
   - اختبارات ميزة وVitest مركزة تغطي صلاحيات الطباعة وحمولة البيانات والعرض (دون مسارات أو متحكمات أو اختبارات للمرفقات).
 - [ ] **S4 — الواجهة المختصرة والتحقق التكاملي** *(تعتمد على S3)*
@@ -54,7 +54,7 @@
 - [ ] **AC3:** الصرف لمسؤول غير حالي يُرفض (`403`/`422`) دون صلاحية `disbursements.approve_exception` وملاحظة `exception_note` إجبارية.
 - [ ] **AC4:** يُسجّل الصرف كقيد `out` حصراً في `fund_bucket = 'orphan_restricted'` (`is_internal_transfer = false`) بمعزل عن `association_general`.
 - [ ] **AC5:** عكس الصرف يحفظ الأصل، ويمنع العكس المزدوج، ويعيد الرصيد المقيّد بقيد تعويضي `in` (`disbursement_reversal`) في `orphan_restricted` مع `audit_logs`.
-- [ ] **AC6:** إيصال الصرف القابل للطباعة عند الطلب (`GET /disbursements/{disbursement}/print`، محمي بـ `disbursements.print`) يعرض الأرقام فقط مع بيانات الجمعية واليتيم والمسؤول والفترة والموظف وخانة فارغة للتوقيع/البصمة، دون إرفاق أو عرض أي مستندات مرفوعة أو صورة ختم/بصمة اليتيم المحفوظة في ملفه.
+- [x] **AC6:** إيصال الصرف القابل للطباعة عند الطلب (`GET /disbursements/{disbursement}/print`، محمي بـ `disbursements.print`) يعرض الأرقام فقط مع بيانات الجمعية واليتيم والمسؤول والفترة والموظف وخانة فارغة للتوقيع/البصمة، دون إرفاق أو عرض أي مستندات مرفوعة أو صورة ختم/بصمة اليتيم المحفوظة في ملفه. *(تم التحقق في `ef4a4d7`: مراجعة مستقلة `PASS`، `Phase04S3Test` `3/3` / `91 تأكيداً`، `Print.test.tsx` `2/2`)*
 
 ## 6. شروط الإغلاق
 

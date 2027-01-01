@@ -40,7 +40,7 @@ All domain invariants remain defined in `PROJECT/BUSINESS_RULES.md` and `PROJECT
 - [x] **S2 — Atomic Disbursement & Reversal** *(depends on S1; DONE — VERIFIED: commit `e0167ea`, independent `REVIEW = PASS WITH MINOR NOTES`, `0 Critical / 0 Major / 1 Minor [m-1: add base/top_up partial FIFO scenario in S4 integration test]`, `Phase04S2Test` `3/3 passed` / `51 assertions`, full suite `128/128 passed` / `1702 assertions`, `0` Phase 04 `DELETE` routes)*
   - `DisbursementService::disburse()` and `reverse()` inside `DB::transaction()` with row locking (`orphans` → `guardians` → active `receipt_items`), `amount <= available_restricted_balance` (`422`), current-guardian check (`disbursements.approve_exception` + `exception_note` for non-current), FIFO `disbursement_items` allocation, `orphan_restricted` treasury `out`/`in` entries, and `audit_logs`.
   - `DisbursementController` and routes: `GET /orphans/{orphan}/entitlements`, `GET /disbursements`, `POST /disbursements`, `GET /disbursements/{disbursement}`, `POST /disbursements/{disbursement}/reverse`.
-- [ ] **S3 — On-Demand Printable Receipt** *(depends on S2)*
+- [x] **S3 — On-Demand Printable Receipt** *(depends on S2; DONE — VERIFIED: commit `ef4a4d7`, independent `REVIEW = PASS`, `0 Critical / 0 Major / 0 Minor`, `Phase04S3Test` `3/3 passed` / `91 assertions`, `Print.test.tsx` `2/2 passed`, full PHPUnit `131/131 passed` / `1793 assertions`, Vitest `16/16` files / `41/41` tests, `typecheck`/`build`/`NO_RAW_HEX=OK`)*
   - `GET /disbursements/{disbursement}/print` (`DisbursementController::print`, guarded by `disbursements.print`) and `Disbursements/Print.tsx` (generated on demand with numeric amounts only, association/orphan/guardian/period/officer details, and a blank signature/thumbprint box; no attached documents or images, and no orphan profile stamp/thumbprint image).
   - Focused feature and Vitest tests covering printable receipt authorization, payload, and rendering (zero attachment routes, controllers, or tests).
 - [ ] **S4 — Minimal UI & Integration Verification** *(depends on S3)*
@@ -54,7 +54,7 @@ All domain invariants remain defined in `PROJECT/BUSINESS_RULES.md` and `PROJECT
 - [ ] **AC3:** Payout to a non-current guardian is rejected (`403`/`422`) without `disbursements.approve_exception` and mandatory `exception_note`.
 - [ ] **AC4:** Disbursement posts `out` strictly in `fund_bucket = 'orphan_restricted'` (`is_internal_transfer = false`), isolated from `association_general`.
 - [ ] **AC5:** Reversing a disbursement preserves the original, prevents double reversal, restores available restricted balance via compensating `in` (`disbursement_reversal`) in `orphan_restricted`, and logs `audit_logs`.
-- [ ] **AC6:** On-demand printable disbursement receipt (`GET /disbursements/{disbursement}/print`, guarded by `disbursements.print`) renders numeric amounts only with association/orphan/guardian/period/officer details and a blank signature/thumbprint box, without attaching or displaying uploaded documents or the orphan's profile stamp/thumbprint image.
+- [x] **AC6:** On-demand printable disbursement receipt (`GET /disbursements/{disbursement}/print`, guarded by `disbursements.print`) renders numeric amounts only with association/orphan/guardian/period/officer details and a blank signature/thumbprint box, without attaching or displaying uploaded documents or the orphan's profile stamp/thumbprint image. *(Verified in `ef4a4d7`: `REVIEW = PASS`, `Phase04S3Test` `3/3` / `91 assertions`, `Print.test.tsx` `2/2`)*
 
 ## 6. Completion Conditions
 
