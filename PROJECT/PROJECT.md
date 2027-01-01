@@ -3,7 +3,7 @@
 ## Identity
 
 - **Name:** Orphan Sponsorship Management System (`منظومة كفالة الأيتام`)
-- **Status:** `IN_PROGRESS` (`phase_00`, `phase_01`, `phase_02` [+ `AMENDMENT-2027-01`], and `phase_03` [+ `AMENDMENT-2027-02`] `DONE`; `phase_04` `DRAFT` ready for approval)
+- **Status:** `IN_PROGRESS` (`phase_00`, `phase_01`, `phase_02` [+ `AMENDMENT-2027-01`], `phase_03` [+ `AMENDMENT-2027-02`], and `phase_04` `DONE`; `phase_05`–`phase_07` `DRAFT`)
 - **Summary:** A web-based charitable association system managing the complete orphan sponsorship lifecycle: families, independent orphan profiles, historical guardians, sponsors with independent unallocated financial accounts, sponsorship contracts (active/ended, strictly one active sponsor per orphan), effective-dated age-bracket rates, cash deposits & printable receipts, explicit allocations to orphan entitlements & full calendar billing months, disbursements to verified guardians, aggregate association expenses & three-bucket treasury ledger, in-kind aid disbursements, reporting, granular RBAC, and immutable audit logging.
 
 ## Roles / Users
@@ -29,7 +29,7 @@
 - **Two-step financial workflow:** (1) actual cash deposit receipts into `sponsor_unallocated` (printable, server-numbered, non-destructive Unallocate-First reversals), and (2) explicit internal allocation to eligible orphans and billing months creating orphan entitlements without double-counting cash.
 - Explicit sponsor residual balance dispositions after sponsorship termination: **refund**, **explicit donation to association**, or **pending** (zero silent forfeiture or automatic donation).
 - Separate tracking of **sponsor unallocated balance**, **allocated orphan entitlement** (disbursed vs. undistributed), and **actual treasury cash** across three buckets (`sponsor_unallocated`, `orphan_restricted`, `association_general`).
-- Disbursements strictly to the verified current guardian with printable signature/thumbprint receipt and scanned attachment upload.
+- Disbursements strictly to the verified current guardian (or authorized exception with mandatory note) with on-demand printable receipt containing numeric amounts and a blank signature/thumbprint box (no disbursement attachments; orphan stamp/thumbprint image remains exclusively in the orphan profile).
 - Association expense categories, monthly allocations, and aggregate expense payments (**including aggregate salaries with zero individual employee payroll**).
 - In-kind aid **disbursements only** (no warehouse inventory management in v1).
 - Dashboards, reports, printing, PDF/Excel export, granular permission-based RBAC, immutable audit logs, and backup awareness.
