@@ -18,6 +18,7 @@ import {
     Split,
     Sun,
     Users,
+    Wallet,
 } from 'lucide-react';
 import {
     AppLayout,
@@ -118,6 +119,13 @@ const DEFAULT_NAV: ShellNavItem[] = [
         href: '/allocations',
         icon: <Split className="h-4 w-4" />,
         permission: 'allocations.view',
+    },
+    {
+        id: 'disbursements',
+        label: 'الصرف',
+        href: '/disbursements',
+        icon: <Wallet className="h-4 w-4" />,
+        permission: 'disbursements.view',
     },
     {
         id: 'users',

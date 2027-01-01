@@ -8,6 +8,7 @@ use App\Http\Requests\Orphans\UpdateOrphanRequest;
 use App\Models\Disbursement;
 use App\Models\Guardian;
 use App\Models\Orphan;
+use App\Models\PaymentMethod;
 use App\Models\Sponsorship;
 use App\Models\SponsorshipAllocation;
 use App\Services\DisbursementService;
@@ -131,7 +132,50 @@ class OrphanController extends Controller
         $canViewAllocations = $user?->can('viewAny', SponsorshipAllocation::class) ?? false;
         $canViewCoverageTimeline = $canViewSponsorships && $canViewAllocations;
         $canViewDisbursements = $user?->can('viewAny', Disbursement::class) ?? false;
+        $canCreateDisbursement = $user?->can('create', Disbursement::class) ?? false;
+        $canPrintDisbursement = $user?->hasPermission('disbursements.print') ?? false;
+        $canApproveDisbursementException = $user?->can('approveException', Disbursement::class) ?? false;
         $entitlements = $canViewDisbursements ? $disbursementService->entitlements($orphan) : null;
+        $disbursements = $canViewDisbursements
+            ? Disbursement::query()
+                ->where('orphan_id', $orphan->id)
+                ->with([
+                    'guardian:id,full_name,relationship,is_current',
+                    'paymentMethod:id,name',
+                    'creator:id,name',
+                    'reversedDisbursement:id,disbursement_number',
+                    'reversal:id,disbursement_number,reversed_disbursement_id',
+                ])
+                ->orderByDesc('disbursement_date')
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get()
+                ->map(fn (Disbursement $d) => [
+                    'id' => $d->id,
+                    'disbursement_number' => $d->disbursement_number,
+                    'guardian_name' => $d->guardian?->full_name,
+                    'guardian_is_current' => $d->guardian?->is_current,
+                    'payment_method_name' => $d->paymentMethod?->name,
+                    'disbursement_date' => $d->disbursement_date?->format('Y-m-d'),
+                    'total_amount' => $d->total_amount,
+                    'status' => $d->status,
+                    'reversed_disbursement_id' => $d->reversed_disbursement_id,
+                    'reversed_disbursement_number' => $d->reversedDisbursement?->disbursement_number,
+                    'reversal_disbursement_number' => $d->reversal?->disbursement_number,
+                    'created_by_name' => $d->creator?->name,
+                ])
+                ->values()
+                ->all()
+            : [];
+        $paymentMethods = $canCreateDisbursement
+            ? PaymentMethod::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (PaymentMethod $m) => ['id' => $m->id, 'name' => $m->name])
+                ->values()
+                ->all()
+            : [];
 
         $relations = [
             'family:id,family_code,family_book_number,family_name,deceased_father_name,mother_name,mother_status,orphan_type,members_count,primary_phone,secondary_phone,area,address,status,notes',
@@ -257,7 +301,12 @@ class OrphanController extends Controller
             'canViewCoverageTimeline' => $canViewCoverageTimeline,
             'coverageTimelines' => $coverageTimelines,
             'canViewDisbursements' => $canViewDisbursements,
+            'canCreateDisbursement' => $canCreateDisbursement,
+            'canPrintDisbursement' => $canPrintDisbursement,
+            'canApproveDisbursementException' => $canApproveDisbursementException,
             'entitlements' => $entitlements,
+            'disbursements' => $disbursements,
+            'paymentMethods' => $paymentMethods,
         ]);
     }
 

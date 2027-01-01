@@ -33,7 +33,7 @@ class DisbursementController extends Controller
         ]);
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(Request $request): JsonResponse|Response
     {
         Gate::authorize('viewAny', Disbursement::class);
 
@@ -47,6 +47,8 @@ class DisbursementController extends Controller
                 'guardian:id,full_name,relationship,is_current',
                 'paymentMethod:id,name',
                 'creator:id,name',
+                'reversedDisbursement:id,disbursement_number',
+                'reversal:id,disbursement_number,reversed_disbursement_id',
             ])
             ->when(in_array($status, ['posted', 'reversed'], true), fn ($q) => $q->where('status', $status))
             ->when(is_numeric($orphanId), fn ($q) => $q->where('orphan_id', (int) $orphanId))
@@ -66,14 +68,20 @@ class DisbursementController extends Controller
 
         $paginator->through(fn (Disbursement $d) => $this->formatSummary($d));
 
-        return response()->json([
+        $payload = [
             'disbursements' => $paginator,
             'filters' => [
                 'search' => $search,
                 'status' => $status,
                 'orphan_id' => is_numeric($orphanId) ? (int) $orphanId : null,
             ],
-        ]);
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json($payload);
+        }
+
+        return Inertia::render('Disbursements/Index', $payload);
     }
 
     public function store(
@@ -160,20 +168,42 @@ class DisbursementController extends Controller
         ]);
     }
 
-    public function show(Request $request, Disbursement $disbursement): JsonResponse
+    public function show(Request $request, Disbursement $disbursement): JsonResponse|Response
     {
         Gate::authorize('view', $disbursement);
 
         $disbursement->load([
             'orphan:id,orphan_code,full_name',
-            'guardian:id,full_name,relationship,is_current',
+            'guardian:id,full_name,relationship,phone,is_current',
             'paymentMethod:id,name',
             'creator:id,name',
-            'items',
+            'reversedDisbursement:id,disbursement_number,disbursement_date,total_amount',
+            'reversal:id,disbursement_number,disbursement_date,total_amount,reversal_reason,reversed_disbursement_id',
+            'items' => fn ($query) => $query
+                ->orderBy('billing_year')
+                ->orderBy('billing_month')
+                ->orderBy('id'),
         ]);
 
-        return response()->json([
-            'disbursement' => $this->formatDetail($disbursement),
+        $detail = $this->formatDetail($disbursement);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'disbursement' => $detail,
+            ]);
+        }
+
+        return Inertia::render('Disbursements/Show', [
+            'disbursement' => $detail,
+            'reversalDisbursement' => $disbursement->reversal ? [
+                'id' => $disbursement->reversal->id,
+                'disbursement_number' => $disbursement->reversal->disbursement_number,
+                'disbursement_date' => $disbursement->reversal->disbursement_date?->format('Y-m-d'),
+                'total_amount' => $disbursement->reversal->total_amount,
+                'reversal_reason' => $disbursement->reversal->reversal_reason,
+            ] : null,
+            'canPrint' => $request->user()?->can('print', $disbursement) ?? false,
+            'canReverse' => $request->user()?->can('reverse', $disbursement) ?? false,
         ]);
     }
 
@@ -235,6 +265,15 @@ class DisbursementController extends Controller
             'total_amount' => $d->total_amount,
             'status' => $d->status,
             'reversed_disbursement_id' => $d->reversed_disbursement_id,
+            'reversed_disbursement_number' => $d->relationLoaded('reversedDisbursement')
+                ? $d->reversedDisbursement?->disbursement_number
+                : null,
+            'reversal_disbursement_id' => $d->relationLoaded('reversal')
+                ? $d->reversal?->id
+                : null,
+            'reversal_disbursement_number' => $d->relationLoaded('reversal')
+                ? $d->reversal?->disbursement_number
+                : null,
             'created_by_name' => $d->creator?->name,
             'created_at' => $d->created_at?->toIso8601String(),
         ];

@@ -220,4 +220,60 @@ describe('Orphan Show page', () => {
         await user.click(screen.getByRole('tab', { name: 'الأسرة' }));
         expect(screen.getByText('ملاحظة سرية')).toBeInTheDocument();
     });
+
+    it('renders entitlements & disbursements tab with 3 separated KPIs only when canViewDisbursements is true', async () => {
+        const user = userEvent.setup();
+        const { unmount } = render(
+            <OrphanShow
+                orphan={baseOrphan}
+                canViewFamilyNotes={false}
+                canTerminateBenefit={false}
+                canViewSponsorships={false}
+                canViewDisbursements={false}
+            />,
+        );
+
+        expect(screen.queryByRole('tab', { name: /المستحقات والصرف/ })).not.toBeInTheDocument();
+        unmount();
+
+        render(
+            <OrphanShow
+                orphan={baseOrphan}
+                canViewFamilyNotes={false}
+                canTerminateBenefit={false}
+                canViewSponsorships={false}
+                canViewDisbursements={true}
+                canCreateDisbursement={true}
+                canPrintDisbursement={true}
+                entitlements={{
+                    allocated_total: '435.00',
+                    disbursed_total: '290.00',
+                    available_restricted_balance: '145.00',
+                }}
+                disbursements={[
+                    {
+                        id: 9,
+                        disbursement_number: 'DSB-2027-000009',
+                        guardian_name: 'آمنة الأم',
+                        guardian_is_current: true,
+                        payment_method_name: 'نقداً',
+                        disbursement_date: '2027-01-01',
+                        total_amount: '290.00',
+                        status: 'posted',
+                        reversed_disbursement_id: null,
+                        reversed_disbursement_number: null,
+                        reversal_disbursement_number: null,
+                        created_by_name: 'موظف الصرف',
+                    },
+                ]}
+                paymentMethods={[{ id: 1, name: 'نقداً' }]}
+            />,
+        );
+
+        await user.click(screen.getByRole('tab', { name: /المستحقات والصرف/ }));
+        expect(screen.getByText('435.00')).toBeInTheDocument();
+        expect(screen.getByText('145.00')).toBeInTheDocument();
+        expect(screen.getByText('DSB-2027-000009')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'تسجيل صرف جديد' })).toBeInTheDocument();
+    });
 });

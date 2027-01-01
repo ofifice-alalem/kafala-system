@@ -1,12 +1,13 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Ban, Pencil, UserPlus } from 'lucide-react';
+import { Ban, Eye, Pencil, Plus, Printer, UserPlus } from 'lucide-react';
 import {
     Alert,
     AnnualPaymentTimeline,
     Button,
     Card,
     Checkbox,
+    ConnectedKpiBar,
     DataTable,
     Dialog,
     EmptyState,
@@ -37,8 +38,29 @@ import {
     sortSponsorshipsChronologically,
 } from '@/lib/sponsorship-timeline';
 import type { SharedPageProps } from '@/types';
-import type { SponsorshipCoverageTimeline } from '@/types/collections';
+import type { PaymentMethodOption, SponsorshipCoverageTimeline } from '@/types/collections';
 import type { GuardianItem, OrphanDetail } from '@/types/families-orphans';
+
+interface OrphanEntitlements {
+    allocated_total: string;
+    disbursed_total: string;
+    available_restricted_balance: string;
+}
+
+interface OrphanDisbursementRow {
+    id: number;
+    disbursement_number: string;
+    guardian_name: string | null;
+    guardian_is_current: boolean | null;
+    payment_method_name: string | null;
+    disbursement_date: string | null;
+    total_amount: string;
+    status: 'posted' | 'reversed';
+    reversed_disbursement_id: number | null;
+    reversed_disbursement_number: string | null;
+    reversal_disbursement_number: string | null;
+    created_by_name: string | null;
+}
 
 interface OrphanShowProps {
     orphan: OrphanDetail;
@@ -47,6 +69,13 @@ interface OrphanShowProps {
     canViewSponsorships: boolean;
     canViewCoverageTimeline?: boolean;
     coverageTimelines?: SponsorshipCoverageTimeline[];
+    canViewDisbursements?: boolean;
+    canCreateDisbursement?: boolean;
+    canPrintDisbursement?: boolean;
+    canApproveDisbursementException?: boolean;
+    entitlements?: OrphanEntitlements | null;
+    disbursements?: OrphanDisbursementRow[];
+    paymentMethods?: PaymentMethodOption[];
 }
 
 export default function OrphanShow({
@@ -56,6 +85,13 @@ export default function OrphanShow({
     canViewSponsorships,
     canViewCoverageTimeline = false,
     coverageTimelines = [],
+    canViewDisbursements = false,
+    canCreateDisbursement = false,
+    canPrintDisbursement = false,
+    canApproveDisbursementException = false,
+    entitlements = null,
+    disbursements = [],
+    paymentMethods = [],
 }: OrphanShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const permissions = auth.user?.permissions ?? [];
@@ -72,6 +108,58 @@ export default function OrphanShow({
     const [terminateOpen, setTerminateOpen] = useState(false);
     const [guardianOpen, setGuardianOpen] = useState(false);
     const [editingGuardian, setEditingGuardian] = useState<GuardianItem | null>(null);
+    const [disburseOpen, setDisburseOpen] = useState(false);
+
+    const selectableGuardians = useMemo(
+        () =>
+            canApproveDisbursementException
+                ? orphan.guardians
+                : orphan.guardians.filter((g) => g.is_current),
+        [orphan.guardians, canApproveDisbursementException],
+    );
+
+    const defaultGuardianId = orphan.current_guardian?.id
+        ? String(orphan.current_guardian.id)
+        : selectableGuardians[0]?.id
+          ? String(selectableGuardians[0].id)
+          : '';
+
+    const disburseForm = useForm({
+        orphan_id: orphan.id,
+        guardian_id: defaultGuardianId,
+        payment_method_id: paymentMethods[0]?.id ? String(paymentMethods[0].id) : '',
+        disbursement_date: new Date().toISOString().slice(0, 10),
+        total_amount: '',
+        exception_note: '',
+        notes: '',
+    });
+
+    const selectedDisburseGuardian = useMemo(
+        () => orphan.guardians.find((g) => String(g.id) === disburseForm.data.guardian_id) ?? null,
+        [orphan.guardians, disburseForm.data.guardian_id],
+    );
+    const requiresExceptionNote = selectedDisburseGuardian !== null && !selectedDisburseGuardian.is_current;
+
+    const handleDisburseSubmit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        disburseForm.transform((data) => ({
+            orphan_id: orphan.id,
+            guardian_id: Number(data.guardian_id),
+            payment_method_id: Number(data.payment_method_id),
+            disbursement_date: data.disbursement_date,
+            total_amount: data.total_amount.trim(),
+            exception_note: requiresExceptionNote ? data.exception_note.trim() : null,
+            notes: data.notes.trim() || null,
+        }));
+
+        disburseForm.post('/disbursements', {
+            preserveScroll: true,
+            onSuccess: () => {
+                setDisburseOpen(false);
+                disburseForm.reset('total_amount', 'exception_note', 'notes');
+            },
+        });
+    };
 
     const sortedSponsorships = useMemo(
         () => sortSponsorshipsChronologically(orphan.sponsorships ?? []),
@@ -547,6 +635,178 @@ export default function OrphanShow({
                               },
                           ]
                         : []),
+                    ...(canViewDisbursements
+                        ? [
+                              {
+                                  id: 'disbursements',
+                                  label: 'المستحقات والصرف',
+                                  count: disbursements.length,
+                                  content: (
+                                      <div className="space-y-4">
+                                          <ConnectedKpiBar
+                                              className="lg:grid-cols-3"
+                                              items={[
+                                                  {
+                                                      label: 'الاستحقاق المخصص صراحةً',
+                                                      value: entitlements?.allocated_total ?? '0.00',
+                                                      caption: 'مجموع حصة اليتيم من الأشهر المخصصة',
+                                                  },
+                                                  {
+                                                      label: 'المسلّم',
+                                                      value: entitlements?.disbursed_total ?? '0.00',
+                                                      caption: 'إجمالي الصرف المرحَّل غير المعكوس',
+                                                  },
+                                                  {
+                                                      label: 'الرصيد المقيّد المتاح',
+                                                      value: entitlements?.available_restricted_balance ?? '0.00',
+                                                      caption: 'الحد الأقصى المتاح للصرف حالياً',
+                                                  },
+                                              ]}
+                                          />
+
+                                          <Card className="theme-card p-5 space-y-4">
+                                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                                  <h2 className="text-base font-bold text-foreground">
+                                                      سجل صرف اليتيم ({disbursements.length})
+                                                  </h2>
+                                                  {canCreateDisbursement && (
+                                                      <Button
+                                                          type="button"
+                                                          variant="primary"
+                                                          onClick={() => setDisburseOpen(true)}
+                                                          disabled={
+                                                              selectableGuardians.length === 0 ||
+                                                              paymentMethods.length === 0
+                                                          }
+                                                      >
+                                                          <Plus className="h-4 w-4" />
+                                                          تسجيل صرف جديد
+                                                      </Button>
+                                                  )}
+                                              </div>
+
+                                              {disbursements.length === 0 ? (
+                                                  <EmptyState
+                                                      title="لا توجد عمليات صرف مسجلة"
+                                                      description="تظهر هنا عمليات الصرف المسجلة من الرصيد المقيّد المتاح لليتيم."
+                                                  />
+                                              ) : (
+                                                  <DataTable
+                                                      columns={[
+                                                          {
+                                                              key: 'number',
+                                                              header: 'رقم الصرف',
+                                                              render: (row) => (
+                                                                  <button
+                                                                      type="button"
+                                                                      onClick={() =>
+                                                                          router.visit(`/disbursements/${row.id}`)
+                                                                      }
+                                                                      className="font-numeral font-bold text-primary hover:underline cursor-pointer"
+                                                                      dir="ltr"
+                                                                  >
+                                                                      {row.disbursement_number}
+                                                                  </button>
+                                                              ),
+                                                          },
+                                                          {
+                                                              key: 'guardian',
+                                                              header: 'المستلم',
+                                                              render: (row) => row.guardian_name ?? '—',
+                                                          },
+                                                          {
+                                                              key: 'date',
+                                                              header: 'التاريخ',
+                                                              render: (row) => (
+                                                                  <span
+                                                                      className="font-numeral text-xs tabular-nums"
+                                                                      dir="ltr"
+                                                                  >
+                                                                      {row.disbursement_date ?? '—'}
+                                                                  </span>
+                                                              ),
+                                                          },
+                                                          {
+                                                              key: 'method',
+                                                              header: 'الوسيلة',
+                                                              render: (row) => row.payment_method_name ?? '—',
+                                                          },
+                                                          {
+                                                              key: 'amount',
+                                                              header: 'المبلغ',
+                                                              render: (row) => (
+                                                                  <span
+                                                                      className="font-numeral font-bold tabular-nums"
+                                                                      dir="ltr"
+                                                                  >
+                                                                      {row.total_amount}
+                                                                  </span>
+                                                              ),
+                                                          },
+                                                          {
+                                                              key: 'status',
+                                                              header: 'الحالة',
+                                                              render: (row) => {
+                                                                  const tone =
+                                                                      row.reversed_disbursement_id !== null
+                                                                          ? 'warning'
+                                                                          : row.status === 'reversed'
+                                                                            ? 'error'
+                                                                            : 'active';
+                                                                  const label =
+                                                                      row.reversed_disbursement_id !== null
+                                                                          ? 'قيد عكس مرحَّل'
+                                                                          : row.status === 'reversed'
+                                                                            ? 'معكوس'
+                                                                            : 'مرحَّل';
+                                                                  return <StatusBadge tone={tone} label={label} />;
+                                                              },
+                                                          },
+                                                          {
+                                                              key: 'actions',
+                                                              header: 'إجراءات',
+                                                              render: (row) => (
+                                                                  <div className="flex flex-wrap gap-2">
+                                                                      <Button
+                                                                          type="button"
+                                                                          size="sm"
+                                                                          variant="outline"
+                                                                          onClick={() =>
+                                                                              router.visit(`/disbursements/${row.id}`)
+                                                                          }
+                                                                      >
+                                                                          <Eye className="h-3.5 w-3.5" />
+                                                                          عرض
+                                                                      </Button>
+                                                                      {canPrintDisbursement && (
+                                                                          <Button
+                                                                              type="button"
+                                                                              size="sm"
+                                                                              variant="outline"
+                                                                              onClick={() =>
+                                                                                  router.visit(
+                                                                                      `/disbursements/${row.id}/print`,
+                                                                                  )
+                                                                              }
+                                                                          >
+                                                                              <Printer className="h-3.5 w-3.5" />
+                                                                              طباعة
+                                                                          </Button>
+                                                                      )}
+                                                                  </div>
+                                                              ),
+                                                          },
+                                                      ]}
+                                                      data={disbursements}
+                                                      rowKey={(row) => String(row.id)}
+                                                  />
+                                              )}
+                                          </Card>
+                                      </div>
+                                  ),
+                              },
+                          ]
+                        : []),
                 ]}
             />
 
@@ -691,6 +951,108 @@ export default function OrphanShow({
                     </FormField>
                     <FormField label="ملاحظات" error={editGuardianForm.errors.notes}>
                         <Textarea value={editGuardianForm.data.notes} onChange={(e) => editGuardianForm.setData('notes', e.target.value)} rows={2} />
+                    </FormField>
+                </form>
+            </Dialog>
+
+            {/* Create Disbursement Dialog */}
+            <Dialog
+                open={disburseOpen}
+                onClose={() => setDisburseOpen(false)}
+                title="تسجيل صرف جديد"
+                description={`الرصيد المقيّد المتاح للصرف: ${entitlements?.available_restricted_balance ?? '0.00'}`}
+                footer={
+                    <div className="grid grid-cols-2 gap-3 w-full">
+                        <Button type="button" variant="outline" onClick={() => setDisburseOpen(false)}>
+                            إلغاء
+                        </Button>
+                        <Button
+                            type="submit"
+                            form="create-disbursement-form"
+                            variant="primary"
+                            disabled={disburseForm.processing}
+                        >
+                            تأكيد الصرف
+                        </Button>
+                    </div>
+                }
+            >
+                <form id="create-disbursement-form" onSubmit={handleDisburseSubmit} className="space-y-4">
+                    <FormField
+                        label="المستلم (المسؤول)"
+                        required
+                        error={disburseForm.errors.guardian_id}
+                    >
+                        <Select
+                            value={disburseForm.data.guardian_id}
+                            onChange={(e) => disburseForm.setData('guardian_id', e.target.value)}
+                            options={selectableGuardians.map((g) => ({
+                                value: String(g.id),
+                                label: `${g.full_name} — ${g.relationship}${g.is_current ? ' (حالي)' : ' (غير حالي — استثناء)'}`,
+                            }))}
+                        />
+                    </FormField>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <FormField
+                            label="وسيلة الدفع"
+                            required
+                            error={disburseForm.errors.payment_method_id}
+                        >
+                            <Select
+                                value={disburseForm.data.payment_method_id}
+                                onChange={(e) => disburseForm.setData('payment_method_id', e.target.value)}
+                                options={paymentMethods.map((m) => ({
+                                    value: String(m.id),
+                                    label: m.name,
+                                }))}
+                            />
+                        </FormField>
+                        <FormField
+                            label="تاريخ الصرف"
+                            required
+                            error={disburseForm.errors.disbursement_date}
+                        >
+                            <Input
+                                type="date"
+                                value={disburseForm.data.disbursement_date}
+                                onChange={(e) => disburseForm.setData('disbursement_date', e.target.value)}
+                            />
+                        </FormField>
+                    </div>
+                    <FormField
+                        label="المبلغ المصروف"
+                        required
+                        error={disburseForm.errors.total_amount}
+                    >
+                        <Input
+                            type="text"
+                            inputMode="decimal"
+                            dir="ltr"
+                            value={disburseForm.data.total_amount}
+                            onChange={(e) => disburseForm.setData('total_amount', e.target.value)}
+                            placeholder="0.00"
+                        />
+                    </FormField>
+                    {requiresExceptionNote && (
+                        <FormField
+                            label="ملاحظة الاستثناء (مطلوبة لمسؤول غير حالي)"
+                            required
+                            error={disburseForm.errors.exception_note}
+                        >
+                            <Textarea
+                                value={disburseForm.data.exception_note}
+                                onChange={(e) => disburseForm.setData('exception_note', e.target.value)}
+                                rows={2}
+                                placeholder="سبب الصرف لمسؤول غير حالي..."
+                            />
+                        </FormField>
+                    )}
+                    <FormField label="ملاحظات" error={disburseForm.errors.notes}>
+                        <Textarea
+                            value={disburseForm.data.notes}
+                            onChange={(e) => disburseForm.setData('notes', e.target.value)}
+                            rows={2}
+                        />
                     </FormField>
                 </form>
             </Dialog>
