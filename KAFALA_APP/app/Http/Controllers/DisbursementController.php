@@ -11,6 +11,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class DisbursementController extends Controller
 {
@@ -99,6 +101,63 @@ class DisbursementController extends Controller
         }
 
         return back()->with('success', "تم تسجيل الصرف بنجاح برقم {$disbursement->disbursement_number}.");
+    }
+
+    public function print(Request $request, Disbursement $disbursement): Response
+    {
+        Gate::authorize('print', $disbursement);
+
+        $disbursement->load([
+            'orphan:id,orphan_code,full_name',
+            'guardian:id,full_name,relationship,phone,is_current',
+            'paymentMethod:id,name',
+            'creator:id,name',
+            'reversedDisbursement:id,disbursement_number,disbursement_date,total_amount',
+            'reversal:id,disbursement_number,disbursement_date,total_amount,reversal_reason,reversed_disbursement_id',
+            'items' => fn ($query) => $query
+                ->orderBy('billing_year')
+                ->orderBy('billing_month')
+                ->orderBy('id'),
+        ]);
+
+        return Inertia::render('Disbursements/Print', [
+            'disbursement' => [
+                'id' => $disbursement->id,
+                'disbursement_number' => $disbursement->disbursement_number,
+                'orphan_id' => $disbursement->orphan_id,
+                'orphan' => $disbursement->orphan ? [
+                    'id' => $disbursement->orphan->id,
+                    'orphan_code' => $disbursement->orphan->orphan_code,
+                    'full_name' => $disbursement->orphan->full_name,
+                ] : null,
+                'guardian' => $disbursement->guardian ? [
+                    'full_name' => $disbursement->guardian->full_name,
+                    'relationship' => $disbursement->guardian->relationship,
+                    'phone' => $disbursement->guardian->phone,
+                    'is_current' => $disbursement->guardian->is_current,
+                ] : null,
+                'payment_method_name' => $disbursement->paymentMethod?->name,
+                'disbursement_date' => $disbursement->disbursement_date?->format('Y-m-d'),
+                'total_amount' => $disbursement->total_amount,
+                'status' => $disbursement->status,
+                'reversed_disbursement_id' => $disbursement->reversed_disbursement_id,
+                'reversed_disbursement_number' => $disbursement->reversedDisbursement?->disbursement_number,
+                'reversal_disbursement_id' => $disbursement->reversal?->id,
+                'reversal_disbursement_number' => $disbursement->reversal?->disbursement_number,
+                'reversal_reason' => $disbursement->reversal_reason ?? $disbursement->reversal?->reversal_reason,
+                'exception_note' => $disbursement->exception_note,
+                'created_by_name' => $disbursement->creator?->name,
+                'notes' => $disbursement->notes,
+                'created_at' => $disbursement->created_at?->toIso8601String(),
+                'items' => $disbursement->items->map(fn ($item) => [
+                    'id' => $item->id,
+                    'billing_year' => $item->billing_year,
+                    'billing_month' => $item->billing_month,
+                    'amount' => $item->amount,
+                    'is_active' => $item->is_active,
+                ])->values()->all(),
+            ],
+        ]);
     }
 
     public function show(Request $request, Disbursement $disbursement): JsonResponse

@@ -211,7 +211,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('permission:sponsor_accounts.dispose_pending')
         ->name('dispositions.cancel');
 
-    // Orphan Entitlements & Disbursements (Phase 04 S2 — non-destructive, no DELETE route)
+    // Orphan Entitlements & Disbursements (Phase 04 S2 / S3 — non-destructive, no DELETE route)
     Route::get('/orphans/{orphan}/entitlements', [DisbursementController::class, 'orphanEntitlements'])
         ->middleware('permission:disbursements.view')
         ->whereNumber('orphan')
@@ -222,6 +222,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/disbursements', [DisbursementController::class, 'store'])
         ->middleware('permission:disbursements.create')
         ->name('disbursements.store');
+    Route::get('/disbursements/{disbursement}/print', [DisbursementController::class, 'print'])
+        ->middleware('permission:disbursements.print')
+        ->whereNumber('disbursement')
+        ->name('disbursements.print');
     Route::get('/disbursements/{disbursement}', [DisbursementController::class, 'show'])
         ->middleware('permission:disbursements.view')
         ->whereNumber('disbursement')
