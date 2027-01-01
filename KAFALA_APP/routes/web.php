@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\SystemSettingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AgeBracketController;
 use App\Http\Controllers\AlertController;
+use App\Http\Controllers\AllocationController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\GuardianController;
@@ -159,6 +160,20 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/sponsors/{sponsor}/account', [ReceiptController::class, 'sponsorAccount'])
         ->middleware('permission:sponsor_accounts.view')
         ->name('sponsors.account');
+
+    // Sponsorship Allocations (Phase 03 S3 — non-destructive, no DELETE route)
+    Route::get('/allocations', [AllocationController::class, 'index'])
+        ->middleware('permission:allocations.view')
+        ->name('allocations.index');
+    Route::post('/allocations', [AllocationController::class, 'store'])
+        ->middleware('permission:allocations.create')
+        ->name('allocations.store');
+    Route::get('/allocations/{allocation}', [AllocationController::class, 'show'])
+        ->middleware('permission:allocations.view')
+        ->name('allocations.show');
+    Route::get('/sponsorships/{sponsorship}/eligible-months', [AllocationController::class, 'eligibleMonths'])
+        ->middleware('permission:allocations.view')
+        ->name('sponsorships.eligible-months');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users
