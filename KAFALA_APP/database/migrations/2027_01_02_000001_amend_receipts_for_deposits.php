@@ -69,7 +69,14 @@ return new class extends Migration
         $conn->unprepared('DROP TRIGGER IF EXISTS receipts_no_self_reversal_update');
         $conn->unprepared('DROP TRIGGER IF EXISTS receipts_no_self_reversal_insert');
         $conn->statement('ALTER TABLE receipts DROP CONSTRAINT chk_receipts_total_amount_positive');
-        $conn->statement('ALTER TABLE receipts ADD INDEX receipts_reversed_receipt_id_foreign (reversed_receipt_id), DROP INDEX receipts_reversed_receipt_unique');
+
+        $hasFkIndex = $conn->select("SHOW INDEX FROM receipts WHERE Key_name = 'receipts_reversed_receipt_id_foreign'") !== [];
+        if ($hasFkIndex) {
+            $conn->statement('ALTER TABLE receipts DROP INDEX receipts_reversed_receipt_unique');
+        } else {
+            $conn->statement('ALTER TABLE receipts ADD INDEX receipts_reversed_receipt_id_foreign (reversed_receipt_id), DROP INDEX receipts_reversed_receipt_unique');
+        }
+
         $conn->statement('ALTER TABLE receipts MODIFY orphan_share_total DECIMAL(12,2) NOT NULL, MODIFY association_share_total DECIMAL(12,2) NOT NULL');
     }
 

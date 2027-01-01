@@ -637,6 +637,38 @@ class Phase03SchemaTest extends TestCase
                 $this->addToAssertionCount(1);
             }
 
+            $orphan = Orphan::factory()->create();
+            $bracket = AgeBracket::factory()->create();
+            $rate = SponsorshipRate::factory()->approved()->create(['age_bracket_id' => $bracket->id]);
+            $sponsorship = Sponsorship::factory()->create([
+                'orphan_id' => $orphan->id,
+                'sponsor_id' => $sponsor->id,
+                'age_bracket_id' => $bracket->id,
+                'sponsorship_rate_id' => $rate->id,
+                'start_billing_year' => 2027,
+                'start_billing_month' => 1,
+            ]);
+            $allocation = SponsorshipAllocation::factory()->create([
+                'sponsor_id' => $sponsor->id,
+                'created_by' => $user->id,
+            ]);
+            ReceiptItem::factory()->create([
+                'allocation_id' => $allocation->id,
+                'sponsor_id' => $sponsor->id,
+                'receipt_id' => null,
+                'sponsorship_id' => $sponsorship->id,
+                'orphan_id' => $orphan->id,
+                'sponsorship_rate_id' => $rate->id,
+            ]);
+
+            $m3 = require database_path('migrations/2027_01_02_000003_amend_receipt_items_for_allocations.php');
+            try {
+                $m3->down();
+                $this->fail('Expected receipt_items down() to abort on allocation-owned rows.');
+            } catch (RuntimeException) {
+                $this->addToAssertionCount(1);
+            }
+
             TreasuryTransaction::factory()->create([
                 'direction' => 'in',
                 'fund_bucket' => 'sponsor_unallocated',
@@ -657,10 +689,11 @@ class Phase03SchemaTest extends TestCase
 
             // Clear all rows and verify clean rollback + re-migrate with PRAGMA foreign_key_check empty
             DB::table('treasury_transactions')->delete();
+            DB::table('receipt_items')->delete();
+            DB::table('sponsorship_allocations')->delete();
             DB::table('sponsor_account_transactions')->delete();
             DB::table('receipts')->delete();
 
-            $m3 = require database_path('migrations/2027_01_02_000003_amend_receipt_items_for_allocations.php');
             $m4->down();
             $m3->down();
             $m2->down();
