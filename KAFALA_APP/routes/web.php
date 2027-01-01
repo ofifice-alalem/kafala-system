@@ -182,6 +182,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/allocations', [AllocationController::class, 'store'])
         ->middleware('permission:allocations.create')
         ->name('allocations.store');
+    Route::post('/allocations/top-up', [AllocationController::class, 'topUp'])
+        ->middleware('permission:allocations.create')
+        ->name('allocations.top-up');
     Route::get('/allocations/{allocation}', [AllocationController::class, 'show'])
         ->middleware('permission:allocations.view')
         ->whereNumber('allocation')

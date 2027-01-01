@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'allocation_id',
@@ -22,6 +23,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'orphan_share',
     'association_share',
     'is_active',
+    'line_kind',
+    'base_item_id',
 ])]
 class ReceiptItem extends Model
 {
@@ -93,5 +96,21 @@ class ReceiptItem extends Model
     public function rate(): BelongsTo
     {
         return $this->belongsTo(SponsorshipRate::class, 'sponsorship_rate_id');
+    }
+
+    /**
+     * @return BelongsTo<self, $this>
+     */
+    public function baseItem(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'base_item_id');
+    }
+
+    /**
+     * @return HasMany<self, $this>
+     */
+    public function topUpItems(): HasMany
+    {
+        return $this->hasMany(self::class, 'base_item_id');
     }
 }

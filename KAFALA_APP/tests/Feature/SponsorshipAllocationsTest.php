@@ -312,7 +312,7 @@ class SponsorshipAllocationsTest extends TestCase
             'start_billing_month' => 4,
         ]);
 
-        // D2: Future month (2027-08 > 2027-07) rejected 422
+        // M-3: Terminated orphan still rejects month after benefit_end_date (2027-08 > 2027-05) with 422.
         $this->actingAs($actor)->postJson('/allocations', [
             'sponsor_id' => $sponsor->id,
             'items' => [['sponsorship_id' => $sp->id, 'billing_year' => 2027, 'billing_month' => 8]],

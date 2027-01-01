@@ -20,7 +20,8 @@ use Illuminate\Validation\ValidationException;
 class BillingMonthEligibilityService
 {
     /**
-     * Latest (billing_year, billing_month) actually covered by an active receipt_items row.
+     * Latest (billing_year, billing_month) actually covered by an active BASE receipt_items row
+     * (AMENDMENT-2027-02 rule 7: determined by active base lines).
      *
      * @return array{year: int, month: int}|null
      */
@@ -29,6 +30,7 @@ class BillingMonthEligibilityService
         $row = DB::table('receipt_items')
             ->where('orphan_id', $orphanId)
             ->where('is_active', 1)
+            ->where('line_kind', 'base')
             ->when($excludeSponsorshipId !== null, fn ($q) => $q->where('sponsorship_id', '!=', $excludeSponsorshipId))
             ->orderByDesc('billing_year')
             ->orderByDesc('billing_month')
@@ -46,8 +48,12 @@ class BillingMonthEligibilityService
 
     /**
      * List eligible uncovered calendar months (operational indicator only, zero debt)
-     * for an active sponsorship up to the current business-timezone month (D2) and
-     * benefit_end_date (M-3).
+     * for an active sponsorship. Per AMENDMENT-2027-02 (AM2-D1, supersedes D2),
+     * future billing months are allowed with no cap (bounded only by benefit_end_date
+     * when benefit_status = 'terminated').
+     *
+     * When $year is provided, returns eligible uncovered months within that calendar year;
+     * when omitted, lists through December of the current business year.
      *
      * @return array{
      *   last_covered_month: string|null,
@@ -67,11 +73,10 @@ class BillingMonthEligibilityService
      *   }>
      * }
      */
-    public function eligibleUncoveredMonths(Sponsorship $sponsorship): array
+    public function eligibleUncoveredMonths(Sponsorship $sponsorship, ?int $year = null): array
     {
         $orphan = $sponsorship->orphan ?? Orphan::query()->findOrFail($sponsorship->orphan_id);
         $now = BusinessTimezone::now();
-        $currentPeriod = $this->periodKey($now->year, $now->month);
         $lastCovered = $this->lastCoveredMonth($orphan->id);
 
         if (
@@ -98,7 +103,12 @@ class BillingMonthEligibilityService
             $startKey = max($startKey, $this->periodKey($nextAfterOther['year'], $nextAfterOther['month']));
         }
 
-        $endKey = $currentPeriod;
+        $targetYear = $year ?? $now->year;
+        $endKey = $this->periodKey($targetYear, 12);
+        if ($year !== null) {
+            $startKey = max($startKey, $this->periodKey($targetYear, 1));
+        }
+
         if ($orphan->benefit_status === 'terminated') {
             if ($orphan->benefit_end_date === null) {
                 return [
@@ -122,6 +132,7 @@ class BillingMonthEligibilityService
         $activeLookup = DB::table('receipt_items')
             ->where('orphan_id', $orphan->id)
             ->where('is_active', 1)
+            ->where('line_kind', 'base')
             ->get(['billing_year', 'billing_month'])
             ->mapWithKeys(fn ($r) => [$this->periodKey((int) $r->billing_year, (int) $r->billing_month) => true])
             ->all();
@@ -176,8 +187,196 @@ class BillingMonthEligibilityService
     }
 
     /**
+     * Build a full 12-month coverage snapshot for a sponsorship & calendar year (AMENDMENT-2027-02).
+     *
+     * Rules:
+     * - Months < current business month with an active base line are FROZEN at stored snapshot
+     *   (never evaluated for shortfall retroactively).
+     * - Months >= current business month with an active base line compare SUM(active base + top_up)
+     *   against the currently effective approved rate on YYYY-MM-01:
+     *   - paid >= required => 'covered' (surplus = paid - required if positive; stays with orphan as charity)
+     *   - 0 < paid < required => 'shortfall' (remaining = required - paid; NOT a sponsor debt)
+     * - Unpaid months within eligibility bounds => 'eligible' (or 'unavailable' if rate missing/out of bounds).
+     *
+     * @return array<int, array{
+     *   billing_year: int,
+     *   billing_month: int,
+     *   period: string,
+     *   state: 'covered'|'shortfall'|'eligible'|'unavailable',
+     *   is_future: bool,
+     *   is_retroactive: bool,
+     *   base_item_id: int|null,
+     *   age_bracket_name: string|null,
+     *   required_amount: string|null,
+     *   paid_amount: string,
+     *   remaining: string,
+     *   surplus: string,
+     *   resolution_error: string|null
+     * }>
+     */
+    public function annualCoverageForYear(Sponsorship $sponsorship, int $year): array
+    {
+        $orphan = $sponsorship->orphan ?? Orphan::query()->findOrFail($sponsorship->orphan_id);
+        $now = BusinessTimezone::now();
+        $currentKey = $this->periodKey($now->year, $now->month);
+
+        $activeItems = DB::table('receipt_items')
+            ->where('orphan_id', $orphan->id)
+            ->where('billing_year', $year)
+            ->where('is_active', 1)
+            ->orderBy('id')
+            ->get([
+                'id',
+                'sponsorship_id',
+                'billing_month',
+                'line_kind',
+                'total_amount',
+                'is_retroactive',
+            ])
+            ->groupBy('billing_month');
+
+        $months = [];
+
+        for ($month = 1; $month <= 12; $month++) {
+            $periodKey = $this->periodKey($year, $month);
+            $period = $this->formatPeriod($year, $month);
+            $isFuture = $periodKey > $currentKey;
+            $rows = $activeItems->get($month, collect());
+            $baseRow = $rows->firstWhere('line_kind', 'base');
+
+            if ($baseRow !== null) {
+                $paidAmount = $rows->reduce(
+                    fn (string $carry, $r) => bcadd($carry, bcadd((string) $r->total_amount, '0.00', 2), 2),
+                    '0.00',
+                );
+
+                // Past months (< current business month) are frozen at their stored snapshot.
+                if ($periodKey < $currentKey) {
+                    $months[] = [
+                        'billing_year' => $year,
+                        'billing_month' => $month,
+                        'period' => $period,
+                        'state' => 'covered',
+                        'is_future' => false,
+                        'is_retroactive' => (bool) $baseRow->is_retroactive,
+                        'base_item_id' => (int) $baseRow->id,
+                        'age_bracket_name' => null,
+                        'required_amount' => $paidAmount,
+                        'paid_amount' => $paidAmount,
+                        'remaining' => '0.00',
+                        'surplus' => '0.00',
+                        'resolution_error' => null,
+                    ];
+
+                    continue;
+                }
+
+                // Current or future month: evaluate against currently effective approved rate.
+                try {
+                    $resolved = $this->resolveBracketAndRateForMonth($orphan, $year, $month);
+                    $required = $resolved['total_amount'];
+                    $cmp = bccomp($paidAmount, $required, 2);
+
+                    if ($cmp < 0) {
+                        $months[] = [
+                            'billing_year' => $year,
+                            'billing_month' => $month,
+                            'period' => $period,
+                            'state' => 'shortfall',
+                            'is_future' => $isFuture,
+                            'is_retroactive' => (bool) $baseRow->is_retroactive,
+                            'base_item_id' => (int) $baseRow->id,
+                            'age_bracket_name' => $resolved['age_bracket']->name,
+                            'required_amount' => $required,
+                            'paid_amount' => $paidAmount,
+                            'remaining' => bcsub($required, $paidAmount, 2),
+                            'surplus' => '0.00',
+                            'resolution_error' => null,
+                        ];
+                    } else {
+                        $months[] = [
+                            'billing_year' => $year,
+                            'billing_month' => $month,
+                            'period' => $period,
+                            'state' => 'covered',
+                            'is_future' => $isFuture,
+                            'is_retroactive' => (bool) $baseRow->is_retroactive,
+                            'base_item_id' => (int) $baseRow->id,
+                            'age_bracket_name' => $resolved['age_bracket']->name,
+                            'required_amount' => $required,
+                            'paid_amount' => $paidAmount,
+                            'remaining' => '0.00',
+                            'surplus' => $cmp > 0 ? bcsub($paidAmount, $required, 2) : '0.00',
+                            'resolution_error' => null,
+                        ];
+                    }
+                } catch (ValidationException $e) {
+                    $months[] = [
+                        'billing_year' => $year,
+                        'billing_month' => $month,
+                        'period' => $period,
+                        'state' => 'covered',
+                        'is_future' => $isFuture,
+                        'is_retroactive' => (bool) $baseRow->is_retroactive,
+                        'base_item_id' => (int) $baseRow->id,
+                        'age_bracket_name' => null,
+                        'required_amount' => $paidAmount,
+                        'paid_amount' => $paidAmount,
+                        'remaining' => '0.00',
+                        'surplus' => '0.00',
+                        'resolution_error' => collect($e->errors())->flatten()->first(),
+                    ];
+                }
+
+                continue;
+            }
+
+            // No active base row: check eligibility & current approved rate.
+            try {
+                $resolved = $this->resolveForMonth($sponsorship, $orphan, $year, $month);
+                $months[] = [
+                    'billing_year' => $year,
+                    'billing_month' => $month,
+                    'period' => $period,
+                    'state' => 'eligible',
+                    'is_future' => $isFuture,
+                    'is_retroactive' => $resolved['is_retroactive'],
+                    'base_item_id' => null,
+                    'age_bracket_name' => $resolved['age_bracket']->name,
+                    'required_amount' => $resolved['total_amount'],
+                    'paid_amount' => '0.00',
+                    'remaining' => $resolved['total_amount'],
+                    'surplus' => '0.00',
+                    'resolution_error' => null,
+                ];
+            } catch (ValidationException $e) {
+                $months[] = [
+                    'billing_year' => $year,
+                    'billing_month' => $month,
+                    'period' => $period,
+                    'state' => 'unavailable',
+                    'is_future' => $isFuture,
+                    'is_retroactive' => false,
+                    'base_item_id' => null,
+                    'age_bracket_name' => null,
+                    'required_amount' => null,
+                    'paid_amount' => '0.00',
+                    'remaining' => '0.00',
+                    'surplus' => '0.00',
+                    'resolution_error' => collect($e->errors())->flatten()->first(),
+                ];
+            }
+        }
+
+        return $months;
+    }
+
+    /**
      * Validate a single target billing month for allocation and resolve the historical
-     * age bracket and approved rate effective on YYYY-MM-01 (D1, D2, D4, M-1, M-3, m-2).
+     * age bracket and approved rate effective on YYYY-MM-01.
+     *
+     * AMENDMENT-2027-02 (AM2-D1): Future billing months are allowed with no cap
+     * (superseding D2), provided an approved rate is effective on YYYY-MM-01.
      *
      * @return array{
      *   billing_year: int,
@@ -205,18 +404,6 @@ class BillingMonthEligibilityService
         }
 
         $targetKey = $this->periodKey($year, $month);
-        $now = BusinessTimezone::now();
-        $currentKey = $this->periodKey($now->year, $now->month);
-
-        // D2: Future billing months are strictly prohibited server-side.
-        if ($targetKey > $currentKey) {
-            $targetLabel = $this->formatPeriod($year, $month);
-            $currentLabel = $this->formatPeriod($now->year, $now->month);
-
-            throw ValidationException::withMessages([
-                'items' => "لا يمكن تخصيص شهر مستقبلي ({$targetLabel})؛ الشهر الحالي هو ({$currentLabel}).",
-            ]);
-        }
 
         // D1 & M-3: Must be >= sponsorship.start_billing_year/month.
         $contractFirstKey = $this->periodKey((int) $sponsorship->start_billing_year, (int) $sponsorship->start_billing_month);

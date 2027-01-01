@@ -94,6 +94,22 @@ class ReversalService
                                 'لا يمكن عكس التخصيص لوجود مبالغ مصروفة فعلياً لأحد أسطر الاستحقاق في المرحلة 04.',
                             );
                         }
+
+                        // AMENDMENT-2027-02 rule 8: Reject reversing a base line while an active top_up
+                        // belonging to ANOTHER allocation still references it.
+                        $hasExternalActiveTopUp = DB::table('receipt_items')
+                            ->whereIn('base_item_id', $itemIds)
+                            ->where('line_kind', 'top_up')
+                            ->where('is_active', 1)
+                            ->where('allocation_id', '!=', $original->id)
+                            ->exists();
+
+                        if ($hasExternalActiveTopUp) {
+                            throw new HttpException(
+                                409,
+                                'لا يمكن عكس تخصيص يحوي سطراً أساسياً مرتبطاً بدفعة تكميلية نشطة في تخصيص آخر؛ اعكس الدفعة التكميلية أولاً.',
+                            );
+                        }
                     }
 
                     // Locate original internal treasury transfer group ID.

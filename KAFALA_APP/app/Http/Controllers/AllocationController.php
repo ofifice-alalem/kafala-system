@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Allocations\ReverseAllocationRequest;
 use App\Http\Requests\Allocations\StoreAllocationRequest;
+use App\Http\Requests\Allocations\StoreTopUpRequest;
 use App\Models\Sponsor;
 use App\Models\Sponsorship;
 use App\Models\SponsorshipAllocation;
@@ -11,6 +12,7 @@ use App\Services\BillingMonthEligibilityService;
 use App\Services\ReversalService;
 use App\Services\SponsorAccountBalance;
 use App\Services\SponsorshipAllocationService;
+use App\Support\BusinessTimezone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -278,6 +280,49 @@ class AllocationController extends Controller
         return back()->with('success', "تم عكس التخصيص بنجاح برقم {$reversal->allocation_number}.");
     }
 
+    public function topUp(StoreTopUpRequest $request, SponsorshipAllocationService $service): JsonResponse|RedirectResponse
+    {
+        $allocation = $service->topUp(
+            data: $request->validated(),
+            actor: $request->user(),
+            ipAddress: $request->ip(),
+        );
+
+        $allocation->load([
+            'sponsor:id,sponsor_code,full_name',
+            'items.orphan:id,orphan_code,full_name',
+        ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'allocation' => [
+                    'id' => $allocation->id,
+                    'allocation_number' => $allocation->allocation_number,
+                    'sponsor_id' => $allocation->sponsor_id,
+                    'total_amount' => $allocation->total_amount,
+                    'orphan_share_total' => $allocation->orphan_share_total,
+                    'association_share_total' => $allocation->association_share_total,
+                    'status' => $allocation->status,
+                    'items' => $allocation->items->map(fn ($item) => [
+                        'id' => $item->id,
+                        'line_kind' => $item->line_kind,
+                        'base_item_id' => $item->base_item_id,
+                        'sponsorship_id' => $item->sponsorship_id,
+                        'orphan_id' => $item->orphan_id,
+                        'billing_year' => $item->billing_year,
+                        'billing_month' => $item->billing_month,
+                        'total_amount' => $item->total_amount,
+                        'orphan_share' => $item->orphan_share,
+                        'association_share' => $item->association_share,
+                        'is_active' => $item->is_active,
+                    ])->values()->all(),
+                ],
+            ], 201);
+        }
+
+        return back()->with('success', "تم تسجيل الدفعة التكميلية بنجاح برقم {$allocation->allocation_number}.");
+    }
+
     public function eligibleMonths(
         Request $request,
         Sponsorship $sponsorship,
@@ -285,15 +330,23 @@ class AllocationController extends Controller
     ): JsonResponse {
         Gate::authorize('viewAny', SponsorshipAllocation::class);
 
-        $result = $eligibilityService->eligibleUncoveredMonths($sponsorship);
+        $yearParam = $request->query('year');
+        $year = is_numeric($yearParam) && (int) $yearParam >= 2000 && (int) $yearParam <= 9999
+            ? (int) $yearParam
+            : BusinessTimezone::now()->year;
+
+        $result = $eligibilityService->eligibleUncoveredMonths($sponsorship, $yearParam !== null ? $year : null);
+        $annualMonths = $eligibilityService->annualCoverageForYear($sponsorship, $year);
 
         return response()->json([
             'sponsorship_id' => $sponsorship->id,
             'sponsor_id' => $sponsorship->sponsor_id,
             'orphan_id' => $sponsorship->orphan_id,
+            'year' => $year,
             'last_covered_month' => $result['last_covered_month'],
             'current_business_month' => $result['current_business_month'],
             'uncovered_months' => $result['uncovered_months'],
+            'annual_months' => $annualMonths,
         ]);
     }
 }

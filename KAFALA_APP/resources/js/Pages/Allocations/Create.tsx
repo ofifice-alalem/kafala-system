@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, PlusCircle } from 'lucide-react';
 import {
     Alert,
     Button,
     Card,
     Checkbox,
+    Dialog,
     EmptyState,
     FormField,
+    Input,
     PageHeader,
     Select,
     StatusBadge,
@@ -16,8 +18,8 @@ import {
 import { AppShell } from '@/Layouts/AppShell';
 import type {
     AllocationSponsorOption,
+    AnnualMonthCoverage,
     EligibleMonthsResponse,
-    EligibleUncoveredMonth,
 } from '@/types/collections';
 
 interface AllocationsCreateProps {
@@ -35,6 +37,21 @@ interface SelectedItemKey {
     total_amount: string;
     orphan_name: string;
 }
+
+const ARABIC_MONTHS = [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+];
 
 function toCents(amount: string): bigint {
     const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(amount.trim());
@@ -64,12 +81,17 @@ export default function AllocationsCreate({
     }, [selectedSponsorId, sponsors]);
 
     const [sponsorId, setSponsorId] = useState(initialSponsorId);
+    const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
     const [eligibleBySponsorship, setEligibleBySponsorship] = useState<
         Record<number, EligibleMonthsResponse>
     >({});
     const [loadingIds, setLoadingIds] = useState<Record<number, boolean>>({});
     const [loadError, setLoadError] = useState<string | null>(null);
     const [selectedMap, setSelectedMap] = useState<Record<string, SelectedItemKey>>({});
+    const [topUpTarget, setTopUpTarget] = useState<{
+        orphanName: string;
+        month: AnnualMonthCoverage;
+    } | null>(null);
 
     const currentSponsor = useMemo(
         () => sponsors.find((s) => String(s.id) === sponsorId) ?? null,
@@ -86,8 +108,13 @@ export default function AllocationsCreate({
         notes: '',
     });
 
-    useEffect(() => {
-        setSelectedMap({});
+    const topUpForm = useForm({
+        base_item_id: 0,
+        amount: '',
+        notes: '',
+    });
+
+    const fetchYearData = useCallback(async () => {
         setLoadError(null);
         setEligibleBySponsorship({});
 
@@ -95,48 +122,40 @@ export default function AllocationsCreate({
             return;
         }
 
-        let cancelled = false;
-
-        const fetchAll = async () => {
-            for (const sp of currentSponsor.active_sponsorships) {
-                if (cancelled) return;
-                setLoadingIds((prev) => ({ ...prev, [sp.id]: true }));
-                try {
-                    const response = await fetch(`/sponsorships/${sp.id}/eligible-months`, {
-                        headers: { Accept: 'application/json' },
-                    });
-                    if (!response.ok) {
-                        throw new Error('تعذّر تحميل الأشهر المؤهلة.');
-                    }
-                    const json = (await response.json()) as EligibleMonthsResponse;
-                    if (!cancelled) {
-                        setEligibleBySponsorship((prev) => ({ ...prev, [sp.id]: json }));
-                    }
-                } catch {
-                    if (!cancelled) {
-                        setLoadError('تعذّر تحميل بعض الأشهر المؤهلة لهذه الكفالة.');
-                    }
-                } finally {
-                    if (!cancelled) {
-                        setLoadingIds((prev) => ({ ...prev, [sp.id]: false }));
-                    }
+        for (const sp of currentSponsor.active_sponsorships) {
+            setLoadingIds((prev) => ({ ...prev, [sp.id]: true }));
+            try {
+                const response = await fetch(
+                    `/sponsorships/${sp.id}/eligible-months?year=${selectedYear}`,
+                    { headers: { Accept: 'application/json' } },
+                );
+                if (!response.ok) {
+                    throw new Error('تعذّر تحميل بيانات التغطية.');
                 }
+                const json = (await response.json()) as EligibleMonthsResponse;
+                setEligibleBySponsorship((prev) => ({ ...prev, [sp.id]: json }));
+            } catch {
+                setLoadError('تعذّر تحميل بعض بيانات الأشهر لهذه الكفالة.');
+            } finally {
+                setLoadingIds((prev) => ({ ...prev, [sp.id]: false }));
             }
-        };
+        }
+    }, [currentSponsor, canFetchEligibleMonths, selectedYear]);
 
-        void fetchAll();
+    useEffect(() => {
+        setSelectedMap({});
+    }, [currentSponsor]);
 
-        return () => {
-            cancelled = true;
-        };
-    }, [currentSponsor, canFetchEligibleMonths]);
+    useEffect(() => {
+        void fetchYearData();
+    }, [fetchYearData]);
 
     const toggleMonth = (
         sponsorshipId: number,
         orphanName: string,
-        month: EligibleUncoveredMonth,
+        month: AnnualMonthCoverage,
     ) => {
-        if (month.resolution_error || !month.total_amount) {
+        if (month.state !== 'eligible' || !month.required_amount) {
             return;
         }
         const key = `${sponsorshipId}:${month.period}`;
@@ -150,11 +169,36 @@ export default function AllocationsCreate({
                     billing_year: month.billing_year,
                     billing_month: month.billing_month,
                     period: month.period,
-                    total_amount: month.total_amount!,
+                    total_amount: month.required_amount!,
                     orphan_name: orphanName,
                 };
             }
             return next;
+        });
+    };
+
+    const openTopUpDialog = (orphanName: string, month: AnnualMonthCoverage) => {
+        if (!month.base_item_id) return;
+        topUpForm.clearErrors();
+        topUpForm.setData({
+            base_item_id: month.base_item_id,
+            amount: month.remaining,
+            notes: '',
+        });
+        setTopUpTarget({ orphanName, month });
+    };
+
+    const handleTopUpSubmit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!topUpTarget) return;
+
+        topUpForm.post('/allocations/top-up', {
+            preserveScroll: true,
+            onSuccess: () => {
+                setTopUpTarget(null);
+                topUpForm.reset();
+                void fetchYearData();
+            },
         });
     };
 
@@ -180,7 +224,10 @@ export default function AllocationsCreate({
 
         form.post('/allocations', {
             preserveScroll: true,
-            onSuccess: () => router.visit('/allocations'),
+            onSuccess: () => {
+                setSelectedMap({});
+                void fetchYearData();
+            },
         });
     };
 
@@ -189,7 +236,7 @@ export default function AllocationsCreate({
             <Head title="إنشاء تخصيص جديد" />
             <PageHeader
                 title="إنشاء تخصيص جديد"
-                subtitle="اختر الكفيل ثم حدد الأشهر المؤهلة غير المغطاة — يحتسب الخادم التسعيرة التاريخية تلقائياً"
+                subtitle="اختر الكفيل ثم حدد الأشهر المؤهلة (الحالية أو السابقة أو المستقبلية) عبر الخط الزمني السنوي"
                 breadcrumb="الرئيسية / التخصيصات / جديد"
                 action={
                     <Button
@@ -241,6 +288,38 @@ export default function AllocationsCreate({
                         )}
                     </div>
 
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                        <span className="text-sm font-semibold text-foreground">
+                            سنة الخط الزمني
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                aria-label="السنة السابقة"
+                                onClick={() => setSelectedYear((y) => y - 1)}
+                            >
+                                <ChevronRight className="h-4 w-4" />
+                            </Button>
+                            <span
+                                className="font-numeral text-base font-bold tabular-nums min-w-[4rem] text-center"
+                                dir="ltr"
+                            >
+                                {selectedYear}
+                            </span>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                aria-label="السنة التالية"
+                                onClick={() => setSelectedYear((y) => y + 1)}
+                            >
+                                <ChevronLeft className="h-4 w-4" />
+                            </Button>
+                        </div>
+                    </div>
+
                     {!canFetchEligibleMonths && (
                         <Alert variant="warning" title="صلاحية عرض الأشهر غير متاحة">
                             عرض الأشهر المؤهلة يتطلب صلاحية استعراض التخصيصات.
@@ -266,6 +345,7 @@ export default function AllocationsCreate({
                         {currentSponsor.active_sponsorships.map((sp) => {
                             const eligible = eligibleBySponsorship[sp.id];
                             const isLoading = Boolean(loadingIds[sp.id]);
+                            const annualMonths = eligible?.annual_months ?? [];
 
                             return (
                                 <Card key={sp.id} className="theme-card p-5 space-y-4">
@@ -290,61 +370,152 @@ export default function AllocationsCreate({
 
                                     {isLoading ? (
                                         <p className="text-sm text-muted-foreground">
-                                            جارٍ تحميل الأشهر المؤهلة...
+                                            جارٍ تحميل الخط الزمني السنوي...
                                         </p>
-                                    ) : !eligible || eligible.uncovered_months.length === 0 ? (
+                                    ) : annualMonths.length === 0 ? (
                                         <p className="text-sm text-muted-foreground">
-                                            لا توجد أشهر غير مغطاة مؤهلة حالياً لهذه الكفالة.
+                                            لا تتوفر بيانات أشهر لهذه السنة.
                                         </p>
                                     ) : (
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                            {eligible.uncovered_months.map((month) => {
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                            {annualMonths.map((month) => {
                                                 const key = `${sp.id}:${month.period}`;
                                                 const checked = Boolean(selectedMap[key]);
-                                                const disabled =
-                                                    Boolean(month.resolution_error) ||
-                                                    !month.total_amount;
+                                                const monthName =
+                                                    ARABIC_MONTHS[month.billing_month - 1] ?? '';
 
                                                 return (
                                                     <div
                                                         key={key}
-                                                        className="rounded-[var(--radius-control)] border border-border p-3 space-y-2"
+                                                        className={`rounded-[var(--radius-control)] border p-3 space-y-2 ${
+                                                            month.state === 'covered'
+                                                                ? 'border-status-active/40 bg-status-active/5'
+                                                                : month.state === 'shortfall'
+                                                                  ? 'border-status-warning/50 bg-status-warning/5'
+                                                                  : checked
+                                                                    ? 'border-primary bg-primary/5'
+                                                                    : 'border-border'
+                                                        }`}
                                                     >
                                                         <div className="flex items-center justify-between gap-2">
-                                                            <Checkbox
-                                                                checked={checked}
-                                                                disabled={disabled}
-                                                                onChange={() =>
-                                                                    toggleMonth(
-                                                                        sp.id,
-                                                                        sp.orphan_name ?? '—',
-                                                                        month,
-                                                                    )
-                                                                }
-                                                                label={month.period}
-                                                            />
-                                                            {month.is_retroactive && (
+                                                            {month.state === 'eligible' ? (
+                                                                <Checkbox
+                                                                    checked={checked}
+                                                                    onChange={() =>
+                                                                        toggleMonth(
+                                                                            sp.id,
+                                                                            sp.orphan_name ?? '—',
+                                                                            month,
+                                                                        )
+                                                                    }
+                                                                    label={`${monthName} (${month.billing_month})`}
+                                                                />
+                                                            ) : (
+                                                                <span className="text-sm font-semibold text-foreground">
+                                                                    {monthName}{' '}
+                                                                    <span className="font-numeral text-xs text-muted-foreground">
+                                                                        ({month.billing_month})
+                                                                    </span>
+                                                                </span>
+                                                            )}
+
+                                                            {month.state === 'covered' && (
                                                                 <StatusBadge
-                                                                    tone="info"
-                                                                    label="أثر رجعي"
+                                                                    tone="active"
+                                                                    label={month.is_future ? 'مدفوع مستقبلي' : 'مغطى'}
                                                                 />
                                                             )}
+                                                            {month.state === 'shortfall' && (
+                                                                <StatusBadge
+                                                                    tone="warning"
+                                                                    label="فرق تسعيرة"
+                                                                />
+                                                            )}
+                                                            {month.state === 'eligible' && month.is_future && (
+                                                                <StatusBadge tone="info" label="مستقبلي" />
+                                                            )}
+                                                            {month.state === 'eligible' && month.is_retroactive && (
+                                                                <StatusBadge tone="info" label="أثر رجعي" />
+                                                            )}
                                                         </div>
-                                                        {month.resolution_error ? (
-                                                            <p className="text-xs text-status-error">
-                                                                {month.resolution_error}
+
+                                                        <div className="text-xs text-muted-foreground space-y-1">
+                                                            <p className="font-numeral" dir="ltr">
+                                                                {month.period}
                                                             </p>
-                                                        ) : (
-                                                            <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                                                <span>{month.age_bracket_name ?? '—'}</span>
-                                                                <span
-                                                                    className="font-numeral font-bold text-foreground tabular-nums"
-                                                                    dir="ltr"
-                                                                >
-                                                                    {month.total_amount}
-                                                                </span>
-                                                            </div>
-                                                        )}
+
+                                                            {month.state === 'covered' && (
+                                                                <>
+                                                                    <p className="text-foreground font-semibold">
+                                                                        المدفوع:{' '}
+                                                                        <span className="font-numeral tabular-nums" dir="ltr">
+                                                                            {month.paid_amount}
+                                                                        </span>
+                                                                    </p>
+                                                                    {toCents(month.surplus) > 0n && (
+                                                                        <p className="text-status-active">
+                                                                            فائض (صدقة لليتيم):{' '}
+                                                                            <span className="font-numeral tabular-nums" dir="ltr">
+                                                                                {month.surplus}
+                                                                            </span>
+                                                                        </p>
+                                                                    )}
+                                                                </>
+                                                            )}
+
+                                                            {month.state === 'shortfall' && (
+                                                                <div className="space-y-1.5">
+                                                                    <p>
+                                                                        المدفوع:{' '}
+                                                                        <span className="font-numeral font-semibold text-foreground tabular-nums" dir="ltr">
+                                                                            {month.paid_amount}
+                                                                        </span>{' '}
+                                                                        / المطلوب:{' '}
+                                                                        <span className="font-numeral font-semibold text-foreground tabular-nums" dir="ltr">
+                                                                            {month.required_amount}
+                                                                        </span>
+                                                                    </p>
+                                                                    <p className="text-status-warning font-semibold">
+                                                                        المتبقي للتغطية:{' '}
+                                                                        <span className="font-numeral tabular-nums" dir="ltr">
+                                                                            {month.remaining}
+                                                                        </span>
+                                                                    </p>
+                                                                    <Button
+                                                                        type="button"
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        onClick={() =>
+                                                                            openTopUpDialog(
+                                                                                sp.orphan_name ?? '—',
+                                                                                month,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <PlusCircle className="h-3.5 w-3.5" />
+                                                                        تكميل الفرق
+                                                                    </Button>
+                                                                </div>
+                                                            )}
+
+                                                            {month.state === 'eligible' && (
+                                                                <div className="flex items-center justify-between">
+                                                                    <span>{month.age_bracket_name ?? '—'}</span>
+                                                                    <span
+                                                                        className="font-numeral font-bold text-foreground tabular-nums"
+                                                                        dir="ltr"
+                                                                    >
+                                                                        {month.required_amount}
+                                                                    </span>
+                                                                </div>
+                                                            )}
+
+                                                            {month.state === 'unavailable' && (
+                                                                <p className="text-xs text-muted-foreground">
+                                                                    {month.resolution_error ?? 'غير متاح'}
+                                                                </p>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                 );
                                             })}
@@ -402,6 +573,61 @@ export default function AllocationsCreate({
                     </div>
                 </Card>
             </form>
+
+            <Dialog
+                open={topUpTarget !== null}
+                onClose={() => setTopUpTarget(null)}
+                title="تكميل فرق التسعيرة"
+                footer={
+                    <div className="grid grid-cols-2 gap-3 w-full">
+                        <Button type="button" variant="outline" onClick={() => setTopUpTarget(null)}>
+                            إلغاء
+                        </Button>
+                        <Button
+                            type="submit"
+                            form="top-up-allocation-form"
+                            variant="primary"
+                            disabled={topUpForm.processing}
+                        >
+                            {topUpForm.processing ? 'جارٍ التكميل...' : 'تأكيد الدفعة التكميلية'}
+                        </Button>
+                    </div>
+                }
+            >
+                <form id="top-up-allocation-form" onSubmit={handleTopUpSubmit} className="space-y-4">
+                    <Alert variant="info" title="مؤشر تشغيلي — ليس ديناً">
+                        اليتيم: {topUpTarget?.orphanName} · الشهر:{' '}
+                        <span className="font-numeral font-semibold" dir="ltr">
+                            {topUpTarget?.month.period}
+                        </span>
+                        <br />
+                        الفرق المتبقي للتغطية الكاملة:{' '}
+                        <span className="font-numeral font-bold tabular-nums" dir="ltr">
+                            {topUpTarget?.month.remaining}
+                        </span>
+                    </Alert>
+                    <FormField
+                        label="مبلغ التكميل"
+                        required
+                        error={topUpForm.errors.amount ?? topUpForm.errors.base_item_id}
+                    >
+                        <Input
+                            dir="ltr"
+                            className="font-numeral tabular-nums"
+                            placeholder="0.00"
+                            value={topUpForm.data.amount}
+                            onChange={(e) => topUpForm.setData('amount', e.target.value)}
+                        />
+                    </FormField>
+                    <FormField label="ملاحظات" error={topUpForm.errors.notes}>
+                        <Textarea
+                            rows={2}
+                            value={topUpForm.data.notes}
+                            onChange={(e) => topUpForm.setData('notes', e.target.value)}
+                        />
+                    </FormField>
+                </form>
+            </Dialog>
         </AppShell>
     );
 }

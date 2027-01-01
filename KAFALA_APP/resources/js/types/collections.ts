@@ -123,13 +123,31 @@ export interface EligibleUncoveredMonth {
     resolution_error: string | null;
 }
 
+export interface AnnualMonthCoverage {
+    billing_year: number;
+    billing_month: number;
+    period: string;
+    state: 'covered' | 'shortfall' | 'eligible' | 'unavailable';
+    is_future: boolean;
+    is_retroactive: boolean;
+    base_item_id: number | null;
+    age_bracket_name: string | null;
+    required_amount: string | null;
+    paid_amount: string;
+    remaining: string;
+    surplus: string;
+    resolution_error: string | null;
+}
+
 export interface EligibleMonthsResponse {
     sponsorship_id: number;
     sponsor_id: number;
     orphan_id: number;
+    year: number;
     last_covered_month: string | null;
     current_business_month: string;
     uncovered_months: EligibleUncoveredMonth[];
+    annual_months: AnnualMonthCoverage[];
 }
 
 export interface AllocationSponsorOption {
