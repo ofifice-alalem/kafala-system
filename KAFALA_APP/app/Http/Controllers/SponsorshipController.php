@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Sponsorships\CompleteFirstBillingMonthRequest;
 use App\Http\Requests\Sponsorships\EndSponsorshipRequest;
-use App\Http\Requests\Sponsorships\PauseSponsorshipRequest;
 use App\Http\Requests\Sponsorships\StoreSponsorshipRequest;
 use App\Models\AgeBracket;
 use App\Models\Orphan;
@@ -35,7 +35,7 @@ class SponsorshipController extends Controller
                 'rate:id,age_bracket_id,total_amount,orphan_share,association_share,effective_from,effective_to',
                 'overrideApprover:id,name',
             ])
-            ->when(in_array($status, ['active', 'paused', 'ended'], true), fn ($q) => $q->where('status', $status))
+            ->when(in_array($status, ['active', 'ended'], true), fn ($q) => $q->where('status', $status))
             ->when(in_array($type, ['private', 'general'], true), fn ($q) => $q->where('sponsorship_type', $type))
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($sub) use ($search) {
@@ -75,6 +75,8 @@ class SponsorshipController extends Controller
             'duration_label' => $s->duration_label,
             'start_date' => $s->start_date?->format('Y-m-d'),
             'end_date' => $s->end_date?->format('Y-m-d'),
+            'start_billing_year' => $s->start_billing_year,
+            'start_billing_month' => $s->start_billing_month,
             'status' => $s->status,
             'end_reason' => $s->end_reason,
             'overlap_override_by' => $s->overlap_override_by,
@@ -87,13 +89,14 @@ class SponsorshipController extends Controller
             ->where('benefit_status', '!=', 'terminated')
             ->orderBy('full_name')
             ->limit(100)
-            ->get(['id', 'orphan_code', 'full_name', 'gender', 'birth_date'])
+            ->get(['id', 'orphan_code', 'full_name', 'gender', 'birth_date', 'benefit_start_date'])
             ->map(fn (Orphan $o) => [
                 'id' => $o->id,
                 'orphan_code' => $o->orphan_code,
                 'full_name' => $o->full_name,
                 'gender' => $o->gender,
                 'age' => $o->age,
+                'benefit_start_date' => $o->benefit_start_date?->format('Y-m-d'),
             ])->values()->all();
 
         $sponsors = Sponsor::query()
@@ -154,29 +157,22 @@ class SponsorshipController extends Controller
         return back()->with('success', 'تم تسجيل عقد الكفالة بنجاح.');
     }
 
-    public function pause(PauseSponsorshipRequest $request, Sponsorship $sponsorship, SponsorshipService $service): RedirectResponse
-    {
-        $service->pause(
+    public function completeFirstBillingMonth(
+        CompleteFirstBillingMonthRequest $request,
+        Sponsorship $sponsorship,
+        SponsorshipService $service,
+    ): RedirectResponse {
+        $validated = $request->validated();
+
+        $service->completeFirstBillingMonth(
             sponsorship: $sponsorship,
-            reason: $request->validated()['reason'],
+            year: (int) $validated['start_billing_year'],
+            month: (int) $validated['start_billing_month'],
             actor: $request->user(),
             ipAddress: $request->ip(),
         );
 
-        return back()->with('success', 'تم إيقاف الكفالة مؤقتاً.');
-    }
-
-    public function resume(Request $request, Sponsorship $sponsorship, SponsorshipService $service): RedirectResponse
-    {
-        Gate::authorize('update', $sponsorship);
-
-        $service->resume(
-            sponsorship: $sponsorship,
-            actor: $request->user(),
-            ipAddress: $request->ip(),
-        );
-
-        return back()->with('success', 'تم استئناف الكفالة بنجاح.');
+        return back()->with('success', 'تم استكمال أول شهر فوترة بنجاح.');
     }
 
     public function end(EndSponsorshipRequest $request, Sponsorship $sponsorship, SponsorshipService $service): RedirectResponse

@@ -127,12 +127,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/sponsorships', [SponsorshipController::class, 'store'])
         ->middleware('permission:sponsorships.create')
         ->name('sponsorships.store');
-    Route::post('/sponsorships/{sponsorship}/pause', [SponsorshipController::class, 'pause'])
+    Route::patch('/sponsorships/{sponsorship}/first-billing-month', [SponsorshipController::class, 'completeFirstBillingMonth'])
         ->middleware('permission:sponsorships.update')
-        ->name('sponsorships.pause');
-    Route::post('/sponsorships/{sponsorship}/resume', [SponsorshipController::class, 'resume'])
-        ->middleware('permission:sponsorships.update')
-        ->name('sponsorships.resume');
+        ->name('sponsorships.complete-first-billing-month');
     Route::post('/sponsorships/{sponsorship}/end', [SponsorshipController::class, 'end'])
         ->middleware('permission:sponsorships.update')
         ->name('sponsorships.end');

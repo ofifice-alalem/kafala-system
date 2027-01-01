@@ -10,7 +10,7 @@ use App\Models\SponsorshipRate;
 use App\Models\User;
 use App\Support\AuditLogger;
 use Carbon\CarbonImmutable;
-use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -18,203 +18,180 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 class SponsorshipService
 {
     /**
-     * Atomically create a sponsorship with orphan-first locking, eligibility checks,
-     * approved-rate effective-window validation, overlap guard (HTTP 409), B5 paused
-     * termination, and B6 orphan status synchronization.
+     * Atomically create a sponsorship with orphan-first locking, single-active-sponsorship
+     * enforcement (HTTP 409), D1 first-billing-month validation, D4 initial YYYY-MM-01
+     * snapshot evaluation, and D3 orphan status synchronization.
      *
      * @param  array<string, mixed>  $data
      */
     public function create(array $data, User $actor, ?string $ipAddress = null): Sponsorship
     {
-        return DB::transaction(function () use ($data, $actor, $ipAddress): Sponsorship {
-            // Consistent lock order: parent orphan row FIRST.
-            $orphan = Orphan::query()
-                ->whereKey((int) $data['orphan_id'])
-                ->lockForUpdate()
-                ->firstOrFail();
+        try {
+            return DB::transaction(function () use ($data, $actor, $ipAddress): Sponsorship {
+                // Consistent lock order: parent orphan row FIRST.
+                $orphan = Orphan::query()
+                    ->whereKey((int) $data['orphan_id'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            if ($orphan->benefit_status === 'terminated') {
-                throw ValidationException::withMessages([
-                    'orphan_id' => 'لا يمكن إنشاء كفالة ليتيم منتهية استفادته.',
-                ]);
-            }
-
-            $sponsor = Sponsor::query()
-                ->whereKey((int) $data['sponsor_id'])
-                ->firstOrFail();
-
-            if ($sponsor->status !== 'active') {
-                throw ValidationException::withMessages([
-                    'sponsor_id' => 'لا يمكن ربط كفالة بكفيل غير نشط.',
-                ]);
-            }
-
-            $bracket = AgeBracket::query()
-                ->whereKey((int) $data['age_bracket_id'])
-                ->firstOrFail();
-
-            if (! $bracket->is_active) {
-                throw ValidationException::withMessages([
-                    'age_bracket_id' => 'الفئة العمرية المحددة غير نشطة.',
-                ]);
-            }
-
-            if ($bracket->gender_scope !== 'all' && $bracket->gender_scope !== $orphan->gender) {
-                throw ValidationException::withMessages([
-                    'age_bracket_id' => 'الفئة العمرية لا تتوافق مع جنس اليتيم.',
-                ]);
-            }
-
-            $orphanAge = $orphan->age;
-            if ($orphanAge !== null) {
-                if ($orphanAge < $bracket->min_age_years || ($bracket->max_age_years !== null && $orphanAge > $bracket->max_age_years)) {
+                if ($orphan->benefit_status === 'terminated') {
                     throw ValidationException::withMessages([
-                        'age_bracket_id' => 'عمر اليتيم خارج نطاق الفئة العمرية المحددة.',
+                        'orphan_id' => 'لا يمكن إنشاء كفالة ليتيم منتهية استفادته.',
                     ]);
                 }
-            }
 
-            $rate = SponsorshipRate::query()
-                ->whereKey((int) $data['sponsorship_rate_id'])
-                ->firstOrFail();
+                $sponsor = Sponsor::query()
+                    ->whereKey((int) $data['sponsor_id'])
+                    ->firstOrFail();
 
-            if (! $rate->isApproved()) {
-                throw ValidationException::withMessages([
-                    'sponsorship_rate_id' => 'لا يمكن استخدام تسعيرة غير معتمدة.',
-                ]);
-            }
+                if ($sponsor->status !== 'active') {
+                    throw ValidationException::withMessages([
+                        'sponsor_id' => 'لا يمكن ربط كفالة بكفيل غير نشط.',
+                    ]);
+                }
 
-            if ($rate->age_bracket_id !== $bracket->id) {
-                throw ValidationException::withMessages([
-                    'sponsorship_rate_id' => 'التسعيرة المحددة لا تتبع الفئة العمرية المختارة.',
-                ]);
-            }
+                $startBillingYear = (int) $data['start_billing_year'];
+                $startBillingMonth = (int) $data['start_billing_month'];
+                $billingMonthStart = CarbonImmutable::create($startBillingYear, $startBillingMonth, 1)->startOfDay();
 
-            $startDate = CarbonImmutable::parse((string) $data['start_date'])->startOfDay();
-            $endDate = isset($data['end_date']) && $data['end_date'] !== ''
-                ? CarbonImmutable::parse((string) $data['end_date'])->startOfDay()
-                : null;
+                // D1: Minimum first billing month is the calendar month containing benefit_start_date.
+                $this->validateFirstBillingMonthAgainstBenefitStart($orphan, $startBillingYear, $startBillingMonth);
 
-            if ($endDate !== null && $endDate->lessThan($startDate)) {
-                throw ValidationException::withMessages([
-                    'end_date' => 'تاريخ نهاية الكفالة لا يمكن أن يسبق تاريخ البداية.',
-                ]);
-            }
+                // D1: Must be strictly after the latest active allocated month in receipt_items.
+                $latestAllocated = DB::table('receipt_items')
+                    ->where('orphan_id', $orphan->id)
+                    ->where('is_active', 1)
+                    ->orderByDesc('billing_year')
+                    ->orderByDesc('billing_month')
+                    ->first(['billing_year', 'billing_month']);
 
-            $rateFrom = CarbonImmutable::parse($rate->effective_from->format('Y-m-d'))->startOfDay();
-            $rateTo = $rate->effective_to !== null
-                ? CarbonImmutable::parse($rate->effective_to->format('Y-m-d'))->startOfDay()
-                : null;
+                if ($latestAllocated !== null) {
+                    $selectedKey = $this->periodKey($startBillingYear, $startBillingMonth);
+                    $lastKey = $this->periodKey((int) $latestAllocated->billing_year, (int) $latestAllocated->billing_month);
 
-            if ($startDate->lessThan($rateFrom) || ($rateTo !== null && $startDate->greaterThan($rateTo))) {
-                throw ValidationException::withMessages([
-                    'sponsorship_rate_id' => 'تاريخ بداية الكفالة يقع خارج فترة سريان التسعيرة المعتمدة.',
-                ]);
-            }
+                    if ($selectedKey <= $lastKey) {
+                        $lastLabel = sprintf('%04d-%02d', (int) $latestAllocated->billing_year, (int) $latestAllocated->billing_month);
 
-            // Lock all active & paused sponsorships for this orphan after locking the orphan row.
-            $existingActive = Sponsorship::query()
-                ->where('orphan_id', $orphan->id)
-                ->where('status', 'active')
-                ->lockForUpdate()
-                ->get();
+                        throw ValidationException::withMessages([
+                            'start_billing_month' => "أول شهر فوترة يجب أن يكون بعد آخر شهر مغطى سابقاً ({$lastLabel}).",
+                        ]);
+                    }
+                }
 
-            $overlappingIds = $existingActive
-                ->filter(fn (Sponsorship $existing) => $this->rangesOverlap(
-                    $startDate,
-                    $endDate,
-                    CarbonImmutable::parse($existing->start_date->format('Y-m-d'))->startOfDay(),
-                    $existing->end_date ? CarbonImmutable::parse($existing->end_date->format('Y-m-d'))->startOfDay() : null,
-                ))
-                ->pluck('id')
-                ->values()
-                ->all();
+                $bracket = AgeBracket::query()
+                    ->whereKey((int) $data['age_bracket_id'])
+                    ->firstOrFail();
 
-            $overrideBy = null;
-            $rawNotes = trim((string) ($data['notes'] ?? ''));
+                if (! $bracket->is_active) {
+                    throw ValidationException::withMessages([
+                        'age_bracket_id' => 'الفئة العمرية المحددة غير نشطة.',
+                    ]);
+                }
 
-            if ($overlappingIds !== []) {
-                $wantsOverride = (bool) ($data['override_overlap'] ?? false);
+                if ($bracket->gender_scope !== 'all' && $bracket->gender_scope !== $orphan->gender) {
+                    throw ValidationException::withMessages([
+                        'age_bracket_id' => 'الفئة العمرية لا تتوافق مع جنس اليتيم.',
+                    ]);
+                }
 
-                if (! $wantsOverride) {
+                // D4 (initial contract snapshot only): evaluate orphan age as of YYYY-MM-01.
+                if ($orphan->birth_date !== null) {
+                    $birthDate = CarbonImmutable::parse($orphan->birth_date->format('Y-m-d'))->startOfDay();
+
+                    if ($billingMonthStart->lessThan($birthDate)) {
+                        throw ValidationException::withMessages([
+                            'start_billing_month' => 'أول شهر فوترة لا يمكن أن يسبق تاريخ ميلاد اليتيم.',
+                        ]);
+                    }
+
+                    $orphanAgeAtBillingStart = (int) $birthDate->diffInYears($billingMonthStart);
+
+                    if ($orphanAgeAtBillingStart < $bracket->min_age_years || ($bracket->max_age_years !== null && $orphanAgeAtBillingStart > $bracket->max_age_years)) {
+                        throw ValidationException::withMessages([
+                            'age_bracket_id' => 'عمر اليتيم في بداية أول شهر فوترة خارج نطاق الفئة العمرية المحددة.',
+                        ]);
+                    }
+                }
+
+                $rate = SponsorshipRate::query()
+                    ->whereKey((int) $data['sponsorship_rate_id'])
+                    ->firstOrFail();
+
+                if (! $rate->isApproved()) {
+                    throw ValidationException::withMessages([
+                        'sponsorship_rate_id' => 'لا يمكن استخدام تسعيرة غير معتمدة.',
+                    ]);
+                }
+
+                if ($rate->age_bracket_id !== $bracket->id) {
+                    throw ValidationException::withMessages([
+                        'sponsorship_rate_id' => 'التسعيرة المحددة لا تتبع الفئة العمرية المختارة.',
+                    ]);
+                }
+
+                $startDate = CarbonImmutable::parse((string) $data['start_date'])->startOfDay();
+                $endDate = isset($data['end_date']) && $data['end_date'] !== ''
+                    ? CarbonImmutable::parse((string) $data['end_date'])->startOfDay()
+                    : null;
+
+                if ($endDate !== null && $endDate->lessThan($startDate)) {
+                    throw ValidationException::withMessages([
+                        'end_date' => 'تاريخ نهاية الكفالة لا يمكن أن يسبق تاريخ البداية.',
+                    ]);
+                }
+
+                // D4 (initial contract snapshot only): validate approved rate window against YYYY-MM-01.
+                $rateFrom = CarbonImmutable::parse($rate->effective_from->format('Y-m-d'))->startOfDay();
+                $rateTo = $rate->effective_to !== null
+                    ? CarbonImmutable::parse($rate->effective_to->format('Y-m-d'))->startOfDay()
+                    : null;
+
+                if ($billingMonthStart->lessThan($rateFrom) || ($rateTo !== null && $billingMonthStart->greaterThan($rateTo))) {
+                    throw ValidationException::withMessages([
+                        'sponsorship_rate_id' => 'أول شهر فوترة يقع خارج فترة سريان التسعيرة المعتمدة.',
+                    ]);
+                }
+
+                // BR-05: Strict single active sponsorship per orphan (no override permitted).
+                $hasActiveSponsorship = Sponsorship::query()
+                    ->where('orphan_id', $orphan->id)
+                    ->where('status', 'active')
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($hasActiveSponsorship) {
                     throw new HttpException(
                         409,
-                        'يوجد تداخل زمني مع كفالة نشطة أخرى لنفس اليتيم.',
+                        'لا يمكن إنشاء كفالة جديدة لوجود كفالة نشطة قائمة لنفس اليتيم. يجب إنهاء الكفالة الحالية أولاً.',
                     );
                 }
 
-                if (! $actor->hasPermission('sponsorships.override')) {
-                    throw new AuthorizationException('غير مصرح لك بتجاوز تداخل الكفالات.');
-                }
+                $rawNotes = trim((string) ($data['notes'] ?? ''));
 
-                if ($rawNotes === '') {
-                    throw ValidationException::withMessages([
-                        'notes' => 'سبب تجاوز التداخل إلزامي عند تفعيل التجاوز.',
-                    ]);
-                }
-
-                $overrideBy = $actor->id;
-            }
-
-            // B5: Permanently end all older paused sponsorships for this orphan inside the same transaction.
-            $pausedContracts = Sponsorship::query()
-                ->where('orphan_id', $orphan->id)
-                ->where('status', 'paused')
-                ->lockForUpdate()
-                ->get();
-
-            foreach ($pausedContracts as $paused) {
-                $pausedStart = CarbonImmutable::parse($paused->start_date->format('Y-m-d'))->startOfDay();
-                $autoEnd = $startDate->greaterThan($pausedStart)
-                    ? $startDate->subDay()
-                    : $pausedStart;
-
-                $reason = 'إنهاء تلقائي بسبب إنشاء كفالة جديدة.';
-                $oldValues = $paused->only(['status', 'end_date', 'end_reason', 'notes']);
-
-                $paused->forceFill([
-                    'status' => 'ended',
-                    'end_date' => $autoEnd->format('Y-m-d'),
-                    'end_reason' => $reason,
-                    'notes' => $this->appendNote($paused->notes, $reason),
-                ])->save();
+                $sponsorship = Sponsorship::create([
+                    'orphan_id' => $orphan->id,
+                    'sponsor_id' => $sponsor->id,
+                    'age_bracket_id' => $bracket->id,
+                    'sponsorship_rate_id' => $rate->id,
+                    'sponsorship_type' => $data['sponsorship_type'],
+                    'duration_label' => $data['duration_label'] ?? null,
+                    'legacy_serial' => $data['legacy_serial'] ?? null,
+                    'start_date' => $startDate->format('Y-m-d'),
+                    'end_date' => $endDate?->format('Y-m-d'),
+                    'start_billing_year' => $startBillingYear,
+                    'start_billing_month' => $startBillingMonth,
+                    'status' => 'active',
+                    'end_reason' => null,
+                    'created_by' => $actor->id,
+                    'notes' => $rawNotes !== '' ? $rawNotes : null,
+                ]);
 
                 AuditLogger::log(
-                    action: 'sponsorship.ended',
+                    action: 'sponsorship.created',
                     entityType: 'sponsorship',
-                    entityId: $paused->id,
-                    oldValues: $oldValues,
-                    newValues: $paused->only(['status', 'end_date', 'end_reason', 'notes']),
-                    reason: $reason,
-                    userId: $actor->id,
-                    ipAddress: $ipAddress,
-                );
-            }
-
-            $sponsorship = Sponsorship::create([
-                'orphan_id' => $orphan->id,
-                'sponsor_id' => $sponsor->id,
-                'age_bracket_id' => $bracket->id,
-                'sponsorship_rate_id' => $rate->id,
-                'sponsorship_type' => $data['sponsorship_type'],
-                'duration_label' => $data['duration_label'] ?? null,
-                'legacy_serial' => $data['legacy_serial'] ?? null,
-                'start_date' => $startDate->format('Y-m-d'),
-                'end_date' => $endDate?->format('Y-m-d'),
-                'status' => 'active',
-                'end_reason' => null,
-                'overlap_override_by' => $overrideBy,
-                'created_by' => $actor->id,
-                'notes' => $rawNotes !== '' ? $rawNotes : null,
-            ]);
-
-            AuditLogger::log(
-                action: $overrideBy !== null ? 'sponsorship.created_with_override' : 'sponsorship.created',
-                entityType: 'sponsorship',
-                entityId: $sponsorship->id,
-                oldValues: null,
-                newValues: array_merge(
-                    $sponsorship->only([
+                    entityId: $sponsorship->id,
+                    oldValues: null,
+                    newValues: $sponsorship->only([
                         'orphan_id',
                         'sponsor_id',
                         'age_bracket_id',
@@ -223,27 +200,48 @@ class SponsorshipService
                         'duration_label',
                         'start_date',
                         'end_date',
+                        'start_billing_year',
+                        'start_billing_month',
                         'status',
-                        'overlap_override_by',
                         'created_by',
                         'notes',
                     ]),
-                    $overlappingIds !== [] ? ['overlapping_sponsorship_ids' => $overlappingIds] : [],
-                ),
-                reason: $overrideBy !== null ? $rawNotes : null,
-                userId: $actor->id,
-                ipAddress: $ipAddress,
-            );
+                    reason: null,
+                    userId: $actor->id,
+                    ipAddress: $ipAddress,
+                );
 
-            $this->syncOrphanStatus($orphan);
+                $this->syncOrphanStatus($orphan);
 
-            return $sponsorship;
-        });
+                return $sponsorship;
+            });
+        } catch (QueryException $e) {
+            if ($this->isOneActivePerOrphanViolation($e)) {
+                throw new HttpException(
+                    409,
+                    'لا يمكن إنشاء كفالة جديدة لوجود كفالة نشطة قائمة لنفس اليتيم. يجب إنهاء الكفالة الحالية أولاً.',
+                    $e,
+                );
+            }
+
+            throw $e;
+        }
     }
 
-    public function pause(Sponsorship $sponsorship, string $reason, User $actor, ?string $ipAddress = null): Sponsorship
-    {
-        return DB::transaction(function () use ($sponsorship, $reason, $actor, $ipAddress): Sponsorship {
+    /**
+     * R-MAJ-2: Explicitly complete NULL first-billing-month fields on a legacy sponsorship
+     * (active or ended). Immutable once populated (HTTP 409). Never mutates age_bracket_id,
+     * sponsorship_rate_id, or status.
+     */
+    public function completeFirstBillingMonth(
+        Sponsorship $sponsorship,
+        int $year,
+        int $month,
+        User $actor,
+        ?string $ipAddress = null,
+    ): Sponsorship {
+        return DB::transaction(function () use ($sponsorship, $year, $month, $actor, $ipAddress): Sponsorship {
+            // Consistent lock order: parent orphan row FIRST, then sponsorship row.
             $orphan = Orphan::query()
                 ->whereKey($sponsorship->orphan_id)
                 ->lockForUpdate()
@@ -254,107 +252,75 @@ class SponsorshipService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($locked->status !== 'active') {
-                throw ValidationException::withMessages([
-                    'status' => 'لا يمكن إيقاف إلا كفالة نشطة.',
-                ]);
+            if ($locked->start_billing_year !== null || $locked->start_billing_month !== null) {
+                throw new HttpException(
+                    409,
+                    'أول شهر فوترة مكتمل مسبقاً لهذا العقد ولا يمكن تعديله.',
+                );
             }
 
-            $oldValues = $locked->only(['status', 'notes']);
+            // D1: Minimum first billing month is the calendar month containing benefit_start_date.
+            $this->validateFirstBillingMonthAgainstBenefitStart($orphan, $year, $month);
+
+            $selectedKey = $this->periodKey($year, $month);
+
+            // Check other sponsorships for the same orphan: selected month must be strictly after their latest active allocated month.
+            $latestOtherAllocated = DB::table('receipt_items')
+                ->where('orphan_id', $orphan->id)
+                ->where('sponsorship_id', '!=', $locked->id)
+                ->where('is_active', 1)
+                ->orderByDesc('billing_year')
+                ->orderByDesc('billing_month')
+                ->first(['billing_year', 'billing_month']);
+
+            if ($latestOtherAllocated !== null) {
+                $otherLastKey = $this->periodKey((int) $latestOtherAllocated->billing_year, (int) $latestOtherAllocated->billing_month);
+
+                if ($selectedKey <= $otherLastKey) {
+                    $lastLabel = sprintf('%04d-%02d', (int) $latestOtherAllocated->billing_year, (int) $latestOtherAllocated->billing_month);
+
+                    throw ValidationException::withMessages([
+                        'start_billing_month' => "أول شهر فوترة يجب أن يكون بعد آخر شهر مغطى في كفالة سابقة ({$lastLabel}).",
+                    ]);
+                }
+            }
+
+            // Check this sponsorship's own active allocations: selected month must be <= earliest active allocated month (if any).
+            $earliestOwnAllocated = DB::table('receipt_items')
+                ->where('sponsorship_id', $locked->id)
+                ->where('is_active', 1)
+                ->orderBy('billing_year')
+                ->orderBy('billing_month')
+                ->first(['billing_year', 'billing_month']);
+
+            if ($earliestOwnAllocated !== null) {
+                $ownEarliestKey = $this->periodKey((int) $earliestOwnAllocated->billing_year, (int) $earliestOwnAllocated->billing_month);
+
+                if ($selectedKey > $ownEarliestKey) {
+                    $earliestLabel = sprintf('%04d-%02d', (int) $earliestOwnAllocated->billing_year, (int) $earliestOwnAllocated->billing_month);
+
+                    throw ValidationException::withMessages([
+                        'start_billing_month' => "أول شهر فوترة يتعارض مع أقدم شهر مخصص لهذا العقد ({$earliestLabel}).",
+                    ]);
+                }
+            }
+
+            $oldValues = $locked->only(['start_billing_year', 'start_billing_month']);
+
             $locked->forceFill([
-                'status' => 'paused',
-                'notes' => $this->appendNote($locked->notes, "إيقاف مؤقت: {$reason}"),
+                'start_billing_year' => $year,
+                'start_billing_month' => $month,
             ])->save();
 
             AuditLogger::log(
-                action: 'sponsorship.paused',
+                action: 'sponsorship.first_billing_month_completed',
                 entityType: 'sponsorship',
                 entityId: $locked->id,
                 oldValues: $oldValues,
-                newValues: $locked->only(['status', 'notes']),
-                reason: $reason,
+                newValues: $locked->only(['start_billing_year', 'start_billing_month']),
                 userId: $actor->id,
                 ipAddress: $ipAddress,
             );
-
-            $this->syncOrphanStatus($orphan);
-
-            return $locked;
-        });
-    }
-
-    public function resume(Sponsorship $sponsorship, User $actor, ?string $ipAddress = null): Sponsorship
-    {
-        return DB::transaction(function () use ($sponsorship, $actor, $ipAddress): Sponsorship {
-            $orphan = Orphan::query()
-                ->whereKey($sponsorship->orphan_id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $locked = Sponsorship::query()
-                ->whereKey($sponsorship->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($locked->status !== 'paused') {
-                throw ValidationException::withMessages([
-                    'status' => 'لا يمكن استئناف إلا كفالة موقوفة مؤقتاً؛ الكفالة المنتهية لا تُستأنف أبداً.',
-                ]);
-            }
-
-            // B5: Block resume if any newer sponsorship exists for this orphan.
-            $hasNewer = Sponsorship::query()
-                ->where('orphan_id', $orphan->id)
-                ->whereKeyNot($locked->id)
-                ->where(function ($q) use ($locked): void {
-                    $q->where('created_at', '>', $locked->created_at)
-                        ->orWhere(function ($sub) use ($locked): void {
-                            $sub->where('id', '>', $locked->id);
-                        });
-                })
-                ->lockForUpdate()
-                ->exists();
-
-            if ($hasNewer) {
-                throw ValidationException::withMessages([
-                    'status' => 'لا يمكن استئناف هذه الكفالة لوجود كفالة أحدث لنفس اليتيم.',
-                ]);
-            }
-
-            $lockedStart = CarbonImmutable::parse($locked->start_date->format('Y-m-d'))->startOfDay();
-            $lockedEnd = $locked->end_date ? CarbonImmutable::parse($locked->end_date->format('Y-m-d'))->startOfDay() : null;
-
-            $hasOverlap = Sponsorship::query()
-                ->where('orphan_id', $orphan->id)
-                ->where('status', 'active')
-                ->whereKeyNot($locked->id)
-                ->lockForUpdate()
-                ->get()
-                ->contains(fn (Sponsorship $active) => $this->rangesOverlap(
-                    $lockedStart,
-                    $lockedEnd,
-                    CarbonImmutable::parse($active->start_date->format('Y-m-d'))->startOfDay(),
-                    $active->end_date ? CarbonImmutable::parse($active->end_date->format('Y-m-d'))->startOfDay() : null,
-                ));
-
-            if ($hasOverlap) {
-                throw new HttpException(409, 'لا يمكن استئناف الكفالة بسبب تداخلها مع كفالة نشطة أخرى.');
-            }
-
-            $oldValues = $locked->only(['status']);
-            $locked->forceFill(['status' => 'active'])->save();
-
-            AuditLogger::log(
-                action: 'sponsorship.resumed',
-                entityType: 'sponsorship',
-                entityId: $locked->id,
-                oldValues: $oldValues,
-                newValues: $locked->only(['status']),
-                userId: $actor->id,
-                ipAddress: $ipAddress,
-            );
-
-            $this->syncOrphanStatus($orphan);
 
             return $locked;
         });
@@ -414,9 +380,9 @@ class SponsorshipService
     }
 
     /**
-     * B6: Derive orphan sponsorship_status using strict priority:
-     * active ('sponsored') > paused ('paused') > ended ('ended') > 'unsponsored'.
-     * Deterministic current_age_bracket_id from latest remaining active sponsorship.
+     * D3: Derive orphan sponsorship_status using strict priority:
+     * active ('sponsored') > ended ('ended') > 'unsponsored'.
+     * Deterministic current_age_bracket_id from the active sponsorship.
      */
     private function syncOrphanStatus(Orphan $orphan): void
     {
@@ -436,12 +402,6 @@ class SponsorshipService
             return;
         }
 
-        if ($contracts->contains('status', 'paused')) {
-            $orphan->forceFill(['sponsorship_status' => 'paused'])->save();
-
-            return;
-        }
-
         if ($contracts->contains('status', 'ended')) {
             $orphan->forceFill(['sponsorship_status' => 'ended'])->save();
 
@@ -451,16 +411,51 @@ class SponsorshipService
         $orphan->forceFill(['sponsorship_status' => 'unsponsored'])->save();
     }
 
-    private function rangesOverlap(
-        CarbonImmutable $aStart,
-        ?CarbonImmutable $aEnd,
-        CarbonImmutable $bStart,
-        ?CarbonImmutable $bEnd,
-    ): bool {
-        $aCoversBStart = $aEnd === null || ! $aEnd->lessThan($bStart);
-        $bCoversAStart = $bEnd === null || ! $bEnd->lessThan($aStart);
+    private function validateFirstBillingMonthAgainstBenefitStart(Orphan $orphan, int $year, int $month): void
+    {
+        if ($orphan->benefit_start_date === null) {
+            throw ValidationException::withMessages([
+                'start_billing_month' => 'تاريخ بداية استفادة اليتيم غير محدد، لا يمكن التحقق من أول شهر فوترة.',
+            ]);
+        }
 
-        return $aCoversBStart && $bCoversAStart;
+        $benefitYear = (int) $orphan->benefit_start_date->year;
+        $benefitMonth = (int) $orphan->benefit_start_date->month;
+
+        if ($this->periodKey($year, $month) < $this->periodKey($benefitYear, $benefitMonth)) {
+            $benefitLabel = sprintf('%04d-%02d', $benefitYear, $benefitMonth);
+
+            throw ValidationException::withMessages([
+                'start_billing_month' => "أول شهر فوترة لا يمكن أن يسبق شهر بداية استفادة اليتيم ({$benefitLabel}).",
+            ]);
+        }
+    }
+
+    private function isOneActivePerOrphanViolation(QueryException $exception): bool
+    {
+        $driverCode = $exception->errorInfo[1] ?? null;
+        $message = $exception->getMessage();
+
+        // MariaDB / MySQL duplicate key error 1062 referencing sponsorships_one_active_per_orphan.
+        if ($driverCode === 1062 && str_contains($message, 'sponsorships_one_active_per_orphan')) {
+            return true;
+        }
+
+        // SQLite constraint error 19 (SQLITE_CONSTRAINT) or 2067 (SQLITE_CONSTRAINT_UNIQUE)
+        // specifically referencing sponsorships.orphan_id and sponsorships.active_sponsorship_key.
+        if (
+            in_array($driverCode, [19, 2067], true)
+            && str_contains($message, 'UNIQUE constraint failed: sponsorships.orphan_id, sponsorships.active_sponsorship_key')
+        ) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private function periodKey(int $year, int $month): int
+    {
+        return ($year * 100) + $month;
     }
 
     private function appendNote(?string $existing, string $entry): string

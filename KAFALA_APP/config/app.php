@@ -69,6 +69,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Business Timezone Configuration
+    |--------------------------------------------------------------------------
+    |
+    | Business calendar-month calculations (billing months, current month
+    | eligibility) use this timezone while database timestamps remain in UTC.
+    |
+    */
+
+    'business_timezone' => env('APP_TIMEZONE', 'Africa/Tripoli'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------
     |

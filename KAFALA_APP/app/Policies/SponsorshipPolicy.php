@@ -27,11 +27,6 @@ class SponsorshipPolicy
         return $user->hasPermission('sponsorships.update');
     }
 
-    public function override(User $user): bool
-    {
-        return $user->hasPermission('sponsorships.override');
-    }
-
     public function delete(User $user, Sponsorship $sponsorship): bool
     {
         return false;

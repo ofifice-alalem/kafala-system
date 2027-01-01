@@ -32,7 +32,7 @@ class StoreOrphanRequest extends FormRequest
             'birth_order' => ['nullable', 'integer', 'min:1', 'max:255'],
             'benefit_status' => ['nullable', Rule::in(['active', 'paused'])],
             'benefit_start_date' => ['required', 'date'],
-            'sponsorship_status' => ['nullable', Rule::in(['sponsored', 'unsponsored', 'paused', 'ended'])],
+            'sponsorship_status' => ['nullable', Rule::in(['sponsored', 'unsponsored', 'ended'])],
             'exception_notes' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
         ];

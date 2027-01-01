@@ -90,6 +90,8 @@ class SponsorController extends Controller
                 'duration_label' => $s->duration_label,
                 'start_date' => $s->start_date?->format('Y-m-d'),
                 'end_date' => $s->end_date?->format('Y-m-d'),
+                'start_billing_year' => $s->start_billing_year,
+                'start_billing_month' => $s->start_billing_month,
                 'status' => $s->status,
                 'end_reason' => $s->end_reason,
                 'notes' => $s->notes,

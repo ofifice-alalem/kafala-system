@@ -18,9 +18,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'legacy_serial',
     'start_date',
     'end_date',
+    'start_billing_year',
+    'start_billing_month',
     'status',
     'end_reason',
-    'overlap_override_by',
     'created_by',
     'notes',
 ])]
@@ -38,6 +39,8 @@ class Sponsorship extends Model
             'legacy_serial' => 'integer',
             'start_date' => 'date',
             'end_date' => 'date',
+            'start_billing_year' => 'integer',
+            'start_billing_month' => 'integer',
         ];
     }
 

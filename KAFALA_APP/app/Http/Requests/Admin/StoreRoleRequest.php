@@ -40,7 +40,6 @@ class StoreRoleRequest extends FormRequest
         'sponsorships.view',
         'sponsorships.create',
         'sponsorships.update',
-        'sponsorships.override',
         'alerts.view',
         'alerts.manage',
     ];

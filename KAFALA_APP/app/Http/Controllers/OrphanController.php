@@ -36,7 +36,7 @@ class OrphanController extends Controller
                 'currentGuardian:id,orphan_id,full_name,relationship,phone,effective_from,is_current',
             ])
             ->when(in_array($benefitStatus, ['active', 'paused', 'terminated'], true), fn ($q) => $q->where('benefit_status', $benefitStatus))
-            ->when(in_array($sponsorshipStatus, ['sponsored', 'unsponsored', 'paused', 'ended'], true), fn ($q) => $q->where('sponsorship_status', $sponsorshipStatus))
+            ->when(in_array($sponsorshipStatus, ['sponsored', 'unsponsored', 'ended'], true), fn ($q) => $q->where('sponsorship_status', $sponsorshipStatus))
             ->when(
                 in_array($orphanType, ['father_deceased', 'both_parents_deceased'], true),
                 fn ($q) => $q->whereHas('family', fn ($familyQuery) => $familyQuery->where('orphan_type', $orphanType))
@@ -146,6 +146,8 @@ class OrphanController extends Controller
                 'duration_label' => $s->duration_label,
                 'start_date' => $s->start_date?->format('Y-m-d'),
                 'end_date' => $s->end_date?->format('Y-m-d'),
+                'start_billing_year' => $s->start_billing_year,
+                'start_billing_month' => $s->start_billing_month,
                 'status' => $s->status,
                 'end_reason' => $s->end_reason,
                 'notes' => $s->notes,
