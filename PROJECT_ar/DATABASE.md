@@ -646,7 +646,7 @@
 
 **قواعد الحجز المعلّق (`C-1`, `BR-32`) وترتيب القفل (`BR-34`):**
 - معادلة `SponsorAccountBalance`: `ledger_balance = SUM(credit) - SUM(debit)`، `pending_reserved = SUM(amount WHERE status='pending')`، **`available_to_spend = ledger_balance - pending_reserved`**.
-- `pending`: يحجز كامل المبلغ فوراً دون أي حركة في دفتر الكفيل أو الخزنة؛ يمنع تخصيصه أو رده أو التبرع به أو عكس إيداع يمسّه. الإلغاء (`cancelled`) يحرر الحجز مرة واحدة (بلا حركة مالية)، والتنفيذ (`executed`) يستهلك الحجز مرة واحدة.
+- `pending`: يحجز كامل المبلغ فوراً (`disposition_type = 'pending'`) دون أي حركة في دفتر الكفيل أو الخزنة؛ يمنع تخصيصه أو رده أو التبرع به أو عكس إيداع يمسّه، ولا يُفسَّر كموافقة على التبرع. الإلغاء (`cancelled`) يحرر الحجز مرة واحدة (بلا حركة مالية). التنفيذ (`executed` — `NM-1`) يحدّث **`disposition_type` إلى `'refund'` (بإلزامية `payment_method_id`) أو `'donation'` (بإلزامية `evidence_note`)** ويستهلك الحجز مرة واحدة ذرّياً مع قيد الدفتر والخزنة، وفشل التنفيذ يبقي الحجز سليماً.
 - عكس الاسترداد أو التبرع بعد تنفيذه (`executed`) **خارج نطاق v1**.
 - **ترتيب القفل الثابت داخل `DB::transaction()`:** (1) قفل `sponsors` (`lockForUpdate()`) أولاً ← (2) قفل `orphans` تصاعدياً بالـ `id` عند التخصيص ← (3) قفل السجل المستهدف ← التحقق من `available_to_spend` بـ BCMath بعد القفل.
 
