@@ -34,7 +34,7 @@
 - **R3 — No Sponsor Debts / Uncovered Months (`BR-27`, `BR-31`):** Missed payments never create sponsor receivables, orphan entitlements, or sponsorship termination. Uncovered months are displayed solely for operational awareness.
 - **R4 — One Active Sponsor, Full Months & Coverage Rules (`BR-05`, `BR-06`, `BR-07`, `D1`–`D3`):** Only `active` sponsorships belonging to the funding sponsor can be allocated to (zero cross-sponsor leakage). Full calendar months only (no proration).
   - **`D1` & Benefit-Period / Contract Floor (`M-3`):** Minimum selectable first billing month is the calendar month containing **`orphans.benefit_start_date`** (`sponsorships.start_date` does not independently restrict it). For any new allocation on an active sponsorship, the target month must satisfy **`(billing_year, billing_month) >= (sponsorship.start_billing_year, sponsorship.start_billing_month)`** and **`>= (benefit_start_date.year, benefit_start_date.month)`**. After a previous ended sponsorship, a new sponsorship may cover eligible uncovered months strictly after the previous sponsorship's last successfully allocated billing month—never re-allocating an already-allocated month or preceding `orphans.benefit_start_date`. If `orphans.benefit_status = 'terminated'`, eligible uncovered historical months **up to and including** the calendar month of `orphans.benefit_end_date` remain allocatable (`(billing_year, billing_month) <= (benefit_end_date.year, benefit_end_date.month)`), while any month after `benefit_end_date` (or any month if `benefit_end_date IS NULL`) is rejected (`422`); allocations are never permitted outside the orphan's benefit period.
-  - **`D2`:** Allocation is permitted **only** for the **current calendar month** (computed server-side via **`App\Support\BusinessTimezone`** [`BusinessTimezone::now()`], defaulting to `Africa/Tripoli` via `APP_TIMEZONE` while keeping `app.timezone = 'UTC'` for timestamp storage; browser timezone ignored) and **eligible uncovered past months**. **Future billing months are rejected server-side** (advance deposits remain in `sponsor_unallocated`).
+  - **`D2`:** *(SUPERSEDED by `AMENDMENT-2027-02` — see Phase 03 SPEC §9; text retained as historical record)* Allocation is permitted **only** for the **current calendar month** (computed server-side via **`App\Support\BusinessTimezone`** [`BusinessTimezone::now()`], defaulting to `Africa/Tripoli` via `APP_TIMEZONE` while keeping `app.timezone = 'UTC'` for timestamp storage; browser timezone ignored) and **eligible uncovered past months**. **Future billing months are rejected server-side** (advance deposits remain in `sponsor_unallocated`).
   - **`D3`:** Creating an active sponsorship immediately sets `orphans.sponsorship_status = 'sponsored'`, even when its selected first billing month is in the future.
   - **Last covered month** is strictly the latest `(billing_year, billing_month)` with an active row in `receipt_items` (`is_active = 1`) — never deposit, receipt, creation, or disbursement date. Ended sponsorships cannot be referenced for new allocations. Legacy sponsorships with `NULL` `start_billing_year`/`start_billing_month` must be explicitly completed via `PATCH /sponsorships/{sponsorship}/first-billing-month` before new allocations reference them (never inferred from `start_date`).
 - **R5 — Per-Month Historical Age-Bracket & Rate Resolution + Exact Arithmetic (`BR-09`, `BR-35`, `D4`, `R-MAJ-4`, `M-1`):** Independently for **EACH** individual billing month being allocated, evaluate the orphan's age on the **first day of that billing month (`YYYY-MM-01`)** to resolve the applicable `age_bracket` and approved `sponsorship_rates` version effective for that month—**never** reusing the initial contract snapshot (`sponsorships.age_bracket_id`/`sponsorship_rate_id`) across later months without recalculation, and never using current age, end-of-month age, deposit date, or allocation date. **Preserve the Phase 02 inclusive age-bracket rule** (`min_age_years <= age <= max_age_years`, with `max_age_years IS NULL` open-ended), require configured active brackets within the same gender scope to be **non-overlapping**, and **reject ambiguous multiple matching brackets (or zero matches) with `HTTP 422`** (never pick arbitrarily). *Example (non-overlapping ranges `0–5` and `6–12`):* An orphan turns 6 on `2027-04-15`: April allocation evaluates age on `2027-04-01` (= 5 → `0–5` bracket & April rate); May allocation evaluates age on `2027-05-01` (= 6 → `6–12` bracket & May rate). Store exact rate/share snapshots on every `receipt_items` line. Use `DECIMAL(12,2)` and BCMath string-based math exclusively (zero floats).
@@ -49,7 +49,7 @@
   - `phase_02_sponsors_sponsorships` (`DONE`) **PLUS** **Phase 02 Post-Closeout Corrective Amendment (`AMENDMENT-2027-01`: `P2-CORR-1`..`P2-CORR-3`)** — **COMPLETED & VERIFIED** (`27e02ff`, `eb7c2f6`, `ff631b8`, closeout `24161bf`; prerequisite **MET**).
 - **Owner-Approved M-4 Policies (`2027-01-01` — FINAL, integrated into `BR-07`, `BR-09`, `R4`, `R5`):**
   1. **`D1` — Minimum First Billing Month:** Calendar month containing `orphans.benefit_start_date` (`sponsorships.start_date` does not restrict it).
-  2. **`D2` — Future Billing Months:** Current calendar month (configured business timezone) and eligible past uncovered months **only**; future months rejected server-side (advance deposits allowed in `sponsor_unallocated`).
+  2. **`D2` — Future Billing Months:** *(SUPERSEDED by `AMENDMENT-2027-02` — see Phase 03 SPEC §9; text retained as historical record)* Current calendar month (configured business timezone) and eligible past uncovered months **only**; future months rejected server-side (advance deposits allowed in `sponsor_unallocated`).
   3. **`D3` — Sponsorship Status on Creation:** `orphans.sponsorship_status = 'sponsored'` immediately upon creating an `active` sponsorship, even if its first billing month is in the future.
   4. **`D4` — Historical Age Reference Date:** First day of the billing month (`YYYY-MM-01`); a birthday during the month applies starting the **following** billing month.
 - **Docs required:** `BUSINESS_RULES.md` (`BR-05`–`BR-07`, `BR-09`, `BR-12`–`BR-18`, `BR-25`–`BR-27`, `BR-31`–`BR-36`), `DATABASE.md` (tables 13–16, 18, 20, 26–28), `ARCHITECTURE.md` (`ADR-02`, `ADR-03`, `ADR-06`–`ADR-09`), `DESIGN_SYSTEM/DOCUMENTATION/`.
@@ -212,3 +212,111 @@ Phase may be marked `DONE` only when `AMENDMENT-2027-01` (Phase 02 prerequisite)
 - **Checks run:** Documentation-only pre-approval independent `REVIEW` on commit `53c769d` (`2027-01-01`, no application code or migrations executed).
 - **Verdict:** `APPROVED` *(Final specification review: **`PASS`**, `0 Critical / 0 Major / 0 Minor`, commit `53c769d`; project-owner approval recorded `2027-01-01`)*
 - **Notes / Open items:** All 4 `M-4` policy decisions (`D1`–`D4`) are finalized, Phase 02 `AMENDMENT-2027-01` (`27e02ff`, `eb7c2f6`, `ff631b8`, closeout `24161bf`) is **DONE — VERIFIED**, and pre-approval review findings (`M-1`–`M-3`, `m-1`–`m-3`) are resolved. **`S1`** (`313af5c` + `ba852b5`), **`S2`** (`40aca01`), **`S3`** (`682e270`), **`S4`** (`08d4e36`), and **`S5`** (`e32f27b`) are closed with independent `REVIEW = PASS` (`0 Critical / 0 Major / 0 Minor`). `S6` not yet started.
+
+
+## 9. Post-Approval Amendment — `AMENDMENT-2027-02` (Future-Month Allocation & Price-Change Shortfall)
+
+- **Status:** `DRAFT` *(documentation only; owner decisions recorded `2027-01-01`; pending independent `REVIEW`; **no implementation started**)*.
+- **Effect on history:** `S1`–`S5` closeouts and the `S6` record above remain unchanged. Where §2/§3/§5/§6 state `D2` (future months rejected), that text is the **historical record** and is **superseded by this section**. Phase 03 cannot be marked `DONE` until the amendment slices below are implemented and independently verified.
+
+### 9.1 Owner-Approved Decisions (FINAL — do not reopen)
+
+| ID | Decision |
+|---|---|
+| `AM2-D1` | **Future billing months may be allocated** (supersedes `D2`), with **no cap** on how many months ahead. Advance deposits remain allowed in `sponsor_unallocated` as before. |
+| `AM2-D2` | **Price rise after payment** (e.g., `100 → 130`): the month is **not covered** until the shortfall is completed. The shortfall is an **operational indicator, never a sponsor debt** (`R3`, `BR-27`, `BR-31` preserved). |
+| `AM2-D3` | **Price drop after payment** (e.g., `100 → 80`): the month stays **covered**; the surplus remains in the orphan's share as **charity (sadaqa)**, is **not refunded**, and creates **no ledger/treasury movement**. |
+| `AM2-D4` | The system-wide rate is **never frozen** because of any sponsor's advance payment; approved rate changes apply normally. |
+
+### 9.2 Rules
+
+1. **Eligibility window:** A month is allocatable when it satisfies every existing rule (`D1`, `M-3`, active sponsorship owned by the funding sponsor, benefit period, no active base line for the orphan-month) **except** the former upper bound at the current month. The upper bound is now: unbounded for non-terminated benefit; `<=` the calendar month of `benefit_end_date` for a terminated orphan (`M-3` unchanged). A month with zero/ambiguous age bracket or **no approved rate effective on its `YYYY-MM-01`** is rejected `422` (never guessed).
+2. **Rate resolution for any month** (past, current, or future): age evaluated on `YYYY-MM-01` (`D4`) and the approved rate effective on that date; exact snapshot stored on the line (BCMath, zero floats).
+3. **Required vs. paid:** for months `>=` the current business month (`BusinessTimezone`), `required_amount` = the currently effective approved rate total for that month, and `paid_amount` = `SUM(total_amount)` of active lines of that orphan-month. Months **before** the current business month are **frozen** at their stored snapshot (no shortfall is ever computed retroactively).
+4. **Coverage states:** `covered` (`paid >= required`), `shortfall` (`0 < paid < required`, `remaining = required - paid`), plus `surplus = paid - required` when positive (informational; stays with the orphan share).
+5. **Top-up (supplement):** a shortfall month accepts additional allocation lines of `line_kind = 'top_up'` linked to the month's base line. Amount `> 0` and `<= remaining`, funded from `available_to_spend`, using the same lock order, ledger debit, balanced internal treasury transfer, and audit as a normal allocation. Shares are split pro rata to the current rate's orphan/association shares (BCMath; rounding remainder assigned to the orphan share). Rejected `422` when the month has no shortfall or no active base line. Several partial top-ups are allowed until `remaining = 0`.
+6. **Uniqueness:** exactly **one active `base` line per orphan-month** (existing guard preserved); any number of active `top_up` lines.
+7. **Last covered month (`D1`):** determined by active **base** lines; a shortfall month still counts as allocated and cannot be re-allocated as `base` (only topped up).
+8. **Reversal:** allocation reversal remains **full and atomic** (`R7`), now covering its `top_up` lines too. An allocation containing a base line is rejected `409` while an active `top_up` line of **another** allocation references it (reverse the top-up first). Disbursement guard (Phase 04) is unchanged and evaluated per line via `disbursement_items.receipt_item_id`.
+9. **Benefit termination with paid future months:** behavior unchanged — recover funds through the existing full allocation reversal (blocked if any line is disbursed). Per-line/partial reversal remains out of scope (see `OD-1`).
+10. **Sponsor experience:** shortfall never blocks other actions and never auto-allocates from the balance; the UI offers an optional top-up.
+
+### 9.3 Database Changes (forward migration only; historical migrations untouched)
+
+- `receipt_items`: add `line_kind ENUM('base','top_up') NOT NULL DEFAULT 'base'` and nullable `base_item_id` FK → `receipt_items(id)` (`CHECK`: `base_item_id IS NOT NULL` iff `line_kind = 'top_up'`; existing rows become `base`).
+- Redefine `active_collection_key` as `CASE WHEN is_active = 1 AND line_kind = 'base' THEN 1 ELSE NULL END`, keeping `UNIQUE (orphan_id, billing_year, billing_month, active_collection_key)`; add an index supporting per-month sum (`orphan_id, billing_year, billing_month, is_active`).
+- SQLite `3.43.2` rebuild follows the `P2-CORR-1` safe pattern (explicit column list, generated column recreated, Phase 04 FK `disbursement_items.receipt_item_id` preserved, `PRAGMA foreign_key_check`). Exact MariaDB generated-column alteration is to be confirmed in REVIEW before execution.
+- `down()` aborts safely if any `line_kind = 'top_up'` row exists.
+
+### 9.4 Amendment Slices (all unchecked — **NONE STARTED**)
+
+- [ ] **AM2-S1 — Forward Schema:** migration + model/factory updates + schema tests (both engines, rollback guard, Phase 04 FK intact).
+- [ ] **AM2-S2 — Services:** remove the `D2` future-month rejection in `BillingMonthEligibilityService`/`SponsorshipAllocationService`; add coverage-state computation, top-up posting, top-up reversal guard; update the `S3` tests that assert future-month rejection; new tests for `AM2-D1`–`AM2-D3` (`100→130`, `100→80`, frozen past months, multi-top-up, concurrency, reversal order).
+- [ ] **AM2-S3 — UI:** allocation builder shows a **12-month annual timeline with year navigation** including future months and already-paid months (same amounts after save/reload), shortfall/surplus markers and top-up action; Sponsor/Orphan timelines show `covered` / `shortfall` / `future-paid`; zero debt wording; Vitest + integration tests.
+
+### 9.5 Acceptance Criteria (amendment)
+
+- [ ] **AM2-AC1:** Future months (no cap) can be allocated; past/paid months remain displayed with their exact paid amounts after save and reload.
+- [ ] **AM2-AC2:** Paying Feb–May at `100`, then raising the rate to `130` from April marks April/May `shortfall` (`30.00` each) and not covered; sponsor balance/ledger unaffected; no debt record exists.
+- [ ] **AM2-AC3:** Top-up of `30.00` completes a shortfall month atomically with a balanced treasury transfer; over-top-up and top-up on a covered month are rejected `422`.
+- [ ] **AM2-AC4:** Lowering the rate to `80` keeps the month `covered`, shows surplus `20.00`, and creates no refund/ledger/treasury movement.
+- [ ] **AM2-AC5:** Months before the current business month are never re-evaluated for shortfall.
+- [ ] **AM2-AC6:** Reversal order (top-up before its base) is enforced; disbursed lines still block reversal; all `S1`–`S6` regression tests stay green.
+
+### 9.6 Open Items
+
+- `OD-1`: Partial/per-line reversal of unspent future months after benefit termination (out of scope for v1; owner may request a later amendment).
+
+
+## 9. Post-Approval Amendment — `AMENDMENT-2027-02` (Future-Month Allocation & Price-Change Shortfall)
+
+- **Status:** `DRAFT` *(documentation only; owner decisions recorded `2027-01-01`; pending independent `REVIEW`; **no implementation started**)*.
+- **Effect on history:** `S1`–`S5` closeouts and the `S6` record above remain unchanged. Where §2/§3/§5/§6 state `D2` (future months rejected), that text is the **historical record** and is **superseded by this section**. Phase 03 cannot be marked `DONE` until the amendment slices below are implemented and independently verified.
+
+### 9.1 Owner-Approved Decisions (FINAL — do not reopen)
+
+| ID | Decision |
+|---|---|
+| `AM2-D1` | **Future billing months may be allocated** (supersedes `D2`), with **no cap** on how many months ahead. Advance deposits remain allowed in `sponsor_unallocated` as before. |
+| `AM2-D2` | **Price rise after payment** (e.g., `100 → 130`): the month is **not covered** until the shortfall is completed. The shortfall is an **operational indicator, never a sponsor debt** (`R3`, `BR-27`, `BR-31` preserved). |
+| `AM2-D3` | **Price drop after payment** (e.g., `100 → 80`): the month stays **covered**; the surplus remains in the orphan's share as **charity (sadaqa)**, is **not refunded**, and creates **no ledger/treasury movement**. |
+| `AM2-D4` | The system-wide rate is **never frozen** because of any sponsor's advance payment; approved rate changes apply normally. |
+
+### 9.2 Rules
+
+1. **Eligibility window:** A month is allocatable when it satisfies every existing rule (`D1`, `M-3`, active sponsorship owned by the funding sponsor, benefit period, no active base line for the orphan-month) **except** the former upper bound at the current month. The upper bound is now: unbounded for non-terminated benefit; `<=` the calendar month of `benefit_end_date` for a terminated orphan (`M-3` unchanged). A month with zero/ambiguous age bracket or **no approved rate effective on its `YYYY-MM-01`** is rejected `422` (never guessed).
+2. **Rate resolution for any month** (past, current, or future): age evaluated on `YYYY-MM-01` (`D4`) and the approved rate effective on that date; exact snapshot stored on the line (BCMath, zero floats).
+3. **Required vs. paid:** for months `>=` the current business month (`BusinessTimezone`), `required_amount` = the currently effective approved rate total for that month, and `paid_amount` = `SUM(total_amount)` of active lines of that orphan-month. Months **before** the current business month are **frozen** at their stored snapshot (no shortfall is ever computed retroactively).
+4. **Coverage states:** `covered` (`paid >= required`), `shortfall` (`0 < paid < required`, `remaining = required - paid`), plus `surplus = paid - required` when positive (informational; stays with the orphan share).
+5. **Top-up (supplement):** a shortfall month accepts additional allocation lines of `line_kind = 'top_up'` linked to the month's base line. Amount `> 0` and `<= remaining`, funded from `available_to_spend`, using the same lock order, ledger debit, balanced internal treasury transfer, and audit as a normal allocation. Shares are split pro rata to the current rate's orphan/association shares (BCMath; rounding remainder assigned to the orphan share). Rejected `422` when the month has no shortfall or no active base line. Several partial top-ups are allowed until `remaining = 0`.
+6. **Uniqueness:** exactly **one active `base` line per orphan-month** (existing guard preserved); any number of active `top_up` lines.
+7. **Last covered month (`D1`):** determined by active **base** lines; a shortfall month still counts as allocated and cannot be re-allocated as `base` (only topped up).
+8. **Reversal:** allocation reversal remains **full and atomic** (`R7`), now covering its `top_up` lines too. An allocation containing a base line is rejected `409` while an active `top_up` line of **another** allocation references it (reverse the top-up first). Disbursement guard (Phase 04) is unchanged and evaluated per line via `disbursement_items.receipt_item_id`.
+9. **Benefit termination with paid future months:** behavior unchanged — recover funds through the existing full allocation reversal (blocked if any line is disbursed). Per-line/partial reversal remains out of scope (see `OD-1`).
+10. **Sponsor experience:** shortfall never blocks other actions and never auto-allocates from the balance; the UI offers an optional top-up.
+
+### 9.3 Database Changes (forward migration only; historical migrations untouched)
+
+- `receipt_items`: add `line_kind ENUM('base','top_up') NOT NULL DEFAULT 'base'` and nullable `base_item_id` FK → `receipt_items(id)` (`CHECK`: `base_item_id IS NOT NULL` iff `line_kind = 'top_up'`; existing rows become `base`).
+- Redefine `active_collection_key` as `CASE WHEN is_active = 1 AND line_kind = 'base' THEN 1 ELSE NULL END`, keeping `UNIQUE (orphan_id, billing_year, billing_month, active_collection_key)`; add an index supporting per-month sum (`orphan_id, billing_year, billing_month, is_active`).
+- SQLite `3.43.2` rebuild follows the `P2-CORR-1` safe pattern (explicit column list, generated column recreated, Phase 04 FK `disbursement_items.receipt_item_id` preserved, `PRAGMA foreign_key_check`). Exact MariaDB generated-column alteration is to be confirmed in REVIEW before execution.
+- `down()` aborts safely if any `line_kind = 'top_up'` row exists.
+
+### 9.4 Amendment Slices (all unchecked — **NONE STARTED**)
+
+- [ ] **AM2-S1 — Forward Schema:** migration + model/factory updates + schema tests (both engines, rollback guard, Phase 04 FK intact).
+- [ ] **AM2-S2 — Services:** remove the `D2` future-month rejection in `BillingMonthEligibilityService`/`SponsorshipAllocationService`; add coverage-state computation, top-up posting, top-up reversal guard; update the `S3` tests that assert future-month rejection; new tests for `AM2-D1`–`AM2-D3` (`100→130`, `100→80`, frozen past months, multi-top-up, concurrency, reversal order).
+- [ ] **AM2-S3 — UI:** allocation builder shows a **12-month annual timeline with year navigation** including future months and already-paid months (same amounts after save/reload), shortfall/surplus markers and top-up action; Sponsor/Orphan timelines show `covered` / `shortfall` / `future-paid`; zero debt wording; Vitest + integration tests.
+
+### 9.5 Acceptance Criteria (amendment)
+
+- [ ] **AM2-AC1:** Future months (no cap) can be allocated; past/paid months remain displayed with their exact paid amounts after save and reload.
+- [ ] **AM2-AC2:** Paying Feb–May at `100`, then raising the rate to `130` from April marks April/May `shortfall` (`30.00` each) and not covered; sponsor balance/ledger unaffected; no debt record exists.
+- [ ] **AM2-AC3:** Top-up of `30.00` completes a shortfall month atomically with a balanced treasury transfer; over-top-up and top-up on a covered month are rejected `422`.
+- [ ] **AM2-AC4:** Lowering the rate to `80` keeps the month `covered`, shows surplus `20.00`, and creates no refund/ledger/treasury movement.
+- [ ] **AM2-AC5:** Months before the current business month are never re-evaluated for shortfall.
+- [ ] **AM2-AC6:** Reversal order (top-up before its base) is enforced; disbursed lines still block reversal; all `S1`–`S6` regression tests stay green.
+
+### 9.6 Open Items
+
+- `OD-1`: Partial/per-line reversal of unspent future months after benefit termination (out of scope for v1; owner may request a later amendment).

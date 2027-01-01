@@ -422,6 +422,9 @@
 ### 16. `receipt_items`
 
 **الوظيفة:** **بنود استحقاق الأيتام المخصّصة** (سطر لكل يتيم وشهر ميلادي كامل). أُعيد استخدام هذا الجدول لحماية توافق المفتاح الأجنبي `disbursement_items.receipt_item_id` في المرحلة 04 وقيد `receipt_items_unique_active_collection`.
+
+> **تعديل معلّق (`AMENDMENT-2027-02`، مسودة — غير منفَّذ):** سيُضاف إلى `receipt_items` العمودان `line_kind ENUM('base','top_up') DEFAULT 'base'` و`base_item_id` (FK، مطلوب إذا وفقط إذا `top_up`)؛ ويصبح `active_collection_key` = `CASE WHEN is_active = 1 AND line_kind = 'base' THEN 1 ELSE NULL END` فيبقى سطر أساسي نشط واحد لكل (يتيم، شهر) وتتعدد سطور التكميل. ترحيل لاحق فقط؛ وإعادة بناء SQLite وفق `P2-CORR-1`. انظر SPEC المرحلة 03 §9.3.
+
 > **ترحيل لاحق بالمرحلة 03 (مع إعادة استخدام `000016`):**
 > - جعل `receipt_id` `NULLABLE`، وإضافة `allocation_id` (FK → `sponsorship_allocations.id`) و`sponsor_id` (FK → `sponsors.id`).
 > - **قيود الملكية الحصرية والمجموع الدقيق (MariaDB `CHECK` / SQLite triggers):**

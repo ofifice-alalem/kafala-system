@@ -473,6 +473,9 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 
 **Purpose:** **Allocated orphan entitlement line items** (one row per orphan and full calendar billing month). **Reused** under the two-step model to preserve the existing Phase 04 foreign key `disbursement_items.receipt_item_id` and existing DB unique guard `receipt_items_unique_active_collection`.
 
+> **Pending Amendment (`AMENDMENT-2027-02`, DRAFT — not implemented):** `receipt_items` will gain `line_kind ENUM('base','top_up') DEFAULT 'base'` and nullable `base_item_id` (FK, required iff `top_up`); `active_collection_key` becomes `CASE WHEN is_active = 1 AND line_kind = 'base' THEN 1 ELSE NULL END` so one active base line per orphan-month remains enforced while top-up lines are unlimited. Forward migration only; SQLite rebuild per `P2-CORR-1`. See Phase 03 SPEC §9.3.
+
+
 > **Phase 03 Forward Migration (reusing existing `000016` — do NOT recreate):**
 > - Make `receipt_id` **`NULLABLE`** (new allocation lines set `receipt_id = NULL` because funds originate from the sponsor's account balance rather than a single deposit receipt).
 > - Add `allocation_id` (`BIGINT UNSIGNED`, nullable for legacy safety, FK → `sponsorship_allocations.id` `RESTRICT`, indexed; **required and server-assigned** on all new allocations).
