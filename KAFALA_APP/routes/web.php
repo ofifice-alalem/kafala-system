@@ -14,6 +14,7 @@ use App\Http\Controllers\GuardianController;
 use App\Http\Controllers\OrphanController;
 use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\SponsorController;
+use App\Http\Controllers\SponsorDispositionController;
 use App\Http\Controllers\SponsorshipController;
 use App\Http\Controllers\SponsorshipRateController;
 use Illuminate\Support\Facades\Auth;
@@ -180,6 +181,18 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/sponsorships/{sponsorship}/eligible-months', [AllocationController::class, 'eligibleMonths'])
         ->middleware('permission:allocations.view')
         ->name('sponsorships.eligible-months');
+
+    // Sponsor Balance Dispositions (Phase 03 S5 — non-destructive, no DELETE route)
+    Route::get('/sponsors/{sponsor}/dispositions', [SponsorDispositionController::class, 'index'])
+        ->middleware('permission:sponsor_accounts.view')
+        ->name('sponsors.dispositions.index');
+    Route::post('/sponsors/{sponsor}/dispositions', [SponsorDispositionController::class, 'store'])
+        ->name('sponsors.dispositions.store');
+    Route::post('/dispositions/{disposition}/execute', [SponsorDispositionController::class, 'execute'])
+        ->name('dispositions.execute');
+    Route::post('/dispositions/{disposition}/cancel', [SponsorDispositionController::class, 'cancel'])
+        ->middleware('permission:sponsor_accounts.dispose_pending')
+        ->name('dispositions.cancel');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users
