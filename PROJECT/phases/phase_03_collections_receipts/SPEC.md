@@ -159,7 +159,7 @@ Phase 02 AMENDMENT-2027-01 (DONE)
   - **Acceptance Criteria:** Matches `AC5`.
   - **Risks / Safeguards:** Never negative sponsor balance; never reclaim disbursed funds or `pending_reserved` funds.
 
-- [ ] **S5 — Sponsor Balance Dispositions & Pending Reservations (`refund` / `donation` / `pending`)**
+- [x] **S5 — Sponsor Balance Dispositions & Pending Reservations (`refund` / `donation` / `pending`)** *(DONE — VERIFIED: commit `e32f27b`, independent `REVIEW = PASS`, `0 Critical / 0 Major / 0 Minor`, `SponsorDispositionsTest` `3/3 passed` / `47 assertions`, full suite `116/116 passed` / `1408 assertions`)*
   - **Objective:** Record, reserve, cancel, and execute explicit sponsor decisions for remaining unallocated funds (especially after sponsorship termination) without silent forfeiture or automatic donation.
   - **Scope:**
     - `SponsorDispositionService`, `DispositionNumberGenerator`, `SponsorDispositionController`, FormRequests, routes (`GET /sponsors/{sponsor}/dispositions`, `POST /sponsors/{sponsor}/dispositions`, `POST /dispositions/{disposition}/execute`, `POST /dispositions/{disposition}/cancel`).
@@ -211,4 +211,4 @@ Phase may be marked `DONE` only when `AMENDMENT-2027-01` (Phase 02 prerequisite)
 
 - **Checks run:** Documentation-only pre-approval independent `REVIEW` on commit `53c769d` (`2027-01-01`, no application code or migrations executed).
 - **Verdict:** `APPROVED` *(Final specification review: **`PASS`**, `0 Critical / 0 Major / 0 Minor`, commit `53c769d`; project-owner approval recorded `2027-01-01`)*
-- **Notes / Open items:** All 4 `M-4` policy decisions (`D1`–`D4`) are finalized, Phase 02 `AMENDMENT-2027-01` (`27e02ff`, `eb7c2f6`, `ff631b8`, closeout `24161bf`) is **DONE — VERIFIED**, and pre-approval review findings (`M-1`–`M-3`, `m-1`–`m-3`) are resolved. **`S1`** (`313af5c` + `ba852b5`), **`S2`** (`40aca01`), and **`S3`** (`682e270`) are closed with independent `REVIEW = PASS` (`0 Critical / 0 Major / 0 Minor`). `S4`–`S6` not yet started.
+- **Notes / Open items:** All 4 `M-4` policy decisions (`D1`–`D4`) are finalized, Phase 02 `AMENDMENT-2027-01` (`27e02ff`, `eb7c2f6`, `ff631b8`, closeout `24161bf`) is **DONE — VERIFIED**, and pre-approval review findings (`M-1`–`M-3`, `m-1`–`m-3`) are resolved. **`S1`** (`313af5c` + `ba852b5`), **`S2`** (`40aca01`), **`S3`** (`682e270`), and **`S5`** (`e32f27b`) are marked closed with independent `REVIEW = PASS` (`0 Critical / 0 Major / 0 Minor`). `S6` not yet started.
