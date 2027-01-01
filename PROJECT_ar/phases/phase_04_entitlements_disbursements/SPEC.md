@@ -1,40 +1,68 @@
-# SPEC.md — المرحلة 04: مستحقات الأيتام والصرف والمرفقات الخاصة
+# SPEC.md — المرحلة 04: مستحقات الأيتام والصرف والمرفقات الخاصة *(نسخة عربية متزامنة)*
 
 - **المرحلة:** `phase_04_entitlements_disbursements`
 - **الحالة:** `DRAFT`
+- **المالك / المراجع:** `<assign>`
 
 ## 1. الهدف والنطاق
-- **الهدف:** عرض الأرقام المالية المنفصلة لكل يتيم (**الاستحقاق المخصص صراحةً / المسلّم / الرصيد المقيّد المتاح** مع عرض الأشهر غير المغطاة كمؤشر تشغيلي فقط)، توثيق الصرف للمسؤول الحالي المعتمد، طباعة إيصال التوقيع/البصمة، إرفاق النسخ الممسوحة، والعكس غير المدمر.
-- **داخل النطاق:** نماذج `disbursements`, `disbursement_items`, `attachments` (مع إعادة استخدام الجداول المُرحّلة مسبقاً، ومنع عكس أي تخصيص بالمرحلة 03 إذا ارتبط أي سطر منه بصرف نشط).
-- **خارج النطاق:** مصروفات الجمعية والفائض (المرحلة 05).
 
-## 2. المتطلبات
-- **R1:** فصل الاستحقاق المخصص صراحةً (من تخصيصات المرحلة 03) والمسلّم والمتاح المقيّد والأشهر غير المغطاة في ملف كل يتيم (`BR-12`, `BR-31`). لا يُصرف من رصيد الكفيل غير المخصص أبداً.
-- **R2:** رفض أي صرف يتجاوز الرصيد المحصل غير المسلّم (`422`) (`BR-17`).
-- **R3:** الصرف حصرياً للمسؤول الحالي المعتمد إلا باستثناء وموافقة موثقة (`BR-04`).
-- **R4:** خصم الصرف من `fund_bucket = 'orphan_restricted'` فقط (`BR-14`).
-- **R5:** تخزين المرفقات الممسوحة بمسار خاص وتنزيلها عبر مسارات محمية بالصلاحية فقط.
-- **R6:** عكس الصرف دون حذفه وإعادة الرصيد المتاح عبر قيد خزنة عكسي.
+- **الهدف:** عرض الأرقام المالية المنفصلة لكل يتيم (**الاستحقاق المخصص صراحةً / المسلّم / الرصيد المقيّد المتاح**)، تسجيل الصرف الذري بآلية **FIFO** للمسؤول الحالي المعتمد من وعاء `orphan_restricted`، دعم العكس غير المدمر، توفير إيصال طباعة للتوقيع/البصمة، وتأمين المرفقات الممسوحة الخاصة.
+- **داخل النطاق:**
+  - إعادة استخدام الجداول المُرحّلة مسبقاً `17` (`disbursements`)، `18` (`disbursement_items`)، `20` (`treasury_transactions`)، `23` (`attachments`)، مع ترحيل لاحق صغير واحد يضيف قيد فرادة `UNIQUE (reversed_disbursement_id)` على `disbursements`.
+  - خدمة مركزية واحدة **`DisbursementService`** تتولى حساب الاستحقاق (على جميع سطور `receipt_items` النشطة `base` و`top_up` بحساب BCMath)، والصرف الذري FIFO، والعكس الكامل غير المدمر.
+  - إعادة استخدام `CoverageTimelineBuilder` و`AnnualPaymentTimeline` و`AuditLogger` و`BusinessTimezone` ومكونات `MIRAGE` (دون تكرار خدمات التغطية أو ألوان HEX خام).
+  - استثناء الصرف لغير المسؤول الحالي يشترط صلاحية `disbursements.approve_exception` وملاحظة استثناء إجبارية `exception_note` (`BR-04`).
+  - مرفقات خاصة مخزّنة خارج المجلد العام (`PDF, JPG, JPEG, PNG, WebP`، بحد أقصى `5 MB` للملف) مع رفع وتنزيل محميين بالصلاحية وتسجيل في سجل التدقيق.
+  - إيصال صرف قابل للطباعة (`@media print`) بالأرقام الدقيقة فقط (`.font-numeral` دون تفقيط بالحروف) مع خانة التوقيع/البصمة.
+  - صلاحيات ديناميكية: `disbursements.view`, `disbursements.create`, `disbursements.reverse`, `disbursements.print`, `disbursements.approve_exception`, `attachments.view`, `attachments.create`. صفر مسارات `DELETE`.
+- **خارج النطاق:** مصروفات الجمعية وحساب الفائض (المرحلة 05)، التفقيط بالحروف، تعديل منطق التحصيل/التخصيص في المرحلة 03، أو تعديل `FRAMEWORK/` و`DESIGN_SYSTEM/`.
 
-## 3. الاعتماديات
-- **مراحل سابقة:** `phase_03_collections_receipts` (`DONE`).
-- **ملفات مرجعية:** `BUSINESS_RULES.md` (`BR-04`, `BR-12`, `BR-14`, `BR-17`, `BR-18`), `DATABASE.md` (17–18، 20، 23).
+## 2. مراجع قواعد العمل المركزية
 
-## 4. حدود التغيير
-- **مسموح تعديله:** `app/`, `database/`, `routes/web.php`, `tests/Feature/`, `resources/js/` الخاصة بالمستحقات والصرف والمرفقات.
-- **ممنوع تعديله:** منطق إيصالات القبض، المصروفات، `FRAMEWORK/`, `DESIGN_SYSTEM/`.
+تبقى جميع القواعد المرجعية في `PROJECT_ar/BUSINESS_RULES.md` و`PROJECT_ar/DATABASE.md` دون تكرارها هنا:
+- `BR-04` (المسؤول الحالي المعتمد وضوابط الاستثناء)
+- `BR-12`, `BR-14`, `BR-17`, `BR-31`, `BR-32` (فصل المخصص والمسلّم والمقيّد المتاح؛ عدم صرف رصيد الكفيل غير المخصص أو الأشهر غير المغطاة؛ حفظ الاستحقاقات بعد إنهاء الكفالة)
+- `BR-18` (العكس غير المدمر؛ أسطر `disbursement_items` النشطة تمنع عكس تخصيص المرحلة 03 بـ `409`)
+- `AMENDMENT-2027-02` (سطور `receipt_items` النشطة من نوع `base` و`top_up`)
 
-## 5. الأثر التقني
-- **الجداول:** `disbursements`, `disbursement_items`, `attachments`.
-- **المسارات:** `/orphans/{orphan}/entitlements`, `/disbursements`, `/disbursements/{disbursement}/reverse`, `/disbursements/{disbursement}/print`, `/attachments`, `/attachments/{attachment}/download`.
+## 3. الاعتماديات وحدود التغيير
 
-## 6. معايير القبول
-- [ ] **AC1 (R1):** تخصيص صريح لـ 3 أشهر × `145` يعطي مخصص=`435`، مسلّم=`0`، مقيّد=`435`؛ وبعد تسليم `290` يصبح المقيّد=`145`، ويُمنع عكس التخصيص الأب بالمرحلة 03 (`409`).
-- [ ] **AC2 (R2):** محاولة صرف `200` والرصيد `145` تُرفض بـ `422`.
-- [ ] **AC3 (R3):** الصرف لمسؤول قديم بدون اعتماد يُرفض.
-- [ ] **AC4 (R4):** الخصم يذهب حصرياً إلى `orphan_restricted`.
-- [ ] **AC5 (R5):** المرفق الخاص لا يُفتح دون تسجيل دخول وصلاحية.
-- [ ] **AC6 (R6):** عكس الصرف يعيد رصيد اليتيم بدون حذف الأصل.
+- **المتطلبات السابقة:** `phase_03_collections_receipts` (`DONE` شاملةً `AMENDMENT-2027-02`).
+- **مسموح تعديله:** `app/`، `database/` (ترحيل لاحق فقط)، `routes/web.php`، `resources/js/`، `tests/Feature/`.
+- **ممنوع تعديله:** الترحيلات التاريخية، منطق ترحيل الإيصالات/التخصيصات بالمرحلة 03، `association_expenses`، `FRAMEWORK/`، `DESIGN_SYSTEM/`.
 
-## 7. الاختبارات المطلوبة
-- اختبارات الحسابات الثلاثية، منع تجاوز الرصيد، قفل التزامن، حماية المسؤول الحالي، حماية المرفقات، والعكس.
+## 4. شرائح التنفيذ *(تُعلَّم بالتسلسل بعد التحقق المستقل)*
+
+- [ ] **S1 — النماذج وقيد الفرادة وعقد المستحقات**
+  - نماذج ومصانع `Disbursement`, `DisbursementItem`, `Attachment` (على الجداول `17`, `18`, `23`).
+  - ترحيل لاحق يضيف `UNIQUE (reversed_disbursement_id)` على `disbursements`.
+  - `DisbursementService::entitlements()` (BCMath على سطور `receipt_items` النشطة `base` + `top_up` مطروحاً منها `disbursement_items` النشطة) وربطها بـ `OrphanController::show()` بدلاً من `'0.00'` الثابتة.
+  - تسجيل `DisbursementPolicy` و`AttachmentPolicy` وإضافة الصلاحيات السبع في `StoreRoleRequest`.
+- [ ] **S2 — الصرف الذري والعكس غير المدمر** *(تعتمد على S1)*
+  - `DisbursementService::disburse()` و`reverse()` داخل `DB::transaction()` بقفل صفوف (`orphans` ← `guardians` ← `receipt_items` النشطة)، فحص `amount <= available_restricted_balance` (`422`)، فحص المسؤول الحالي (`disbursements.approve_exception` + `exception_note` للاستثناء)، توزيع **FIFO** على `disbursement_items`، قيد خزينة `out`/`in` في `orphan_restricted`، وسجل `audit_logs`.
+  - `DisbursementController` والمسارات: `GET /orphans/{orphan}/entitlements`, `GET /disbursements`, `POST /disbursements`, `GET /disbursements/{disbursement}`, `POST /disbursements/{disbursement}/reverse`.
+- [ ] **S3 — المرفقات الخاصة وإيصال الطباعة** *(تعتمد على S2)*
+  - `AttachmentController` (`POST /attachments`, `GET /attachments/{attachment}/download`) بتخزين على قرص خاص خارج `public/`، فرض الأنواع (`PDF, JPG, JPEG, PNG, WebP`) والحد الأقصى `5 MB` والصلاحيات وتسجيل `audit_logs`.
+  - `GET /disbursements/{disbursement}/print` وصفحة `Disbursements/Print.tsx` (أرقام فقط دون تفقيط، بيانات الجمعية واليتيم والمسؤول والفترة والموظف، وخانة التوقيع/البصمة).
+- [ ] **S4 — الواجهة المختصرة والتحقق التكاملي** *(تعتمد على S3)*
+  - `Disbursements/{Index,Show}.tsx` ولوحة المستحقات والصرف والمرفقات المحمية بالصلاحية داخل `Orphans/Show.tsx` باستخدام مكونات `MIRAGE` (`ConnectedKpiBar`, `DataTable`, `Dialog`, `Pagination`, `EmptyState`, `Alert`).
+  - `Phase04DisbursementsTest` واختبارات Vitest وفحص عدم التراجع للمراحل 00–03.
+
+## 5. معايير القبول
+
+- [ ] **AC1:** تخصيص 3 أشهر بحصة يتيم `145.00` (شاملاً `base`/`top_up`) يُظهر مخصص=`435.00`، مسلّم=`0.00`، مقيّد=`435.00`؛ وبعد صرف `290.00` (FIFO) يصبح المقيّد=`145.00` ويُرفض عكس تخصيص المرحلة 03 الأب بـ `409`. لا يُصرف من رصيد الكفيل غير المخصص أو الأشهر غير المغطاة أبداً.
+- [ ] **AC2:** طلب صرف يتجاوز الرصيد المقيّد المتاح (مثل `200.00` عند توفر `145.00`) يُرفض بـ `422` دون مساس بالخزينة؛ ولا يسمح التزامن بالصرف المزدوج.
+- [ ] **AC3:** الصرف لمسؤول غير حالي يُرفض (`403`/`422`) دون صلاحية `disbursements.approve_exception` وملاحظة `exception_note` إجبارية.
+- [ ] **AC4:** يُسجّل الصرف كقيد `out` حصراً في `fund_bucket = 'orphan_restricted'` (`is_internal_transfer = false`) بمعزل عن `association_general`.
+- [ ] **AC5:** ترفض المرفقات الخاصة الوصول غير المصرح (`401`/`403`)، وتفرض أنواع `PDF/JPG/JPEG/PNG/WebP` وحد `5 MB`، وتسجّل الرفع والتنزيل في `audit_logs`، وتتيح التنزيل للمصرّح له.
+- [ ] **AC6:** عكس الصرف يحفظ الأصل، ويمنع العكس المزدوج، ويعيد الرصيد المقيّد بقيد تعويضي `in` (`disbursement_reversal`) في `orphan_restricted` مع `audit_logs`. ويعرض إيصال الطباعة الأرقام فقط مع خانة التوقيع/البصمة.
+
+## 6. شروط الإغلاق
+
+تُعتمد المرحلة `DONE` فقط بعد اجتياز `S1`–`S4` و`AC1`–`AC6` للمراجعة المستقلة دون أي ملاحظات `Critical`/`Major`.
+
+## 7. سجل التحقق
+
+- **الفحوصات:** `<pending>`
+- **الحكم:** `<pending>`
+- **ملاحظات / بنود مفتوحة:** `<pending>`

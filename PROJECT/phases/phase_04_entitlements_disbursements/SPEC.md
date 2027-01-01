@@ -6,81 +6,62 @@
 
 ## 1. Goal & Scope
 
-- **Goal:** Expose the strictly separated financial metrics per orphan (**Allocated Entitlement**, **Disbursed**, and **Available Restricted Balance** — with uncovered months shown operationally, never as debts or automatic entitlements), record payouts exclusively to verified current guardians, provide printable signature/thumbprint receipts, support private scanned attachments, and enforce non-destructive reversals.
+- **Goal:** Expose each orphan's separated financial metrics (**Allocated Entitlement**, **Disbursed**, and **Available Restricted Balance**), record atomic FIFO payouts to verified current guardians from `orphan_restricted`, support non-destructive reversals, provide printable signature/thumbprint receipts, and secure private scanned attachments.
 - **In Scope:**
-  - Models & factories (reusing pre-migrated tables `17`, `18`, `23`): `disbursements`, `disbursement_items`, `attachments`.
-  - Orphan entitlements view/props (`GET /orphans/{orphan}/entitlements`) derived strictly from explicitly **allocated** active `receipt_items` (linked to `sponsorship_allocations` from Phase 03) minus active `disbursement_items` (`BR-12`, `BR-14`, `BR-17`).
-  - Compatibility guarantee: active `disbursement_items` linked to a `receipt_items.id` **block** reversing the parent Phase 03 `sponsorship_allocations` row (`BR-18`).
-  - Unallocated sponsor funds (`sponsor_unallocated`) and uncovered months are **never** disbursable.
-  - Previously allocated-and-undistributed entitlements remain preserved and disbursable even after sponsorship termination (`BR-14`, `BR-32`).
-  - Atomic disbursement posting guarded by `amount <= available_restricted_balance` (`BR-17`) and verified current guardian (`BR-04`, exception note + approval if non-current).
-  - Compensating `out` entry in `treasury_transactions` (`fund_bucket = 'orphan_restricted'`).
-  - Private file upload/download for scanned signed receipts & IDs (`attachments`).
-  - Printable disbursement receipt with signature/thumbprint area.
-  - Non-destructive reversal route (`POST /disbursements/{disbursement}/reverse`) (`BR-18`).
-- **Out of Scope:** Association expenses and surplus calculation (Phase 05).
+  - Reuse pre-migrated tables `17` (`disbursements`), `18` (`disbursement_items`), `20` (`treasury_transactions`), and `23` (`attachments`), plus one forward uniqueness guard on `disbursements.reversed_disbursement_id`.
+  - One central **`DisbursementService`** owning entitlement calculation (across all active Phase 03 `receipt_items`, both `base` and `top_up`, BCMath), atomic FIFO disbursement, and full non-destructive reversal.
+  - Reuse Phase 03 `CoverageTimelineBuilder`, `AnnualPaymentTimeline`, `AuditLogger`, `BusinessTimezone`, and `MIRAGE` components (no duplicate timeline/eligibility services or raw HEX colors).
+  - Non-current guardian exceptions require `disbursements.approve_exception` and mandatory `exception_note` (`BR-04`).
+  - Private attachments stored outside public web root (`PDF, JPG, JPEG, PNG, WebP`, max `5 MB` per file) with permission-checked upload/download and audit logging.
+  - Printable disbursement receipt (`@media print`) with numeric amounts only (`.font-numeral`, no amount-to-words conversion) and signature/thumbprint box.
+  - Dynamic permissions: `disbursements.view`, `disbursements.create`, `disbursements.reverse`, `disbursements.print`, `disbursements.approve_exception`, `attachments.view`, `attachments.create`. Zero `DELETE` routes.
+- **Out of Scope:** Association expenses and surplus calculation (Phase 05), amount-to-words conversion, modifying Phase 03 collection/allocation posting logic, or modifying `FRAMEWORK/` / `DESIGN_SYSTEM/`.
 
-## 2. Requirements
+## 2. Authoritative Business-Rule References
 
-- **R1:** Every orphan profile displays **Allocated Entitlement** (from explicit Phase 03 allocations), **Disbursed**, **Restricted Available Balance**, and operational **Uncovered Months** separately—never creating entitlements for unallocated deposits or unpaid months (`BR-12`, `BR-31`).
-- **R2:** Disbursements exceeding the orphan's available restricted balance fail with `422` (`BR-17`).
-- **R3:** Payouts target the active current guardian (`is_current = true`); exceptions require explicit approval and `exception_note` (`BR-04`).
-- **R4:** Posting creates an `out` entry strictly under `fund_bucket = 'orphan_restricted'` (`BR-14`).
-- **R5:** Scanned paper receipts upload to private storage and download strictly via permission-checked routes.
-- **R6:** Reversals preserve originals, require reasons, restore available orphan balance via compensating `in` treasury entry, and log `audit_logs`.
+All domain invariants remain defined in `PROJECT/BUSINESS_RULES.md` and `PROJECT/DATABASE.md` (not duplicated here):
+- `BR-04` (verified current guardian & exception requirement)
+- `BR-12`, `BR-14`, `BR-17`, `BR-31`, `BR-32` (allocated vs. disbursed vs. restricted balance; unallocated sponsor funds and uncovered months never disbursable; post-termination preservation)
+- `BR-18` (non-destructive reversals; active `disbursement_items` block Phase 03 allocation reversal with `409`)
+- `AMENDMENT-2027-02` (`base` + `top_up` active `receipt_items` lines)
 
-## 3. Dependencies & Prerequisites
+## 3. Dependencies & Change Boundaries
 
-- **Prior phases required:** `phase_03_collections_receipts` (`DONE`).
-- **Docs required:** `BUSINESS_RULES.md` (`BR-04`, `BR-12`, `BR-14`, `BR-17`, `BR-18`), `DATABASE.md` (tables 17–18, 20, 23), `ARCHITECTURE.md`.
+- **Prerequisites:** `phase_03_collections_receipts` (`DONE`, including `AMENDMENT-2027-02`).
+- **Allowed to modify:** `app/`, `database/` (forward migration only), `routes/web.php`, `resources/js/`, `tests/Feature/`.
+- **Do Not Modify:** Historical migrations, Phase 03 receipt/allocation posting logic, `association_expenses`, `FRAMEWORK/`, `DESIGN_SYSTEM/`.
 
-## 4. Expected Files & Change Boundaries
+## 4. Execution Slices *(check off sequentially as each passes verification)*
 
-- **Allowed to modify:**
-  - `app/`, `database/`, `routes/web.php`, `tests/Feature/` — migrations/models/services/policies/controllers for `disbursements`, `disbursement_items`, `attachments`.
-  - `resources/js/` — orphan entitlements panel, disbursement form, printable signature/thumbprint receipt, attachment uploader.
-- **Do Not Modify:** `receipts` posting logic, `association_expenses`, shared `FRAMEWORK/` or `DESIGN_SYSTEM/`.
+- [ ] **S1 — Models, Unique Guard & Entitlements Contract**
+  - Models & factories for `Disbursement`, `DisbursementItem`, `Attachment` (reusing tables `17`, `18`, `23`).
+  - Forward migration adding `UNIQUE (reversed_disbursement_id)` on `disbursements`.
+  - `DisbursementService::entitlements()` (BCMath over active `base` + `top_up` `receipt_items` minus active `disbursement_items`); wire into `OrphanController::show()` (replacing hardcoded `'0.00'`).
+  - Register `DisbursementPolicy` and `AttachmentPolicy` and add the 7 permission keys to `StoreRoleRequest`.
+- [ ] **S2 — Atomic Disbursement & Reversal** *(depends on S1)*
+  - `DisbursementService::disburse()` and `reverse()` inside `DB::transaction()` with row locking (`orphans` → `guardians` → active `receipt_items`), `amount <= available_restricted_balance` (`422`), current-guardian check (`disbursements.approve_exception` + `exception_note` for non-current), FIFO `disbursement_items` allocation, `orphan_restricted` treasury `out`/`in` entries, and `audit_logs`.
+  - `DisbursementController` and routes: `GET /orphans/{orphan}/entitlements`, `GET /disbursements`, `POST /disbursements`, `GET /disbursements/{disbursement}`, `POST /disbursements/{disbursement}/reverse`.
+- [ ] **S3 — Private Attachments & Printable Receipt** *(depends on S2)*
+  - `AttachmentController` (`POST /attachments`, `GET /attachments/{attachment}/download`) storing files on private disk outside `public/`, enforcing allowed types (`PDF, JPG, JPEG, PNG, WebP`), `5 MB` max size, permissions, and `audit_logs`.
+  - `GET /disbursements/{disbursement}/print` and `Disbursements/Print.tsx` (numeric amounts only, association/orphan/guardian/period/officer details, signature/thumbprint box).
+- [ ] **S4 — Minimal UI & Integration Verification** *(depends on S3)*
+  - `Disbursements/{Index,Show}.tsx` and permission-gated entitlements/disbursement/attachment panel in `Orphans/Show.tsx` reusing `MIRAGE` primitives (`ConnectedKpiBar`, `DataTable`, `Dialog`, `Pagination`, `EmptyState`, `Alert`).
+  - `Phase04DisbursementsTest`, Vitest coverage, and full regression checks across Phases 00–03.
 
-## 5. Data, Security, and Contract Impact
+## 5. Acceptance Criteria
 
-- **Data / Schema:** `disbursements`, `disbursement_items`, `attachments`.
-- **Security:** Validate file MIME type, size, and filename; store outside public web root; prevent concurrent over-disbursement using row locking inside `DB::transaction()`.
-- **Routes:** `/disbursements`, `/disbursements/{disbursement}/reverse`, `/disbursements/{disbursement}/print`, `/attachments`, `/attachments/{attachment}/download`.
-- **UI Reuse:** `ConnectedKpiBar`, `OpenKpiStrip`, `DataTable`, `Dialog`, `ConfirmationDialog`, `DatePicker`, `FormField`, `Alert`, `ToastContainer`.
+- [ ] **AC1:** Explicitly allocating 3 months at `145.00` orphan share (including `base`/`top_up`) shows Allocated=`435.00`, Disbursed=`0.00`, Restricted=`435.00`. After disbursing `290.00` (FIFO), Restricted=`145.00`, and reversing the parent Phase 03 allocation returns `409`. Unallocated sponsor funds and uncovered months are never disbursable.
+- [ ] **AC2:** Requesting payout exceeding available restricted balance (e.g., `200.00` when `145.00` available) returns `422` and leaves treasury untouched; concurrent payouts cannot over-disburse.
+- [ ] **AC3:** Payout to a non-current guardian is rejected (`403`/`422`) without `disbursements.approve_exception` and mandatory `exception_note`.
+- [ ] **AC4:** Disbursement posts `out` strictly in `fund_bucket = 'orphan_restricted'` (`is_internal_transfer = false`), isolated from `association_general`.
+- [ ] **AC5:** Private attachments reject unauthenticated/unauthorized access (`401`/`403`), enforce `PDF/JPG/JPEG/PNG/WebP` and `5 MB` limit, log upload/download in `audit_logs`, and download cleanly for authorized users.
+- [ ] **AC6:** Reversing a disbursement preserves the original, prevents double reversal, restores available restricted balance via compensating `in` (`disbursement_reversal`) in `orphan_restricted`, and logs `audit_logs`. Printable receipt renders numeric amounts only with signature/thumbprint area.
 
-## 6. Execution Slices *(check off sequentially as each passes verification)*
+## 6. Completion Conditions
 
-- [ ] **S1 — Schema:** Verify pre-migrated `disbursements`, `disbursement_items` (FK to Phase 03 `receipt_items.id`), and `attachments` tables; build models/factories.
-- [ ] **S2 — Authoritative Entitlements Service:** Compute **Allocated Entitlement** (from explicit active Phase 03 `receipt_items`), **Disbursed Amount**, **Available Restricted Balance**, and operational **Uncovered Months** (zero debt) from one shared server-side source.
-- [ ] **S3 — Atomic Disbursement & Guardrails:** Post payouts with `lockForUpdate()`, balance check, active guardian check (or approved exception), FIFO `disbursement_items` allocation, `orphan_restricted` outflow, and `audit_logs`.
-- [ ] **S4 — Reversal Flow:** Implement `POST /disbursements/{disbursement}/reverse` restoring available restricted balance atomically.
-- [ ] **S5 — Private Attachments & Printable Receipt:** Add permission-checked private upload/download and signature/thumbprint print view.
-- [ ] **S6 — Integration Verification:** Run math, over-disbursement, concurrency, guardian, attachment auth, reversal, and prior-phase regression tests.
+Phase may be marked `DONE` only when `S1`–`S4` and `AC1`–`AC6` pass independent verification with zero open `Critical`/`Major` findings.
 
-## 7. Acceptance Criteria
-
-- [ ] **AC1 (R1):** Explicitly allocating 3 months at `145.00` orphan share shows Allocated=`435.00`, Disbursed=`0.00`, Restricted=`435.00`. After disbursing `290.00`, Restricted=`145.00`. Disbursing prevents reversing the parent Phase 03 allocation (`409`). Unallocated sponsor funds and unpaid months never appear as disbursable.
-- [ ] **AC2 (R2):** Requesting payout of `200.00` when Restricted=`145.00` returns `422` and leaves treasury untouched.
-- [ ] **AC3 (R3):** Requesting payout to a past/inactive guardian without approval returns `422`/`403`.
-- [ ] **AC4 (R4):** Treasury ledger separates `orphan_restricted` outflow from `association_general`.
-- [ ] **AC5 (R5):** Direct unauthenticated access to scanned attachment returns `401`/`403`; authorized download succeeds.
-- [ ] **AC6 (R6):** Reversing a disbursement restores the orphan's available restricted balance accurately without deleting the original record.
-
-## 8. Required Tests & Verification
-
-- **Feature tests:** Allocated/Disbursed/Restricted entitlement math (zero unallocated or unpaid disbursements), over-disbursement guard, concurrent payout guard, inactive guardian guard, Phase 03 allocation reversal block once disbursed, private attachment auth + MIME validation, reversal & balance restoration.
-
-## 9. Review Checklist
-
-- [ ] Row locking prevents race-condition double payouts.
-- [ ] Printable receipt includes association name, receipt number, orphan name/code, guardian & relation, period, amount (digits + optional words), date, officer, and signature/thumbprint box.
-- [ ] Audit log entries created for disbursement, reversal, and attachment upload/download.
-
-## 10. Completion Conditions
-
-Phase may be marked `DONE` only when all criteria and checklist items are verified with zero open `Critical`/`Major` findings.
-
-## 11. Verification Log
+## 7. Verification Log
 
 - **Checks run:** `<pending>`
 - **Verdict:** `<pending>`
