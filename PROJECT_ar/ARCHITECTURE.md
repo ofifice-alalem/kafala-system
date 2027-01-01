@@ -16,7 +16,7 @@
 - **حجز الرصيد المعلّق (`SponsorAccountBalance`):** عقد خادمي موحد بعد قفل صف الكفيل يحسب `ledger_balance` و`pending_reserved` و`available_to_spend = ledger_balance - pending_reserved` لمنع الإنفاق المزدوج للأموال المعلّقة.
 - **دفاتر إضافية فقط (`Append-Only`):** `sponsor_account_transactions` و`treasury_transactions` غير قابلة للتعديل أو الحذف؛ العكس عبر صفوف منفصلة بقيود `UNIQUE`.
 - **صلاحيات ديناميكية:** مبنية على المفاتيح فقط دون ربط صلب بأسماء الأدوار؛ إدارة الأدوار محصورة بـ `system_admin`.
-- **دقة مالية صارمة:** `DECIMAL(12,2)` + BCMath نصي فقط (صفر `float`)، وأشهر ميلادية كاملة `(billing_year, billing_month)` بلا تجزئة يومية.
+- **دقة مالية صارمة والمنطقة الزمنية التجارية (`R-MAJ-1`):** `DECIMAL(12,2)` + BCMath نصي فقط (صفر `float`)، وأشهر ميلادية كاملة `(billing_year, billing_month)` بلا تجزئة يومية. الإبقاء على `config('app.timezone') = 'UTC'` لتخزين الطوابع الزمنية، وإضافة `config('app.business_timezone') = env('APP_TIMEZONE', 'Africa/Tripoli')` (مع `APP_TIMEZONE=Africa/Tripoli` في `.env.example` والتحقق من صحتها) لحساب الشهر الحالي خادمياً وتجاهل توقيت المتصفح.
 
 ## 3. سجل القرارات المعمارية (`ADR`)
 

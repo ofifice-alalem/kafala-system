@@ -393,11 +393,13 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 
 > **Formal Post-Closeout Amendment (`AMENDMENT-2027-01` — Forward Migration Pending):**
 > - Base migration `000014` currently has `status ENUM('active','paused','ended')` and `overlap_override_by`.
-> - Required forward migration (with preflight check failing safely if any `'paused'` row or duplicate `'active'` orphan exists):
+> - Migration declares `public $withinTransaction = false;` so SQLite `3.43.2` toggles `PRAGMA foreign_keys = OFF` **outside** the rebuild transaction, restores `PRAGMA foreign_keys = ON` in `finally`, and asserts `PRAGMA foreign_key_check` is empty (`R-CRIT-1`).
+> - Required forward migration (with preflight check failing safely if any `sponsorships.status = 'paused'`, `orphans.sponsorship_status = 'paused'`, or duplicate `sponsorships.status = 'active'` orphan exists — leaving `orphans.benefit_status` untouched):
 >   1. Shrink `status` to `ENUM('active', 'ended')` (remove `'paused'` completely).
 >   2. Add `active_sponsorship_key` (`TINYINT`, nullable: `virtualAs` on SQLite / `storedAs` on MariaDB = `CASE WHEN status = 'active' THEN 1 ELSE NULL END`) + **`UNIQUE (orphan_id, active_sponsorship_key)`** (`sponsorships_one_active_per_orphan`) enforcing strictly one active sponsor per orphan.
->   3. Add `start_billing_year` (`SMALLINT UNSIGNED`, nullable for legacy backfill, **required** on new contracts) and `start_billing_month` (`TINYINT UNSIGNED`, `CHECK 1..12`, nullable for legacy backfill, **required** on new contracts) recording the explicitly selected full first covered billing month (`BR-07`).
+>   3. Add `start_billing_year` (`SMALLINT UNSIGNED NULL`) and `start_billing_month` (`TINYINT UNSIGNED NULL`) with **pair-completeness `CHECK`** on both MariaDB `10.11.14` and SQLite `3.43.2` (`R-MAJ-3`): `((start_billing_year IS NULL AND start_billing_month IS NULL) OR (start_billing_year IS NOT NULL AND start_billing_year >= 2000 AND start_billing_month BETWEEN 1 AND 12))`. Legacy rows remain `NULL` until explicitly completed via `PATCH /sponsorships/{sponsorship}/first-billing-month` (`R-MAJ-2`).
 >   4. Preserve `overlap_override_by` untouched as a **deprecated legacy column** (never written on new records; `sponsorships.override` permission removed).
+>   5. `down()` rollback reverses these changes safely on both MariaDB and SQLite (`$withinTransaction = false`) and aborts if non-null `start_billing_year`/`start_billing_month` data would be silently lost (`R-MIN-1`).
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|

@@ -357,11 +357,11 @@
 
 **الوظيفة:** يمثّل عقد الكفالة المستقل الذي يربط يتيماً بكافل. إنهاء الكفالة لا يحذف أي طرف وتبقى الفجوات والأشهر غير المغطاة ظاهرة في التاريخ.
 
-> **تعديل تصحيحي بعد الإغلاق (`AMENDMENT-2027-01` — ترحيل لاحق منتظر):**
-> - تقليص `status` إلى `ENUM('active', 'ended')` وإلغاء `'paused'` كلياً (مع فحص مسبق يرفض أي بيانات `'paused'` قائمة).
+> **تعديل تصحيحي بعد الإغلاق (`AMENDMENT-2027-01` — ترحيل لاحق منتظر، `$withinTransaction = false` لـ SQLite `3.43.2`):**
+> - تقليص `status` إلى `ENUM('active', 'ended')` وإلغاء `'paused'` كلياً (مع فحص مسبق يرفض أي `sponsorships.status = 'paused'` أو `orphans.sponsorship_status = 'paused'` أو تعدد `active`؛ دون المساس بـ `orphans.benefit_status`).
 > - إضافة `active_sponsorship_key` (`UNIQUE (orphan_id, active_sponsorship_key)`) لضمان **كافل نشط واحد فقط لكل يتيم**.
-> - إضافة `start_billing_year` و`start_billing_month` (`1..12`) لتسجيل أول شهر فوترة مختار صراحةً (`BR-07`).
-> - إبقاء `overlap_override_by` كعمود تاريخي قديم مهمل (`DEPRECATED`) لا يُكتب فيه مستقبلاً.
+> - إضافة `start_billing_year` و`start_billing_month` (`NULLABLE` للسجلات القديمة) مع **قيد اكتمال الزوج (`R-MAJ-3`)**: `((start_billing_year IS NULL AND start_billing_month IS NULL) OR (start_billing_year IS NOT NULL AND start_billing_year >= 2000 AND start_billing_month BETWEEN 1 AND 12))`.
+> - إبقاء `overlap_override_by` كعمود تاريخي قديم مهمل (`DEPRECATED`) لا يُكتب فيه مستقبلاً؛ مع تبديل `PRAGMA foreign_keys = OFF/ON` خارج المعاملة في SQLite و`PRAGMA foreign_key_check` في كل من `up()` و`down()`.
 
 | الحقل | النوع | القيود | الوصف |
 |---|---|---|---|
