@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MIRAGE — معاينة نظام التصميم الكامل</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;500;600&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ============================================================
+       MIRAGE Design System — Standalone Single-Page Reference
+       Zero build step required. Mirrors DESIGN_SYSTEM/ exactly.
+       ============================================================ */
+    :root {
+      color-scheme: light;
+      --background: 220 33% 97%;
+      --shell: 220 33% 97%;
+      --foreground: 222 45% 9%;
+      --card: 215 35% 95%;
+      --card-foreground: 222 45% 9%;
+      --popover: 216 38% 97%;
+      --secondary: 214 28% 92%;
+      --secondary-foreground: 222 40% 16%;
+      --muted: 214 28% 93%;
+      --muted-foreground: 215 19% 35%;
+
+      --primary: 333 86% 47%;
+      --primary-hover: 333 88% 41%;
+      --primary-foreground: 0 0% 100%;
+      --primary-subtle: 333 82% 94%;
+      --primary-subtle-foreground: 333 86% 36%;
+      --primary-border: 333 70% 74%;
+
+      --accent: 201 97% 34%;
+      --success: 152 69% 34%;
+      --success-subtle: 152 76% 94%;
+      --success-subtle-fg: 152 69% 25%;
+      --success-border: 152 55% 78%;
+
+      --warning: 38 92% 45%;
+      --warning-subtle: 45 93% 94%;
+      --warning-subtle-fg: 32 81% 29%;
+      --warning-border: 43 85% 78%;
+
+      --info: 201 97% 34%;
+      --info-subtle: 201 80% 92%;
+      --info-subtle-fg: 201 95% 28%;
+      --info-border: 201 66% 72%;
+
+      --destructive: 0 76% 48%;
+      --destructive-subtle: 0 86% 96%;
+      --destructive-subtle-fg: 0 72% 38%;
+      --destructive-border: 0 74% 82%;
+
+      --status-active: 152 78% 28%;
+      --status-warning: 30 95% 36%;
+      --status-info: 201 98% 34%;
+      --status-error: 0 82% 44%;
+      --status-update: 217 91% 48%;
+
+      --border: 215 24% 82%;
+      --input: 215 24% 78%;
+      --ring: var(--primary);
+      --overlay: 222 47% 8%;
+
+      --sidebar-bg: 216 33% 96%;
+      --sidebar-fg: 222 32% 22%;
+      --sidebar-accent: 214 28% 90%;
+      --sidebar-border: 215 24% 84%;
+
+      --canvas-glow:
+        radial-gradient(ellipse 62% 42% at 8% 8%, rgba(2, 132, 199, 0.16) 0%, transparent 72%),
+        radial-gradient(ellipse 46% 34% at 92% 18%, rgba(225, 17, 110, 0.11) 0%, transparent 72%),
+        radial-gradient(ellipse 52% 36% at 14% 48%, rgba(2, 132, 199, 0.11) 0%, transparent 72%),
+        radial-gradient(ellipse 48% 34% at 88% 64%, rgba(225, 17, 110, 0.09) 0%, transparent 72%),
+        radial-gradient(ellipse 58% 38% at 18% 88%, rgba(2, 132, 199, 0.11) 0%, transparent 72%),
+        linear-gradient(180deg, #ecf1f7 0%, #f5f7fb 42%, #f5f7fb 100%);
+
+      --table-row-alt: linear-gradient(270deg, transparent 0%, rgba(2, 132, 199, 0.028) 35%, rgba(15, 23, 42, 0.015) 72%, rgba(225, 17, 110, 0.02) 100%);
+      --table-row-hover: rgba(15, 23, 42, 0.038);
+      --numeral-grad: linear-gradient(180deg, hsl(var(--foreground) / 0.14) 0%, hsl(var(--info) / 0.10) 58%, hsl(var(--primary) / 0.03) 100%);
+      --shadow-popover: 0 16px 36px -12px rgba(15, 23, 42, 0.16);
+      --shadow-modal: 0 24px 60px -16px rgba(15, 23, 42, 0.22);
+
+      --radius: 0px;
+      --radius-card: 0px;
+      --radius-control: 0px;
+      --radius-badge: 0px;
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --background: 218 28% 8%;
+      --shell: 218 28% 8%;
+      --foreground: 216 45% 97%;
+      --card: 216 28% 11%;
+      --card-foreground: 216 45% 97%;
+      --popover: 216 28% 12%;
+      --secondary: 215 26% 12%;
+      --secondary-foreground: 213 38% 92%;
+      --muted: 215 24% 11%;
+      --muted-foreground: 211 19% 71%;
+
+      --primary-subtle: 334 72% 16%;
+      --primary-subtle-foreground: 336 86% 76%;
+      --primary-border: 336 56% 39%;
+
+      --success-subtle: 152 45% 16%;
+      --success-subtle-fg: 152 75% 80%;
+      --success-border: 152 45% 32%;
+      --warning-subtle: 38 45% 16%;
+      --warning-subtle-fg: 45 92% 80%;
+      --warning-border: 38 45% 32%;
+      --info-subtle: 202 68% 14%;
+      --info-subtle-fg: 200 90% 72%;
+      --info-border: 200 68% 36%;
+      --destructive-subtle: 0 50% 18%;
+      --destructive-subtle-fg: 0 90% 84%;
+      --destructive-border: 0 50% 34%;
+
+      --status-active: 152 78% 52%;
+      --status-warning: 38 96% 58%;
+      --status-info: 198 96% 60%;
+      --status-error: 0 88% 64%;
+      --status-update: 217 91% 64%;
+
+      --border: 215 18% 25%;
+      --input: 215 18% 29%;
+      --overlay: 224 45% 4%;
+
+      --sidebar-bg: 218 28% 8%;
+      --sidebar-fg: 213 32% 88%;
+      --sidebar-accent: 215 24% 15%;
+      --sidebar-border: 215 18% 22%;
+
+      --canvas-glow:
+        radial-gradient(ellipse 60% 42% at 8% 8%, rgba(28, 78, 112, 0.52) 0%, transparent 72%),
+        radial-gradient(ellipse 46% 34% at 92% 18%, rgba(138, 38, 78, 0.24) 0%, transparent 72%),
+        radial-gradient(ellipse 52% 36% at 14% 58%, rgba(28, 72, 104, 0.36) 0%, transparent 72%),
+        radial-gradient(ellipse 48% 34% at 88% 86%, rgba(138, 38, 78, 0.22) 0%, transparent 72%),
+        linear-gradient(180deg, #161e2a 0%, #0f141c 42%, #0f141c 100%);
+
+      --table-row-alt: linear-gradient(90deg, transparent 0%, rgba(42, 180, 245, 0.06) 35%, rgba(255, 255, 255, 0.04) 72%, rgba(255, 22, 123, 0.045) 100%);
+      --table-row-hover: rgba(255, 255, 255, 0.06);
+      --numeral-grad: linear-gradient(180deg, hsl(var(--foreground) / 0.28) 0%, hsl(var(--info) / 0.18) 54%, hsl(var(--primary) / 0.06) 100%);
+      --shadow-popover: 0 16px 40px -12px rgba(0, 0, 0, 0.72);
+      --shadow-modal: 0 24px 64px -16px rgba(0, 0, 0, 0.78);
+    }
+
+    * { box-sizing: border-box; border-color: hsl(var(--border)); }
+
+    html {
+      font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
+      direction: rtl;
+    }
+
+    body {
+      margin: 0;
+      background-color: hsl(var(--background));
+      background-image: var(--canvas-glow);
+      background-attachment: fixed;
+      color: hsl(var(--foreground));
+      font-feature-settings: 'tnum' on, 'lnum' on;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    *::-webkit-scrollbar { width: 8px; height: 8px; }
+    *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb {
+      background-color: hsl(var(--primary) / 0.65);
+      border-radius: 0;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    *::-webkit-scrollbar-thumb:hover { background-color: hsl(var(--primary) / 0.9); }
+
+    .font-numeral {
+      font-family: 'Chakra Petch', 'Tajawal', sans-serif;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums lining-nums;
+      direction: ltr;
+      display: inline-block;
+    }
+
+    .hero-numeral {
+      font-family: 'Chakra Petch', 'Tajawal', sans-serif;
+      font-weight: 500;
+      line-height: 0.86;
+      letter-spacing: 0.1em;
+      background: var(--numeral-grad);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      user-select: none;
+    }
+
+    /* Layout Shell */
+    .app-shell { display: flex; min-height: 100vh; }
+
+    .sidebar {
+      width: 256px;
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      background: hsl(var(--sidebar-bg));
+      color: hsl(var(--sidebar-fg));
+      border-left: 1px solid hsl(var(--sidebar-border));
+      display: flex;
+      flex-direction: column;
+    }
+    .sidebar-head {
+      padding: 20px;
+      border-bottom: 1px solid hsl(var(--sidebar-border));
+    }
+    .sidebar-brand { font-size: 18px; letter-spacing: 0.1em; color: hsl(var(--foreground)); margin: 0; }
+    .sidebar-sub { font-size: 11px; color: hsl(var(--muted-foreground)); margin: 2px 0 0; }
+    .nav-list { padding: 12px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; flex: 1; }
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      color: hsl(var(--sidebar-fg));
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-align: right;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-item:hover { background: hsl(var(--sidebar-accent)); color: hsl(var(--foreground)); }
+    .nav-item.active {
+      background: hsl(var(--primary-subtle));
+      color: hsl(var(--primary-subtle-foreground));
+      border-color: hsl(var(--primary-border));
+    }
+
+    .content-col { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      height: 64px;
+      padding: 0 24px;
+      border-bottom: 1px solid hsl(var(--border));
+      background: hsl(var(--background) / 0.85);
+      backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .topbar-title { font-size: 14px; font-weight: 700; margin: 0; }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .main {
+      width: 100%;
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 24px 32px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .page-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid hsl(var(--border));
+    }
+    .breadcrumb { font-size: 12px; color: hsl(var(--muted-foreground)); margin: 0 0 4px; }
+    .page-header h1 { font-size: 24px; font-weight: 700; margin: 0; }
+    .page-sub { font-size: 14px; color: hsl(var(--muted-foreground)); margin: 4px 0 0; }
+
+    /* Cards */
+    .theme-card {
+      border: 1px solid hsl(var(--border));
+      background: transparent;
+      border-radius: var(--radius-card);
+    }
+    .card-pad { padding: 24px; }
+    .card-title { font-size: 16px; font-weight: 700; margin: 0 0 16px; }
+
+    /* Connected KPI Bar */
+    .kpi-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border: 1px solid hsl(var(--border));
+    }
+    .kpi-cell {
+      position: relative;
+      padding: 22px 24px;
+      border-left: 1px solid hsl(var(--border));
+      overflow: hidden;
+    }
+    .kpi-cell:last-child { border-left: none; }
+    .kpi-label { font-size: 12px; color: hsl(var(--muted-foreground)); margin: 0 0 8px; }
+    .kpi-value { font-size: 28px; font-weight: 500; color: hsl(var(--foreground)); margin: 0; }
+    .kpi-watermark {
+      position: absolute;
+      left: 14px;
+      bottom: -8px;
+      font-size: 56px;
+      pointer-events: none;
+    }
+
+    /* Buttons */
+    .btn {
+      height: 40px;
+      padding: 0 20px;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-control);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .btn-sm { height: 32px; padding: 0 14px; font-size: 12px; }
+    .btn-lg { height: 44px; padding: 0 28px; font-size: 14px; }
+    .btn-primary { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); border-color: hsl(var(--primary)); }
+    .btn-primary:hover { background: hsl(var(--primary-hover)); }
+    .btn-secondary { background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); border-color: hsl(var(--border)); }
+    .btn-outline { background: hsl(var(--card) / 0.4); color: hsl(var(--foreground)); border-color: hsl(var(--border)); }
+    .btn-outline:hover { background: hsl(var(--primary) / 0.1); border-color: hsl(var(--primary) / 0.6); color: hsl(var(--primary)); }
+    .btn-ghost { background: transparent; color: hsl(var(--muted-foreground)); }
+    .btn-ghost:hover { background: hsl(var(--secondary)); color: hsl(var(--foreground)); }
+    .btn-destructive { background: hsl(var(--destructive)); color: #fff; border-color: hsl(var(--destructive)); }
+
+    /* Swatches */
+    .accent-dots { display: flex; align-items: center; gap: 6px; }
+    .dot {
+      width: 20px; height: 20px; border: 1px solid hsl(var(--border));
+      cursor: pointer; padding: 0; transition: transform 0.15s;
+    }
+    .dot:hover { transform: scale(1.15); }
+    .dot.active { outline: 2px solid hsl(var(--foreground)); outline-offset: 2px; }
+
+    /* Forms */
+    .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 13px; font-weight: 500; }
+    .input, .select, .textarea {
+      width: 100%;
+      height: 40px;
+      padding: 8px 12px;
+      font: inherit;
+      font-size: 14px;
+      color: hsl(var(--foreground));
+      background: hsl(var(--card) / 0.6);
+      border: 1px solid hsl(var(--input));
+      border-radius: var(--radius-control);
+      outline: none;
+    }
+    .textarea { height: auto; min-height: 88px; resize: vertical; }
+    .input:focus, .select:focus, .textarea:focus { border-color: hsl(var(--ring)); box-shadow: 0 0 0 2px hsl(var(--ring) / 0.25); }
+
+    /* Alerts */
+    .alerts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .alert {
+      border: 2px solid;
+      padding: 14px 16px;
+      font-size: 13px;
+    }
+    .alert strong { display: block; margin-bottom: 2px; }
+    .alert-success { background: hsl(var(--success-subtle)); color: hsl(var(--success-subtle-fg)); border-color: hsl(var(--success-border)); }
+    .alert-warning { background: hsl(var(--warning-subtle)); color: hsl(var(--warning-subtle-fg)); border-color: hsl(var(--warning-border)); }
+    .alert-info { background: hsl(var(--info-subtle)); color: hsl(var(--info-subtle-fg)); border-color: hsl(var(--info-border)); }
+    .alert-error { background: hsl(var(--destructive-subtle)); color: hsl(var(--destructive-subtle-fg)); border-color: hsl(var(--destructive-border)); }
+
+    /* Color Swatch Grid */
+    .swatch-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .swatch { border: 1px solid hsl(var(--border)); padding: 10px; font-size: 11px; }
+    .swatch-box { height: 36px; margin-bottom: 8px; border: 1px solid hsl(var(--border)); }
+
+    /* DataTable */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th {
+      text-align: right;
+      padding: 12px 16px;
+      font-size: 12px;
+      font-weight: 700;
+      color: hsl(var(--muted-foreground));
+      border-bottom: 1px solid hsl(var(--border));
+      white-space: nowrap;
+    }
+    td { padding: 14px 16px; border-bottom: 1px solid hsl(var(--border)); white-space: nowrap; }
+    tbody tr:nth-child(even) { background-image: var(--table-row-alt); }
+    tbody tr:hover { background-color: var(--table-row-hover); }
+
+    .status-ink { font-size: 13px; font-weight: 700; }
+    .s-active { color: hsl(var(--status-active)); }
+    .s-warning { color: hsl(var(--status-warning)); }
+    .s-info { color: hsl(var(--status-info)); }
+    .s-error { color: hsl(var(--status-error)); }
+
+    /* SponsorLineTimeline */
+    .timeline-head {
+      padding: 16px 24px;
+      border-bottom: 1px solid hsl(var(--border));
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .timeline-row {
+      padding: 26px 24px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      min-width: 860px;
+    }
+    .timeline-meta { width: 192px; flex-shrink: 0; }
+    .timeline-track {
+      position: relative;
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      align-items: center;
+    }
+    .timeline-track::before {
+      content: '';
+      position: absolute;
+      right: 4.16%;
+      left: 4.16%;
+      top: 50%;
+      transform: translateY(-50%);
+      height: 2px;
+      background: hsl(var(--border));
+      z-index: 0;
+    }
+    .tl-node {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+    }
+    .tl-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      border: 2px solid hsl(var(--border));
+      background: hsl(var(--background));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+    .tl-circle:hover { transform: scale(1.1); }
+    .tl-paid { border-color: hsl(var(--status-active)); color: hsl(var(--status-active)); background-image: linear-gradient(hsl(var(--status-active) / 0.10), hsl(var(--status-active) / 0.10)); }
+    .tl-partial { border-color: hsl(var(--status-warning)); color: hsl(var(--status-warning)); background-image: linear-gradient(hsl(var(--status-warning) / 0.10), hsl(var(--status-warning) / 0.10)); }
+    .tl-selected { border-color: hsl(var(--primary)); background: hsl(var(--primary)); color: #fff; }
+    .tl-missed { border-color: hsl(var(--status-error)); color: hsl(var(--status-error)); background-image: linear-gradient(hsl(var(--status-error) / 0.10), hsl(var(--status-error) / 0.10)); }
+    .tl-upcoming { color: hsl(var(--muted-foreground) / 0.6); }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: hsl(var(--overlay) / 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .glass-modal {
+      width: 100%;
+      max-width: 480px;
+      border: 1px solid hsl(var(--border));
+      background-color: hsl(var(--background));
+      background-image: var(--canvas-glow);
+      box-shadow: var(--shadow-modal);
+    }
+    .modal-head { padding: 18px 24px; border-bottom: 1px solid hsl(var(--border)); display: flex; justify-content: space-between; align-items: center; }
+    .modal-body { padding: 24px; font-size: 14px; }
+    .modal-foot { padding: 16px 24px; border-top: 1px solid hsl(var(--border)); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    /* Footer */
+    .footer {
+      border-top: 1px solid hsl(var(--border));
+      padding: 16px 24px;
+      font-size: 12px;
+      color: hsl(var(--muted-foreground));
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    @media (max-width: 980px) {
+      .sidebar { display: none; }
+      .kpi-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-cell { border-bottom: 1px solid hsl(var(--border)); }
+      .form-grid, .alerts-grid { grid-template-columns: 1fr; }
+      .swatch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar (256px) -->
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <p class="sidebar-brand font-numeral">MIRAGE</p>
+        <p class="sidebar-sub">منظومة الهوية المعمارية</p>
+      </div>
+      <nav class="nav-list">
+        <button class="nav-item active">لوحة التحكم</button>
+        <button class="nav-item">الأسر</button>
+        <button class="nav-item">الأيتام</button>
+        <button class="nav-item">الكفلاء</button>
+        <button class="nav-item">الكفالات</button>
+        <button class="nav-item">الإيصالات</button>
+        <button class="nav-item">التخصيصات</button>
+        <button class="nav-item">الإعدادات</button>
+      </nav>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="content-col">
+      <!-- Header (64px) -->
+      <header class="topbar">
+        <p class="topbar-title">معاينة نظام التصميم MIRAGE — صفحة واحدة مستقلة</p>
+        <div class="topbar-actions">
+          <div class="accent-dots" title="لون التمييز الأساسي">
+            <button class="dot active" style="background:#ff167b" data-hsl="333 86% 47%" data-hover="333 88% 41%" data-subtle="333 82% 94%" data-subtle-fg="333 86% 36%" data-border="333 70% 74%" aria-label="Magenta"></button>
+            <button class="dot" style="background:#0284c7" data-hsl="201 97% 34%" data-hover="201 97% 28%" data-subtle="201 80% 92%" data-subtle-fg="201 95% 28%" data-border="201 66% 72%" aria-label="Cyan"></button>
+            <button class="dot" style="background:#2563eb" data-hsl="221 83% 53%" data-hover="221 83% 45%" data-subtle="214 95% 93%" data-subtle-fg="224 76% 40%" data-border="213 94% 78%" aria-label="Blue"></button>
+            <button class="dot" style="background:#059669" data-hsl="161 94% 30%" data-hover="161 94% 24%" data-subtle="152 76% 94%" data-subtle-fg="152 69% 25%" data-border="152 55% 78%" aria-label="Emerald"></button>
+            <button class="dot" style="background:#d97706" data-hsl="32 95% 44%" data-hover="32 95% 36%" data-subtle="45 93% 94%" data-subtle-fg="32 81% 29%" data-border="43 85% 78%" aria-label="Amber"></button>
+          </div>
+          <button class="btn btn-outline btn-sm" id="toggleTheme">الوضع الداكن</button>
+          <button class="btn btn-primary btn-sm" id="openModal">فتح نافذة</button>
+        </div>
+      </header>
+
+      <!-- MainContent (max-width: 1600px, padding: 24px 32px) -->
+      <main class="main">
+        <!-- PageHeader -->
+        <div class="page-header">
+          <div>
+            <p class="breadcrumb">الرئيسية / نظام التصميم / الدليل المرئي</p>
+            <h1>الهوية البصرية — MIRAGE</h1>
+            <p class="page-sub">حواف حادة 0px · بطاقات شفافة بحدود شعرية 1px · أرقام جدولية Chakra Petch · خط عربي Tajawal · دعم كامل للوضعين الفاتح والداكن</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-outline">إلغاء</button>
+            <button class="btn btn-primary">إجراء أساسي</button>
+          </div>
+        </div>
+
+        <!-- Connected KPI Bar -->
+        <section class="kpi-bar">
+          <div class="kpi-cell">
+            <p class="kpi-label">إجمالي الأيتام المكفولين</p>
+            <p class="kpi-value font-numeral">1,248</p>
+            <span class="kpi-watermark hero-numeral">01</span>
+          </div>
+          <div class="kpi-cell">
+            <p class="kpi-label">الكفلاء النشطون</p>
+            <p class="kpi-value font-numeral">384</p>
+            <span class="kpi-watermark hero-numeral">02</span>
+          </div>
+          <div class="kpi-cell">
+            <p class="kpi-label">رصيد الحسابات غير المخصص</p>
+            <p class="kpi-value font-numeral">42,500.00</p>
+            <span class="kpi-watermark hero-numeral">03</span>
+          </div>
+          <div class="kpi-cell">
+            <p class="kpi-label">المخصص هذا الشهر</p>
+            <p class="kpi-value font-numeral">18,900.00</p>
+            <span class="kpi-watermark hero-numeral">04</span>
+          </div>
+        </section>
+
+        <!-- Color Tokens Swatches -->
+        <section class="theme-card card-pad">
+          <h2 class="card-title">الألوان الدلالية والأساسية (Tokens)</h2>
+          <div class="swatch-grid">
+            <div class="swatch"><div class="swatch-box" style="background:hsl(var(--primary))"></div><strong>--primary</strong><br /><span class="font-numeral">333 86% 47%</span></div>
+            <div class="swatch"><div class="swatch-box" style="background:hsl(var(--accent))"></div><strong>--accent</strong><br /><span class="font-numeral">201 97% 34%</span></div>
+            <div class="swatch"><div class="swatch-box" style="background:hsl(var(--status-active))"></div><strong>--status-active</strong><br /><span class="font-numeral">152 78% 28%</span></div>
+            <div class="swatch"><div class="swatch-box" style="background:hsl(var(--status-warning))"></div><strong>--status-warning</strong><br /><span class="font-numeral">30 95% 36%</span></div>
+            <div class="swatch"><div class="swatch-box" style="background:hsl(var(--status-error))"></div><strong>--status-error</strong><br /><span class="font-numeral">0 82% 44%</span></div>
+          </div>
+        </section>
+
+        <!-- Buttons & Alerts -->
+        <section class="theme-card card-pad" style="display:flex; flex-direction:column; gap:20px;">
+          <div>
+            <h2 class="card-title">الأزرار والأحجام (32px / 40px / 44px)</h2>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+              <button class="btn btn-primary btn-sm">صغير 32px</button>
+              <button class="btn btn-primary">أساسي 40px</button>
+              <button class="btn btn-primary btn-lg">كبير 44px</button>
+              <button class="btn btn-secondary">ثانوي</button>
+              <button class="btn btn-outline">محدد</button>
+              <button class="btn btn-ghost">شفاف</button>
+              <button class="btn btn-destructive">حذف / عكس</button>
+            </div>
+          </div>
+          <div class="alerts-grid">
+            <div class="alert alert-success"><strong>نجاح العملية</strong>تم ترحيل القيد المالي بنجاح.</div>
+            <div class="alert alert-warning"><strong>تنبيه تشغيلي</strong>يوجد فرق تسعيرة متاح للتكميل الاختياري.</div>
+            <div class="alert alert-info"><strong>معلومة</strong>الرصيد المتبقي محفوظ في حساب الكفيل غير المخصص.</div>
+            <div class="alert alert-error"><strong>رفض العملية</strong>لا يمكن عكس التخصيص لوجود صرف نشط مرتبط به.</div>
+          </div>
+        </section>
+
+        <!-- Forms -->
+        <section class="theme-card card-pad">
+          <h2 class="card-title">عناصر النماذج (ارتفاع 40px · حشو 12px)</h2>
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم الكفيل *</label>
+              <input class="input" type="text" placeholder="أدخل الاسم الكامل..." />
+            </div>
+            <div class="field">
+              <label>وسيلة الدفع *</label>
+              <select class="select">
+                <option>نقداً</option>
+                <option>تحويل مصرفي</option>
+                <option>صك مصدّق</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>المبلغ</label>
+              <input class="input font-numeral" type="text" value="520.00" />
+            </div>
+          </div>
+        </section>
+
+        <!-- SponsorLineTimeline -->
+        <section class="theme-card" style="overflow:hidden;">
+          <div class="timeline-head">
+            <div>
+              <h2 style="margin:0; font-size:16px; font-weight:700;">الخط الزمني الأفقي (SponsorLineTimeline)</h2>
+              <p style="margin:4px 0 0; font-size:12px; color:hsl(var(--muted-foreground));">خط متصل 2px خلف 12 دائرة 34×34px — اضغط على أي شهر مؤهل لتجربة التحديد</p>
+            </div>
+            <span class="font-numeral" style="border:1px solid hsl(var(--border)); padding:4px 10px; font-size:12px;">2027</span>
+          </div>
+          <div style="overflow-x:auto;">
+            <div class="timeline-row">
+              <div class="timeline-meta">
+                <p style="margin:0; font-weight:700; font-size:14px;">أحمد سالم</p>
+                <p style="margin:4px 0 0; font-size:12px; color:hsl(var(--muted-foreground));"><span class="font-numeral">ORP-0010</span> · 9 سنوات</p>
+              </div>
+              <div class="timeline-track" id="timelineTrack"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- DataTable -->
+        <section class="theme-card" style="overflow:hidden;">
+          <div class="timeline-head">
+            <h2 style="margin:0; font-size:16px; font-weight:700;">جدول البيانات (DataTable — بدون شارات صاخبة)</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>رقم الإيصال</th>
+                  <th>الكفيل</th>
+                  <th>التاريخ</th>
+                  <th>الوسيلة</th>
+                  <th>المبلغ</th>
+                  <th>الحالة</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="font-numeral">RCP-2027-000101</span></td>
+                  <td>مؤسسة الخير</td>
+                  <td><span class="font-numeral">2027-01-01</span></td>
+                  <td>تحويل مصرفي</td>
+                  <td><span class="font-numeral">520.00</span></td>
+                  <td><span class="status-ink s-active">مرحَّل</span></td>
+                </tr>
+                <tr>
+                  <td><span class="font-numeral">RCP-2027-000102</span></td>
+                  <td>محمد علي</td>
+                  <td><span class="font-numeral">2027-01-02</span></td>
+                  <td>نقداً</td>
+                  <td><span class="font-numeral">200.00</span></td>
+                  <td><span class="status-ink s-warning">قيد المراجعة</span></td>
+                </tr>
+                <tr>
+                  <td><span class="font-numeral">RCP-2027-000103</span></td>
+                  <td>فاطمة حسن</td>
+                  <td><span class="font-numeral">2027-01-03</span></td>
+                  <td>نقداً</td>
+                  <td><span class="font-numeral">100.00</span></td>
+                  <td><span class="status-ink s-error">معكوس</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>منظومة كفالة الأيتام — مرجع تصميم مستقل</span>
+        <span class="font-numeral">MIRAGE v0.1</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Glass Modal -->
+  <div class="modal-backdrop" id="modal">
+    <div class="glass-modal">
+      <div class="modal-head">
+        <strong style="font-size:16px;">معاينة النافذة (glass-modal)</strong>
+        <button class="btn btn-ghost btn-sm" id="closeModal">إغلاق</button>
+      </div>
+      <div class="modal-body">
+        تستخدم النوافذ المنبثقة نفس خلفية <code>--canvas-glow</code> مع حدود شعرية وظل عميق <code>0 24px 60px -16px</code> وزوايا حادة <code>0px</code>.
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-outline" id="cancelModal">إلغاء</button>
+        <button class="btn btn-primary" id="confirmModal">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Dark / Light mode toggle
+    const toggleBtn = document.getElementById('toggleTheme');
+    toggleBtn.addEventListener('click', () => {
+      const dark = document.documentElement.classList.toggle('dark');
+      toggleBtn.textContent = dark ? 'الوضع الفاتح' : 'الوضع الداكن';
+    });
+
+    // Live accent switcher
+    document.querySelectorAll('.dot').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.dot').forEach(d => d.classList.remove('active'));
+        btn.classList.add('active');
+        const root = document.documentElement.style;
+        root.setProperty('--primary', btn.dataset.hsl);
+        root.setProperty('--primary-hover', btn.dataset.hover);
+        root.setProperty('--primary-subtle', btn.dataset.subtle);
+        root.setProperty('--primary-subtle-foreground', btn.dataset.subtleFg);
+        root.setProperty('--primary-border', btn.dataset.border);
+      });
+    });
+
+    // Interactive SponsorLineTimeline demo
+    const months = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+    const states = ['paid','paid','paid','partial','eligible','eligible','eligible','eligible','eligible','eligible','eligible','eligible'];
+    const track = document.getElementById('timelineTrack');
+    months.forEach((name, idx) => {
+      const state = states[idx];
+      const node = document.createElement('div');
+      node.className = 'tl-node';
+      const circle = document.createElement('button');
+      circle.type = 'button';
+      circle.className = 'tl-circle ' + (state === 'paid' ? 'tl-paid' : state === 'partial' ? 'tl-partial' : 'tl-upcoming');
+      circle.textContent = state === 'paid' ? '✓' : state === 'partial' ? '+' : String(idx + 1).padStart(2, '0');
+      if (state === 'eligible' || state === 'partial') {
+        circle.addEventListener('click', () => {
+          circle.classList.toggle('tl-selected');
+          circle.textContent = circle.classList.contains('tl-selected') ? '✓' : (state === 'partial' ? '+' : String(idx + 1).padStart(2, '0'));
+        });
+      }
+      const label = document.createElement('span');
+      label.style.cssText = 'font-size:11px; color:hsl(var(--muted-foreground));';
+      label.textContent = name;
+      const amt = document.createElement('span');
+      amt.className = 'font-numeral';
+      amt.style.cssText = 'font-size:11px;';
+      amt.textContent = state === 'paid' ? '100.00' : state === 'partial' ? '+30.00' : '100.00';
+      node.append(label, circle, amt);
+      track.appendChild(node);
+    });
+
+    // Modal
+    const modal = document.getElementById('modal');
+    const close = () => modal.classList.remove('open');
+    document.getElementById('openModal').addEventListener('click', () => modal.classList.add('open'));
+    document.getElementById('closeModal').addEventListener('click', close);
+    document.getElementById('cancelModal').addEventListener('click', close);
+    document.getElementById('confirmModal').addEventListener('click', close);
+    modal.addEventListener('click', e => { if (e.target === modal) close(); });
+  </script>
+</body>
+</html>
