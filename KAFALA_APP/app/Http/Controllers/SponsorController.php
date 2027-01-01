@@ -4,9 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Sponsors\StoreSponsorRequest;
 use App\Http\Requests\Sponsors\UpdateSponsorRequest;
+use App\Models\PaymentMethod;
+use App\Models\Receipt;
 use App\Models\Sponsor;
+use App\Models\SponsorAccountTransaction;
+use App\Models\SponsorBalanceDisposition;
 use App\Models\Sponsorship;
+use App\Models\SponsorshipAllocation;
+use App\Services\SponsorAccountBalance;
 use App\Support\AuditLogger;
+use App\Support\CoverageTimelineBuilder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -64,16 +71,29 @@ class SponsorController extends Controller
         ]);
     }
 
-    public function show(Request $request, Sponsor $sponsor): Response
-    {
+    public function show(
+        Request $request,
+        Sponsor $sponsor,
+        SponsorAccountBalance $balanceService,
+        CoverageTimelineBuilder $timelineBuilder,
+    ): Response {
         Gate::authorize('view', $sponsor);
 
-        $canViewSponsorships = $request->user()?->can('viewAny', Sponsorship::class) ?? false;
+        $user = $request->user();
+        $canViewSponsorships = $user?->can('viewAny', Sponsorship::class) ?? false;
+        $canViewAllocations = $user?->can('viewAny', SponsorshipAllocation::class) ?? false;
+        $canViewCoverageTimeline = $canViewSponsorships && $canViewAllocations;
+        $canViewSponsorAccount = $user?->can('viewAny', SponsorBalanceDisposition::class) ?? false;
+        $canViewReceipts = $user?->can('viewAny', Receipt::class) ?? false;
+        $canCreateReceipt = $user?->can('create', Receipt::class) ?? false;
+        $canRefund = $user?->can('refund', SponsorBalanceDisposition::class) ?? false;
+
         $sponsorships = [];
+        $coverageTimelines = [];
 
         if ($canViewSponsorships) {
             $sponsor->load([
-                'sponsorships.orphan:id,orphan_code,full_name,birth_date',
+                'sponsorships.orphan:id,orphan_code,full_name,birth_date,gender,benefit_status,benefit_start_date,benefit_end_date',
                 'sponsorships.ageBracket:id,name',
                 'sponsorships.rate:id,total_amount',
             ]);
@@ -96,7 +116,99 @@ class SponsorController extends Controller
                 'end_reason' => $s->end_reason,
                 'notes' => $s->notes,
             ])->values()->all();
+
+            // M-3: Only query receipt_items / BillingMonthEligibilityService when BOTH sponsorships.view and allocations.view are granted.
+            if ($canViewCoverageTimeline) {
+                $coverageTimelines = $timelineBuilder->forSponsorships($sponsor->sponsorships);
+            }
         }
+
+        $account = null;
+        $transactions = [];
+        $dispositions = [];
+
+        // M-3: Only query sponsor ledger & dispositions when sponsor_accounts.view is granted.
+        if ($canViewSponsorAccount) {
+            $account = $balanceService->forSponsor($sponsor);
+
+            $transactions = SponsorAccountTransaction::query()
+                ->where('sponsor_id', $sponsor->id)
+                ->with('creator:id,name')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->limit(25)
+                ->get()
+                ->map(fn (SponsorAccountTransaction $tx) => [
+                    'id' => $tx->id,
+                    'transaction_type' => $tx->transaction_type,
+                    'direction' => $tx->direction,
+                    'amount' => $tx->amount,
+                    'reference_type' => $tx->reference_type,
+                    'reference_id' => $tx->reference_id,
+                    'reason' => $tx->reason,
+                    'created_by_name' => $tx->creator?->name,
+                    'created_at' => $tx->created_at?->toIso8601String(),
+                ])
+                ->values()
+                ->all();
+
+            $dispositions = SponsorBalanceDisposition::query()
+                ->where('sponsor_id', $sponsor->id)
+                ->with(['paymentMethod:id,name', 'creator:id,name', 'executor:id,name'])
+                ->orderByDesc('decision_date')
+                ->orderByDesc('id')
+                ->limit(25)
+                ->get()
+                ->map(fn (SponsorBalanceDisposition $d) => [
+                    'id' => $d->id,
+                    'disposition_number' => $d->disposition_number,
+                    'sponsor_id' => $d->sponsor_id,
+                    'sponsorship_id' => $d->sponsorship_id,
+                    'disposition_type' => $d->disposition_type,
+                    'amount' => $d->amount,
+                    'status' => $d->status,
+                    'decision_date' => $d->decision_date?->format('Y-m-d'),
+                    'payment_method_id' => $d->payment_method_id,
+                    'payment_method_name' => $d->paymentMethod?->name,
+                    'transaction_reference' => $d->transaction_reference,
+                    'reason' => $d->reason,
+                    'evidence_note' => $d->evidence_note,
+                    'created_by_name' => $d->creator?->name,
+                    'executed_by_name' => $d->executor?->name,
+                    'executed_at' => $d->executed_at?->toIso8601String(),
+                ])
+                ->values()
+                ->all();
+        }
+
+        // M-3: Only query receipts when receipts.view is granted.
+        $receipts = $canViewReceipts
+            ? Receipt::query()
+                ->where('sponsor_id', $sponsor->id)
+                ->with('paymentMethod:id,name')
+                ->orderByDesc('payment_date')
+                ->orderByDesc('id')
+                ->limit(15)
+                ->get()
+                ->map(fn (Receipt $r) => [
+                    'id' => $r->id,
+                    'receipt_number' => $r->receipt_number,
+                    'payment_method_name' => $r->paymentMethod?->name,
+                    'payment_date' => $r->payment_date?->format('Y-m-d'),
+                    'total_amount' => $r->total_amount,
+                    'status' => $r->status,
+                    'reversed_receipt_id' => $r->reversed_receipt_id,
+                ])
+                ->values()
+                ->all()
+            : [];
+
+        $paymentMethods = ($canCreateReceipt || $canRefund)
+            ? PaymentMethod::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
+                ->map(fn (PaymentMethod $m) => ['id' => $m->id, 'name' => $m->name])
+                ->values()
+                ->all()
+            : [];
 
         return Inertia::render('Sponsors/Show', [
             'sponsor' => [
@@ -114,6 +226,15 @@ class SponsorController extends Controller
                 'sponsorships' => $sponsorships,
             ],
             'canViewSponsorships' => $canViewSponsorships,
+            'canViewCoverageTimeline' => $canViewCoverageTimeline,
+            'coverageTimelines' => $coverageTimelines,
+            'canViewSponsorAccount' => $canViewSponsorAccount,
+            'account' => $account,
+            'transactions' => $transactions,
+            'dispositions' => $dispositions,
+            'canViewReceipts' => $canViewReceipts,
+            'receipts' => $receipts,
+            'paymentMethods' => $paymentMethods,
         ]);
     }
 

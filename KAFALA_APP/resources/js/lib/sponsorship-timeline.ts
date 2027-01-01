@@ -1,4 +1,5 @@
 import type { MonthlyTimelineItem, OrphanTimelineRow } from '@/Components/Mirage';
+import type { SponsorshipCoverageTimeline } from '@/types/collections';
 import type {
     OrphanSponsorshipRow,
     SponsorSponsorshipRow,
@@ -173,4 +174,96 @@ export function selectPrimaryOrphanSponsorship(
  */
 export function formatContractValueSummary(rateTotal: string | null): string {
     return `قيمة العقد: ${rateTotal ?? '—'}`;
+}
+
+export const PHASE_03_LIVE_COVERAGE_NOTICE =
+    'يعرض هذا الخط الزمني التغطية الشهرية الفعلية بناءً على التخصيصات النشطة فقط. الأشهر غير المغطاة المؤهلة هي مؤشر تشغيلي ولا تمثل ديوناً أو مستحقات على الكفيل.';
+
+export function buildLiveMonthlyItems(
+    timeline: SponsorshipCoverageTimeline | undefined,
+    year: string,
+): { months: MonthlyTimelineItem[]; coveredCount: number; uncoveredCount: number } {
+    const numericYear = Number(year);
+    const months = buildNeutralMonthlyItems();
+
+    if (!timeline || !Number.isInteger(numericYear)) {
+        return { months, coveredCount: 0, uncoveredCount: 0 };
+    }
+
+    const coveredMap = new Map<number, string>();
+    for (const item of timeline.covered_months) {
+        if (item.billing_year === numericYear) {
+            coveredMap.set(item.billing_month, item.total_amount);
+        }
+    }
+
+    const uncoveredSet = new Set<number>();
+    for (const item of timeline.uncovered_months) {
+        if (item.billing_year === numericYear) {
+            uncoveredSet.add(item.billing_month);
+        }
+    }
+
+    let coveredCount = 0;
+    let uncoveredCount = 0;
+
+    const mapped: MonthlyTimelineItem[] = months.map((m) => {
+        const coveredAmount = coveredMap.get(m.month);
+        if (coveredAmount !== undefined) {
+            coveredCount += 1;
+            return {
+                month: m.month,
+                amount: coveredAmount,
+                status: 'paid' as const,
+            };
+        }
+
+        if (uncoveredSet.has(m.month)) {
+            uncoveredCount += 1;
+            return {
+                month: m.month,
+                amount: '—',
+                status: 'upcoming' as const,
+            };
+        }
+
+        return m;
+    });
+
+    return { months: mapped, coveredCount, uncoveredCount };
+}
+
+export function buildLiveSponsorTimelineRows(
+    rows: SponsorSponsorshipRow[],
+    year: string,
+    timelines: SponsorshipCoverageTimeline[],
+): OrphanTimelineRow[] {
+    const timelineById = new Map<number, SponsorshipCoverageTimeline>(
+        timelines.map((t) => [t.sponsorship_id, t]),
+    );
+    const filtered = filterSponsorshipsByYear(rows, year);
+
+    return filtered.map((row) => {
+        const agePart = row.orphan_age !== null ? `${row.orphan_age} سنة` : 'العمر غير متوفر';
+        const codePart = row.orphan_code ?? '—';
+        const statusLabel = SPONSORSHIP_STATUS_META[row.status]?.label ?? row.status;
+        const live = buildLiveMonthlyItems(timelineById.get(row.id), year);
+
+        return {
+            id: String(row.id),
+            orphanName: row.orphan_name ?? '—',
+            age: `${codePart} · ${agePart} · ${statusLabel} · مغطى: ${live.coveredCount} · غير مغطى مؤهل: ${live.uncoveredCount}`,
+            months: live.months,
+        };
+    });
+}
+
+export function formatLiveCoverageSummary(
+    rateTotal: string | null,
+    coveredCount: number,
+    uncoveredCount: number,
+    lastCoveredMonth: string | null,
+): string {
+    const lastPart = lastCoveredMonth ? `آخر شهر مغطى: ${lastCoveredMonth}` : 'لا توجد أشهر مغطاة بعد';
+    return `قيمة العقد: ${rateTotal ?? '—'} · مغطى: ${coveredCount} · غير مغطى مؤهل: ${uncoveredCount} · ${lastPart}`;
 }

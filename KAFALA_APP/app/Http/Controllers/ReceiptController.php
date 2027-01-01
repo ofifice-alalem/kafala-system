@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Receipts\ReverseReceiptRequest;
 use App\Http\Requests\Receipts\StoreDepositRequest;
+use App\Models\PaymentMethod;
 use App\Models\Receipt;
 use App\Models\Sponsor;
 use App\Models\SponsorAccountTransaction;
@@ -14,10 +15,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class ReceiptController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request): JsonResponse|Response
     {
         Gate::authorize('viewAny', Receipt::class);
 
@@ -67,13 +70,30 @@ class ReceiptController extends Controller
             'created_at' => $r->created_at?->toIso8601String(),
         ]);
 
-        return response()->json([
+        $filters = [
+            'search' => $search,
+            'status' => $status,
+            'sponsor_id' => is_numeric($sponsorId) ? (int) $sponsorId : null,
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'receipts' => $paginator,
+                'filters' => $filters,
+            ]);
+        }
+
+        $canCreate = $request->user()?->can('create', Receipt::class) ?? false;
+
+        return Inertia::render('Receipts/Index', [
             'receipts' => $paginator,
-            'filters' => [
-                'search' => $search,
-                'status' => $status,
-                'sponsor_id' => is_numeric($sponsorId) ? (int) $sponsorId : null,
-            ],
+            'filters' => $filters,
+            'sponsors' => $canCreate
+                ? Sponsor::query()->orderBy('full_name')->get(['id', 'sponsor_code', 'full_name', 'status'])
+                : [],
+            'paymentMethods' => $canCreate
+                ? PaymentMethod::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
+                : [],
         ]);
     }
 
@@ -110,7 +130,7 @@ class ReceiptController extends Controller
         return back()->with('success', "تم تسجيل الإيداع بنجاح برقم إيصال {$receipt->receipt_number}.");
     }
 
-    public function show(Request $request, Receipt $receipt): JsonResponse
+    public function show(Request $request, Receipt $receipt): JsonResponse|Response
     {
         Gate::authorize('view', $receipt);
 
@@ -118,9 +138,67 @@ class ReceiptController extends Controller
             'sponsor:id,sponsor_code,full_name',
             'paymentMethod:id,name',
             'creator:id,name',
+            'reversedReceipt:id,receipt_number,payment_date,total_amount',
         ]);
 
-        return response()->json([
+        $payload = [
+            'id' => $receipt->id,
+            'receipt_number' => $receipt->receipt_number,
+            'sponsor_id' => $receipt->sponsor_id,
+            'sponsor' => $receipt->sponsor ? [
+                'id' => $receipt->sponsor->id,
+                'sponsor_code' => $receipt->sponsor->sponsor_code,
+                'full_name' => $receipt->sponsor->full_name,
+            ] : null,
+            'payment_method_id' => $receipt->payment_method_id,
+            'payment_method_name' => $receipt->paymentMethod?->name,
+            'payment_date' => $receipt->payment_date?->format('Y-m-d'),
+            'total_amount' => $receipt->total_amount,
+            'orphan_share_total' => $receipt->orphan_share_total,
+            'association_share_total' => $receipt->association_share_total,
+            'status' => $receipt->status,
+            'reversed_receipt_id' => $receipt->reversed_receipt_id,
+            'reversed_receipt_number' => $receipt->reversedReceipt?->receipt_number,
+            'reversal_reason' => $receipt->reversal_reason,
+            'created_by_name' => $receipt->creator?->name,
+            'notes' => $receipt->notes,
+            'created_at' => $receipt->created_at?->toIso8601String(),
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json(['receipt' => $payload]);
+        }
+
+        $reversalReceipt = Receipt::query()
+            ->where('reversed_receipt_id', $receipt->id)
+            ->first(['id', 'receipt_number', 'payment_date', 'total_amount', 'reversal_reason']);
+
+        return Inertia::render('Receipts/Show', [
+            'receipt' => $payload,
+            'reversalReceipt' => $reversalReceipt ? [
+                'id' => $reversalReceipt->id,
+                'receipt_number' => $reversalReceipt->receipt_number,
+                'payment_date' => $reversalReceipt->payment_date?->format('Y-m-d'),
+                'total_amount' => $reversalReceipt->total_amount,
+                'reversal_reason' => $reversalReceipt->reversal_reason,
+            ] : null,
+            'canPrint' => $request->user()?->can('print', $receipt) ?? false,
+            'canReverse' => $request->user()?->can('reverse', $receipt) ?? false,
+        ]);
+    }
+
+    public function print(Request $request, Receipt $receipt): Response
+    {
+        Gate::authorize('print', $receipt);
+
+        $receipt->load([
+            'sponsor:id,sponsor_code,full_name,phone',
+            'paymentMethod:id,name',
+            'creator:id,name',
+            'reversedReceipt:id,receipt_number,payment_date,total_amount',
+        ]);
+
+        return Inertia::render('Receipts/Print', [
             'receipt' => [
                 'id' => $receipt->id,
                 'receipt_number' => $receipt->receipt_number,
@@ -129,15 +207,14 @@ class ReceiptController extends Controller
                     'id' => $receipt->sponsor->id,
                     'sponsor_code' => $receipt->sponsor->sponsor_code,
                     'full_name' => $receipt->sponsor->full_name,
+                    'phone' => $receipt->sponsor->phone,
                 ] : null,
-                'payment_method_id' => $receipt->payment_method_id,
                 'payment_method_name' => $receipt->paymentMethod?->name,
                 'payment_date' => $receipt->payment_date?->format('Y-m-d'),
                 'total_amount' => $receipt->total_amount,
-                'orphan_share_total' => $receipt->orphan_share_total,
-                'association_share_total' => $receipt->association_share_total,
                 'status' => $receipt->status,
                 'reversed_receipt_id' => $receipt->reversed_receipt_id,
+                'reversed_receipt_number' => $receipt->reversedReceipt?->receipt_number,
                 'reversal_reason' => $receipt->reversal_reason,
                 'created_by_name' => $receipt->creator?->name,
                 'notes' => $receipt->notes,

@@ -4,19 +4,23 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Allocations\ReverseAllocationRequest;
 use App\Http\Requests\Allocations\StoreAllocationRequest;
+use App\Models\Sponsor;
 use App\Models\Sponsorship;
 use App\Models\SponsorshipAllocation;
 use App\Services\BillingMonthEligibilityService;
 use App\Services\ReversalService;
+use App\Services\SponsorAccountBalance;
 use App\Services\SponsorshipAllocationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class AllocationController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request): JsonResponse|Response
     {
         Gate::authorize('viewAny', SponsorshipAllocation::class);
 
@@ -64,13 +68,69 @@ class AllocationController extends Controller
             'notes' => $a->notes,
         ]);
 
-        return response()->json([
+        $filters = [
+            'search' => $search,
+            'status' => $status,
+            'sponsor_id' => is_numeric($sponsorId) ? (int) $sponsorId : null,
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'allocations' => $paginator,
+                'filters' => $filters,
+            ]);
+        }
+
+        return Inertia::render('Allocations/Index', [
             'allocations' => $paginator,
-            'filters' => [
-                'search' => $search,
-                'status' => $status,
-                'sponsor_id' => is_numeric($sponsorId) ? (int) $sponsorId : null,
-            ],
+            'filters' => $filters,
+            'canCreate' => $request->user()?->can('create', SponsorshipAllocation::class) ?? false,
+        ]);
+    }
+
+    public function create(
+        Request $request,
+        SponsorAccountBalance $balanceService,
+    ): Response {
+        Gate::authorize('create', SponsorshipAllocation::class);
+
+        $sponsors = Sponsor::query()
+            ->with([
+                'sponsorships' => fn ($q) => $q->where('status', 'active')
+                    ->with(['orphan:id,orphan_code,full_name,benefit_status,benefit_start_date,benefit_end_date'])
+                    ->orderBy('id'),
+            ])
+            ->orderBy('full_name')
+            ->get(['id', 'sponsor_code', 'full_name', 'status']);
+
+        $canViewSponsorAccount = $request->user()?->hasPermission('sponsor_accounts.view') ?? false;
+
+        $payload = $sponsors->map(fn (Sponsor $sponsor) => [
+            'id' => $sponsor->id,
+            'sponsor_code' => $sponsor->sponsor_code,
+            'full_name' => $sponsor->full_name,
+            'status' => $sponsor->status,
+            'balance' => $canViewSponsorAccount ? $balanceService->forSponsor($sponsor) : null,
+            'active_sponsorships' => $sponsor->sponsorships->map(fn (Sponsorship $s) => [
+                'id' => $s->id,
+                'orphan_id' => $s->orphan_id,
+                'orphan_code' => $s->orphan?->orphan_code,
+                'orphan_name' => $s->orphan?->full_name,
+                'benefit_status' => $s->orphan?->benefit_status,
+                'start_billing_year' => $s->start_billing_year,
+                'start_billing_month' => $s->start_billing_month,
+            ])->values()->all(),
+        ])->values()->all();
+
+        $selectedSponsorId = is_numeric($request->query('sponsor_id'))
+            ? (int) $request->query('sponsor_id')
+            : null;
+
+        return Inertia::render('Allocations/Create', [
+            'sponsors' => $payload,
+            'selectedSponsorId' => $selectedSponsorId,
+            'canViewSponsorAccount' => $canViewSponsorAccount,
+            'canFetchEligibleMonths' => $request->user()?->can('viewAny', SponsorshipAllocation::class) ?? false,
         ]);
     }
 
@@ -117,53 +177,73 @@ class AllocationController extends Controller
         return back()->with('success', "تم تسجيل التخصيص بنجاح برقم {$allocation->allocation_number}.");
     }
 
-    public function show(Request $request, SponsorshipAllocation $allocation): JsonResponse
+    public function show(Request $request, SponsorshipAllocation $allocation): JsonResponse|Response
     {
         Gate::authorize('view', $allocation);
 
         $allocation->load([
             'sponsor:id,sponsor_code,full_name',
             'creator:id,name',
+            'reversedAllocation:id,allocation_number,total_amount',
             'items.orphan:id,orphan_code,full_name',
             'items.rate:id,age_bracket_id,total_amount,orphan_share,association_share',
         ]);
 
-        return response()->json([
-            'allocation' => [
-                'id' => $allocation->id,
-                'allocation_number' => $allocation->allocation_number,
-                'sponsor_id' => $allocation->sponsor_id,
-                'sponsor' => $allocation->sponsor ? [
-                    'id' => $allocation->sponsor->id,
-                    'sponsor_code' => $allocation->sponsor->sponsor_code,
-                    'full_name' => $allocation->sponsor->full_name,
-                ] : null,
-                'total_amount' => $allocation->total_amount,
-                'orphan_share_total' => $allocation->orphan_share_total,
-                'association_share_total' => $allocation->association_share_total,
-                'status' => $allocation->status,
-                'reversed_allocation_id' => $allocation->reversed_allocation_id,
-                'reversal_reason' => $allocation->reversal_reason,
-                'created_by_name' => $allocation->creator?->name,
-                'posted_at' => $allocation->posted_at?->toIso8601String(),
-                'reversed_at' => $allocation->reversed_at?->toIso8601String(),
-                'notes' => $allocation->notes,
-                'items' => $allocation->items->map(fn ($item) => [
-                    'id' => $item->id,
-                    'sponsorship_id' => $item->sponsorship_id,
-                    'orphan_id' => $item->orphan_id,
-                    'orphan_code' => $item->orphan?->orphan_code,
-                    'orphan_name' => $item->orphan?->full_name,
-                    'sponsorship_rate_id' => $item->sponsorship_rate_id,
-                    'billing_year' => $item->billing_year,
-                    'billing_month' => $item->billing_month,
-                    'is_retroactive' => $item->is_retroactive,
-                    'total_amount' => $item->total_amount,
-                    'orphan_share' => $item->orphan_share,
-                    'association_share' => $item->association_share,
-                    'is_active' => $item->is_active,
-                ])->values()->all(),
-            ],
+        $payload = [
+            'id' => $allocation->id,
+            'allocation_number' => $allocation->allocation_number,
+            'sponsor_id' => $allocation->sponsor_id,
+            'sponsor' => $allocation->sponsor ? [
+                'id' => $allocation->sponsor->id,
+                'sponsor_code' => $allocation->sponsor->sponsor_code,
+                'full_name' => $allocation->sponsor->full_name,
+            ] : null,
+            'total_amount' => $allocation->total_amount,
+            'orphan_share_total' => $allocation->orphan_share_total,
+            'association_share_total' => $allocation->association_share_total,
+            'status' => $allocation->status,
+            'reversed_allocation_id' => $allocation->reversed_allocation_id,
+            'reversed_allocation_number' => $allocation->reversedAllocation?->allocation_number,
+            'reversal_reason' => $allocation->reversal_reason,
+            'created_by_name' => $allocation->creator?->name,
+            'posted_at' => $allocation->posted_at?->toIso8601String(),
+            'reversed_at' => $allocation->reversed_at?->toIso8601String(),
+            'notes' => $allocation->notes,
+            'items' => $allocation->items->map(fn ($item) => [
+                'id' => $item->id,
+                'sponsorship_id' => $item->sponsorship_id,
+                'orphan_id' => $item->orphan_id,
+                'orphan_code' => $item->orphan?->orphan_code,
+                'orphan_name' => $item->orphan?->full_name,
+                'sponsorship_rate_id' => $item->sponsorship_rate_id,
+                'billing_year' => $item->billing_year,
+                'billing_month' => $item->billing_month,
+                'is_retroactive' => $item->is_retroactive,
+                'total_amount' => $item->total_amount,
+                'orphan_share' => $item->orphan_share,
+                'association_share' => $item->association_share,
+                'is_active' => $item->is_active,
+            ])->values()->all(),
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json(['allocation' => $payload]);
+        }
+
+        $reversalAllocation = SponsorshipAllocation::query()
+            ->where('reversed_allocation_id', $allocation->id)
+            ->first(['id', 'allocation_number', 'total_amount', 'reversal_reason', 'posted_at']);
+
+        return Inertia::render('Allocations/Show', [
+            'allocation' => $payload,
+            'reversalAllocation' => $reversalAllocation ? [
+                'id' => $reversalAllocation->id,
+                'allocation_number' => $reversalAllocation->allocation_number,
+                'total_amount' => $reversalAllocation->total_amount,
+                'reversal_reason' => $reversalAllocation->reversal_reason,
+                'posted_at' => $reversalAllocation->posted_at?->toIso8601String(),
+            ] : null,
+            'canReverse' => $request->user()?->can('reverse', $allocation) ?? false,
         ]);
     }
 

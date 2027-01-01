@@ -21,20 +21,40 @@ import {
 import { AppShell } from '@/Layouts/AppShell';
 import {
     LEGACY_FIRST_BILLING_MONTH_LABEL,
+    PHASE_03_LIVE_COVERAGE_NOTICE,
     PHASE_03_TIMELINE_NOTICE,
     SPONSORSHIP_STATUS_META,
+    buildLiveSponsorTimelineRows,
     buildSponsorTimelineRows,
     extractSponsorshipYears,
     formatFirstBillingMonth,
     sortSponsorshipsChronologically,
 } from '@/lib/sponsorship-timeline';
 import type { SharedPageProps } from '@/types';
+import type {
+    PaymentMethodOption,
+    SponsorAccountTransactionRow,
+    SponsorBalanceDispositionRow,
+    SponsorBalanceSummary,
+    SponsorReceiptSummaryRow,
+    SponsorshipCoverageTimeline,
+} from '@/types/collections';
 import type { SponsorDetail, SponsorStatus, SponsorType } from '@/types/sponsors';
 import type { SponsorSponsorshipRow } from '@/types/sponsorships';
+import { SponsorAccountPanel } from './SponsorAccountPanel';
 
 interface SponsorsShowProps {
     sponsor: SponsorDetail;
     canViewSponsorships: boolean;
+    canViewCoverageTimeline?: boolean;
+    coverageTimelines?: SponsorshipCoverageTimeline[];
+    canViewSponsorAccount?: boolean;
+    account?: SponsorBalanceSummary | null;
+    transactions?: SponsorAccountTransactionRow[];
+    dispositions?: SponsorBalanceDispositionRow[];
+    canViewReceipts?: boolean;
+    receipts?: SponsorReceiptSummaryRow[];
+    paymentMethods?: PaymentMethodOption[];
 }
 
 const SPONSOR_TYPE_LABELS: Record<SponsorType, string> = {
@@ -43,12 +63,30 @@ const SPONSOR_TYPE_LABELS: Record<SponsorType, string> = {
     group: 'مجموعة',
 };
 
-export default function SponsorsShow({ sponsor, canViewSponsorships }: SponsorsShowProps) {
+export default function SponsorsShow({
+    sponsor,
+    canViewSponsorships,
+    canViewCoverageTimeline = false,
+    coverageTimelines = [],
+    canViewSponsorAccount = false,
+    account = null,
+    transactions = [],
+    dispositions = [],
+    canViewReceipts = false,
+    receipts = [],
+    paymentMethods = [],
+}: SponsorsShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const permissions = auth.user?.permissions ?? [];
     const hasPerm = (p: string) => permissions.includes('*') || permissions.includes(p);
     const canUpdate = hasPerm('sponsors.update');
     const canViewOrphans = hasPerm('orphans.view');
+    const canCreateReceipt = hasPerm('receipts.create');
+    const canCreateAllocation = hasPerm('allocations.create');
+    const canDisposePending = hasPerm('sponsor_accounts.dispose_pending');
+    const canRefund = hasPerm('sponsor_accounts.refund');
+    const canDonate = hasPerm('sponsor_accounts.donate');
+    const canPrintReceipt = hasPerm('receipts.print');
 
     const [editOpen, setEditOpen] = useState(false);
     const [timelineVariant, setTimelineVariant] = useState<'stem' | 'line'>('stem');
@@ -67,8 +105,11 @@ export default function SponsorsShow({ sponsor, canViewSponsorships }: SponsorsS
     const effectiveYear = availableYears.includes(selectedYear) ? selectedYear : availableYears[0];
 
     const timelineRows = useMemo(
-        () => buildSponsorTimelineRows(sortedSponsorships, effectiveYear),
-        [sortedSponsorships, effectiveYear],
+        () =>
+            canViewCoverageTimeline
+                ? buildLiveSponsorTimelineRows(sortedSponsorships, effectiveYear, coverageTimelines)
+                : buildSponsorTimelineRows(sortedSponsorships, effectiveYear),
+        [canViewCoverageTimeline, sortedSponsorships, effectiveYear, coverageTimelines],
     );
 
     const form = useForm({
@@ -242,6 +283,24 @@ export default function SponsorsShow({ sponsor, canViewSponsorships }: SponsorsS
                     </div>
                 </Card>
 
+                {canViewSponsorAccount && account && (
+                    <SponsorAccountPanel
+                        sponsorId={sponsor.id}
+                        account={account}
+                        transactions={transactions}
+                        dispositions={dispositions}
+                        receipts={receipts}
+                        paymentMethods={paymentMethods}
+                        canViewReceipts={canViewReceipts}
+                        canCreateReceipt={canCreateReceipt}
+                        canCreateAllocation={canCreateAllocation}
+                        canDisposePending={canDisposePending}
+                        canRefund={canRefund}
+                        canDonate={canDonate}
+                        canPrintReceipt={canPrintReceipt}
+                    />
+                )}
+
                 {canViewSponsorships && (
                     <div className="space-y-4">
                         <Card className="theme-card p-6 space-y-4">
@@ -277,8 +336,17 @@ export default function SponsorsShow({ sponsor, canViewSponsorships }: SponsorsS
                                 </div>
                             </div>
 
-                            <Alert variant="info" title="هيكل العقود فقط — المرحلة 02">
-                                {PHASE_03_TIMELINE_NOTICE}
+                            <Alert
+                                variant="info"
+                                title={
+                                    canViewCoverageTimeline
+                                        ? 'التغطية الشهرية الفعلية'
+                                        : 'هيكل العقود فقط — المرحلة 02'
+                                }
+                            >
+                                {canViewCoverageTimeline
+                                    ? PHASE_03_LIVE_COVERAGE_NOTICE
+                                    : PHASE_03_TIMELINE_NOTICE}
                             </Alert>
 
                             {timelineRows.length === 0 ? (

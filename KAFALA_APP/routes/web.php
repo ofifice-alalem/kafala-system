@@ -148,38 +148,51 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('permission:alerts.manage')
         ->name('alerts.update-status');
 
-    // Sponsor Deposits & Accounts (Phase 03 S2 — non-destructive, no DELETE route)
+    // Sponsor Deposits & Accounts (Phase 03 S2 / S6 — non-destructive, no DELETE route)
     Route::get('/receipts', [ReceiptController::class, 'index'])
         ->middleware('permission:receipts.view')
         ->name('receipts.index');
     Route::post('/receipts', [ReceiptController::class, 'store'])
         ->middleware('permission:receipts.create')
         ->name('receipts.store');
+    Route::get('/receipts/{receipt}/print', [ReceiptController::class, 'print'])
+        ->middleware('permission:receipts.print')
+        ->whereNumber('receipt')
+        ->name('receipts.print');
     Route::get('/receipts/{receipt}', [ReceiptController::class, 'show'])
         ->middleware('permission:receipts.view')
+        ->whereNumber('receipt')
         ->name('receipts.show');
     Route::post('/receipts/{receipt}/reverse', [ReceiptController::class, 'reverse'])
         ->middleware('permission:receipts.reverse')
+        ->whereNumber('receipt')
         ->name('receipts.reverse');
     Route::get('/sponsors/{sponsor}/account', [ReceiptController::class, 'sponsorAccount'])
         ->middleware('permission:sponsor_accounts.view')
+        ->whereNumber('sponsor')
         ->name('sponsors.account');
 
-    // Sponsorship Allocations (Phase 03 S3 — non-destructive, no DELETE route)
+    // Sponsorship Allocations (Phase 03 S3 / S6 — non-destructive, no DELETE route)
     Route::get('/allocations', [AllocationController::class, 'index'])
         ->middleware('permission:allocations.view')
         ->name('allocations.index');
+    Route::get('/allocations/create', [AllocationController::class, 'create'])
+        ->middleware('permission:allocations.create')
+        ->name('allocations.create');
     Route::post('/allocations', [AllocationController::class, 'store'])
         ->middleware('permission:allocations.create')
         ->name('allocations.store');
     Route::get('/allocations/{allocation}', [AllocationController::class, 'show'])
         ->middleware('permission:allocations.view')
+        ->whereNumber('allocation')
         ->name('allocations.show');
     Route::post('/allocations/{allocation}/reverse', [AllocationController::class, 'reverse'])
         ->middleware('permission:allocations.reverse')
+        ->whereNumber('allocation')
         ->name('allocations.reverse');
     Route::get('/sponsorships/{sponsorship}/eligible-months', [AllocationController::class, 'eligibleMonths'])
         ->middleware('permission:allocations.view')
+        ->whereNumber('sponsorship')
         ->name('sponsorships.eligible-months');
 
     // Sponsor Balance Dispositions (Phase 03 S5 — non-destructive, no DELETE route)

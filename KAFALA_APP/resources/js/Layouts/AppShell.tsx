@@ -12,8 +12,10 @@ import {
     LayoutDashboard,
     LogOut,
     Moon,
+    Receipt,
     Settings,
     Shield,
+    Split,
     Sun,
     Users,
 } from 'lucide-react';
@@ -102,6 +104,20 @@ const DEFAULT_NAV: ShellNavItem[] = [
         href: '/alerts',
         icon: <Bell className="h-4 w-4" />,
         permission: 'alerts.view',
+    },
+    {
+        id: 'receipts',
+        label: 'الإيصالات',
+        href: '/receipts',
+        icon: <Receipt className="h-4 w-4" />,
+        permission: 'receipts.view',
+    },
+    {
+        id: 'allocations',
+        label: 'التخصيصات',
+        href: '/allocations',
+        icon: <Split className="h-4 w-4" />,
+        permission: 'allocations.view',
     },
     {
         id: 'users',

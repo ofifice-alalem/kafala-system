@@ -8,7 +8,9 @@ use App\Http\Requests\Orphans\UpdateOrphanRequest;
 use App\Models\Guardian;
 use App\Models\Orphan;
 use App\Models\Sponsorship;
+use App\Models\SponsorshipAllocation;
 use App\Support\AuditLogger;
+use App\Support\CoverageTimelineBuilder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -114,11 +116,17 @@ class OrphanController extends Controller
         ]);
     }
 
-    public function show(Request $request, Orphan $orphan): Response
-    {
+    public function show(
+        Request $request,
+        Orphan $orphan,
+        CoverageTimelineBuilder $timelineBuilder,
+    ): Response {
         Gate::authorize('view', $orphan);
 
-        $canViewSponsorships = $request->user()?->can('viewAny', Sponsorship::class) ?? false;
+        $user = $request->user();
+        $canViewSponsorships = $user?->can('viewAny', Sponsorship::class) ?? false;
+        $canViewAllocations = $user?->can('viewAny', SponsorshipAllocation::class) ?? false;
+        $canViewCoverageTimeline = $canViewSponsorships && $canViewAllocations;
 
         $relations = [
             'family:id,family_code,family_book_number,family_name,deceased_father_name,mother_name,mother_status,orphan_type,members_count,primary_phone,secondary_phone,area,address,status,notes',
@@ -153,6 +161,13 @@ class OrphanController extends Controller
                 'notes' => $s->notes,
             ])->values()->all()
             : [];
+
+        // M-3: Only query receipt_items / BillingMonthEligibilityService when BOTH sponsorships.view and allocations.view are granted.
+        $coverageTimelines = [];
+        if ($canViewCoverageTimeline && $orphan->sponsorships->isNotEmpty()) {
+            $orphan->sponsorships->each(fn (Sponsorship $s) => $s->setRelation('orphan', $orphan));
+            $coverageTimelines = $timelineBuilder->forSponsorships($orphan->sponsorships);
+        }
 
         $familyPayload = null;
         $canViewFamilyNotes = false;
@@ -232,8 +247,10 @@ class OrphanController extends Controller
                 'sponsorships' => $sponsorships,
             ],
             'canViewFamilyNotes' => $canViewFamilyNotes,
-            'canTerminateBenefit' => $request->user()?->can('terminateBenefit', $orphan) ?? false,
+            'canTerminateBenefit' => $user?->can('terminateBenefit', $orphan) ?? false,
             'canViewSponsorships' => $canViewSponsorships,
+            'canViewCoverageTimeline' => $canViewCoverageTimeline,
+            'coverageTimelines' => $coverageTimelines,
         ]);
     }
 

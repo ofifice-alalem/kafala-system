@@ -23,17 +23,21 @@ import { AppShell } from '@/Layouts/AppShell';
 import {
     LEGACY_FIRST_BILLING_MONTH_LABEL,
     ORPHAN_SPONSORSHIP_STATUS_META,
+    PHASE_03_LIVE_COVERAGE_NOTICE,
     PHASE_03_TIMELINE_NOTICE,
     SPONSORSHIP_STATUS_META,
+    buildLiveMonthlyItems,
     buildNeutralMonthlyItems,
     extractSponsorshipYears,
     filterSponsorshipsByYear,
     formatContractValueSummary,
     formatFirstBillingMonth,
+    formatLiveCoverageSummary,
     selectPrimaryOrphanSponsorship,
     sortSponsorshipsChronologically,
 } from '@/lib/sponsorship-timeline';
 import type { SharedPageProps } from '@/types';
+import type { SponsorshipCoverageTimeline } from '@/types/collections';
 import type { GuardianItem, OrphanDetail } from '@/types/families-orphans';
 
 interface OrphanShowProps {
@@ -41,6 +45,8 @@ interface OrphanShowProps {
     canViewFamilyNotes: boolean;
     canTerminateBenefit: boolean;
     canViewSponsorships: boolean;
+    canViewCoverageTimeline?: boolean;
+    coverageTimelines?: SponsorshipCoverageTimeline[];
 }
 
 export default function OrphanShow({
@@ -48,6 +54,8 @@ export default function OrphanShow({
     canViewFamilyNotes,
     canTerminateBenefit,
     canViewSponsorships,
+    canViewCoverageTimeline = false,
+    coverageTimelines = [],
 }: OrphanShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const permissions = auth.user?.permissions ?? [];
@@ -82,6 +90,20 @@ export default function OrphanShow({
     const primarySponsorship = useMemo(
         () => selectPrimaryOrphanSponsorship(yearSponsorships),
         [yearSponsorships],
+    );
+    const primaryCoverageTimeline = useMemo(
+        () =>
+            primarySponsorship
+                ? coverageTimelines.find((t) => t.sponsorship_id === primarySponsorship.id)
+                : undefined,
+        [primarySponsorship, coverageTimelines],
+    );
+    const liveMonthly = useMemo(
+        () =>
+            canViewCoverageTimeline
+                ? buildLiveMonthlyItems(primaryCoverageTimeline, effectiveYear)
+                : null,
+        [canViewCoverageTimeline, primaryCoverageTimeline, effectiveYear],
     );
     const neutralMonths = useMemo(() => buildNeutralMonthlyItems(), []);
     const orphanSponsorshipStatusMeta = ORPHAN_SPONSORSHIP_STATUS_META[orphan.sponsorship_status];
@@ -387,8 +409,17 @@ export default function OrphanShow({
                                                   </div>
                                               </div>
 
-                                              <Alert variant="info" title="هيكل العقد فقط — المرحلة 02">
-                                                  {PHASE_03_TIMELINE_NOTICE}
+                                              <Alert
+                                                  variant="info"
+                                                  title={
+                                                      canViewCoverageTimeline
+                                                          ? 'التغطية الشهرية الفعلية'
+                                                          : 'هيكل العقد فقط — المرحلة 02'
+                                                  }
+                                              >
+                                                  {canViewCoverageTimeline
+                                                      ? PHASE_03_LIVE_COVERAGE_NOTICE
+                                                      : PHASE_03_TIMELINE_NOTICE}
                                               </Alert>
 
                                               {primarySponsorship ? (
@@ -400,8 +431,17 @@ export default function OrphanShow({
                                                               : orphan.full_name
                                                       }
                                                       year={effectiveYear}
-                                                      months={neutralMonths}
-                                                      summary={formatContractValueSummary(primarySponsorship.rate_total)}
+                                                      months={liveMonthly ? liveMonthly.months : neutralMonths}
+                                                      summary={
+                                                          liveMonthly
+                                                              ? formatLiveCoverageSummary(
+                                                                    primarySponsorship.rate_total,
+                                                                    liveMonthly.coveredCount,
+                                                                    liveMonthly.uncoveredCount,
+                                                                    primaryCoverageTimeline?.last_covered_month ?? null,
+                                                                )
+                                                              : formatContractValueSummary(primarySponsorship.rate_total)
+                                                      }
                                                   />
                                               ) : (
                                                   <EmptyState
