@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|
 | Phase 00 | `phases/phase_00_foundation/` | تأسيس Laravel + Inertia.js + React، **ترحيل الجداول الـ 25 الأساسية**، واجهة MIRAGE، مصادقة الجلسات، الصلاحيات، سجل التدقيق، الإعدادات | **25 جدولاً أساسياً** (+ البذور الأساسية) | — | `DONE` |
 | Phase 01 | `phases/phase_01_families_orphans/` | الأسر، الأيتام المستقلين، المسؤولين التاريخيين، البحث، وإنهاء الاستفادة | `families`, `orphans`, `guardians` (+ ترحيل `S7`) | `phase_00` | `DONE` |
-| Phase 02 | `phases/phase_02_sponsors_sponsorships/` | الكفلاء، الفئات العمرية، القيم السارية، الكفالات، وتنبيهات الأعمار *(+ **تعديل تصحيحي بعد الإغلاق `AMENDMENT-2027-01`**: كافل نشط واحد فقط، إلغاء الإيقاف/الاستئناف و`sponsorships.override`، وإضافة أول شهر فوترة)* | `age_brackets`, `sponsorship_rates`, `sponsors`, `sponsorships`, `alerts` *(ترحيل تصحيحي **بانتظار التنفيذ**)* | `phase_01` | `DONE` *(بانتظار التعديل التصحيحي قبل Phase 03)* |
+| Phase 02 | `phases/phase_02_sponsors_sponsorships/` | الكفلاء، الفئات العمرية، القيم السارية، الكفالات، وتنبيهات الأعمار *(+ **التعديل التصحيحي `AMENDMENT-2027-01` — مكتمل ومُحقَّق**: كافل نشط واحد فقط، إلغاء الإيقاف/الاستئناف و`sponsorships.override`، أول شهر فوترة، المنطقة الزمنية التجارية، واستكمال السجلات القديمة)* | `age_brackets`, `sponsorship_rates`, `sponsors`, `sponsorships`, `alerts` *(+ ترحيل `2027_01_01_000001`)* | `phase_01` | `DONE` *(`AMENDMENT-2027-01` مُحقَّق)* |
 | Phase 03 | `phases/phase_03_collections_receipts/` | حسابات الكفلاء المستقلة ودفتر الأستاذ، الإيداعات وإيصالات القبض، التخصيص الصريح بالأشهر والأسعار التاريخية، العكس الآمن (فك التخصيص أولاً)، التصرف بالرصيد المتبقي (`refund`/`donation`/`pending`)، والخزينة ثلاثية الأوعية | تعديلات لاحقة على `receipts`, `receipt_items`, `treasury_transactions` + جداول جديدة: `sponsor_account_transactions`, `sponsorship_allocations`, `sponsor_balance_dispositions` | `phase_02` + `AMENDMENT-2027-01` | `DRAFT` *(أُعيد تصميمها `2027-01-01`)* |
 | Phase 04 | `phases/phase_04_entitlements_disbursements/` | عرض الاستحقاقات المخصصة والمسلّمة والرصيد المقيّد، الصرف للمسؤول المعتمد، إيصال التوقيع/البصمة، المرفقات الخاصة، والعكس | `disbursements`, `disbursement_items`, `attachments` | `phase_03` | `DRAFT` |
 | Phase 05 | `phases/phase_05_expenses_treasury/` | بنود الجمعية، المخصصات الشهرية، المصروفات والمرتبات الإجمالية، التجاوزات، وعزل الخزنة ثلاثية الأوعية والفائض | `expense_categories`, `expense_category_allocations`, `association_expenses` | `phase_03` | `DRAFT` |
@@ -17,7 +17,7 @@
 
 > **استراتيجية الترحيلات:** رُحِّلت الجداول الـ 25 الأساسية في `phase_00`. **لا تُعدَّل أو يُعاد إنشاء الترحيلات التاريخية أبداً**؛ كل تغيير بنيوي يتم عبر **ترحيلات لاحقة فقط (`Forward Migrations`)**.
 
-> **شرط بدء المرحلة الثالثة:** لا يبدأ تنفيذ `S1` في `phase_03` قبل إنجاز ومراجعة التعديل التصحيحي للمرحلة الثانية **`AMENDMENT-2027-01`** (`P2-CORR-1`..`P2-CORR-3`).
+> **شرط بدء المرحلة الثالثة:** اكتملت ومُرجِعت جميع شرائح التعديل التصحيحي للمرحلة الثانية **`AMENDMENT-2027-01`** (`P2-CORR-1`..`P2-CORR-3` على `ff631b8`)، وأصبحت `phase_03` غير محجوبة لاعتماد المواصفة وبدء التنفيذ.
 
 ## سجل التغييرات (`Change Log`)
 
@@ -29,3 +29,4 @@
 - `2027-01-01` — التزام إصلاحات المراجعة `8fc91ef` (إزالة `float` من `SponsorshipRateService`، تحميل الشرائح خارج الحلقة في `AlertGenerationService`، وإصلاحات المرحلتين 00/01 — `84/84` PHPUnit و`33/33` Vitest).
 - `2027-01-01` — التعديل الرسمي لنموذج العمل (`AMENDMENT-2027-01`, `32e008c`) وجلسة التصحيح التوثيقي (`RECOVERY`): إضافة حجز الرصيد المعلّق (`C-1`)، و`transfer_group_id` للخزينة (`C-2`)، وقيود الملكية والتطابق والمزامنة العربية الكاملة؛ `phase_03` بحالة `DRAFT` بانتظار المراجعة المستقلة والاعتماد.
 - `2027-01-01` — جلسة `RECOVERY` توثيقية لاعتماد سياسات `M-4` (`D1`–`D4`: حد `benefit_start_date`، حظر تخصيص الأشهر المستقبلية، حالة `'sponsored'` الفورية، وتقييم العمر في `YYYY-MM-01`) وحسم `NM-1` (انتقال `disposition_type` من `'pending'` إلى `'refund'` أو `'donation'` عند التنفيذ). بقيت `phase_03` بحالة `DRAFT` بانتظار الاعتماد وإتمام `AMENDMENT-2027-01`.
+- `2027-01-01` — **إغلاق `AMENDMENT-2027-01` (`DONE — VERIFIED`):** اكتمال ومراجعة `P2-CORR-1` (`27e02ff`) و`P2-CORR-2` (`eb7c2f6`) و`P2-CORR-3` (`ff631b8`) بنجاح (`94/94` PHPUnit / `1154 assertions`، `0` أخطاء TypeScript، `12/12` / `33/33` Vitest، نجاح `npm run build`، `NO_RAW_HEX`). بقيت `phase_03` بحالة `DRAFT` وأصبحت غير محجوبة للاعتماد والبدء.
