@@ -157,6 +157,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/receipts/{receipt}', [ReceiptController::class, 'show'])
         ->middleware('permission:receipts.view')
         ->name('receipts.show');
+    Route::post('/receipts/{receipt}/reverse', [ReceiptController::class, 'reverse'])
+        ->middleware('permission:receipts.reverse')
+        ->name('receipts.reverse');
     Route::get('/sponsors/{sponsor}/account', [ReceiptController::class, 'sponsorAccount'])
         ->middleware('permission:sponsor_accounts.view')
         ->name('sponsors.account');
@@ -171,6 +174,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/allocations/{allocation}', [AllocationController::class, 'show'])
         ->middleware('permission:allocations.view')
         ->name('allocations.show');
+    Route::post('/allocations/{allocation}/reverse', [AllocationController::class, 'reverse'])
+        ->middleware('permission:allocations.reverse')
+        ->name('allocations.reverse');
     Route::get('/sponsorships/{sponsorship}/eligible-months', [AllocationController::class, 'eligibleMonths'])
         ->middleware('permission:allocations.view')
         ->name('sponsorships.eligible-months');

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Allocations\ReverseAllocationRequest;
 use App\Http\Requests\Allocations\StoreAllocationRequest;
 use App\Models\Sponsorship;
 use App\Models\SponsorshipAllocation;
 use App\Services\BillingMonthEligibilityService;
+use App\Services\ReversalService;
 use App\Services\SponsorshipAllocationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -163,6 +165,37 @@ class AllocationController extends Controller
                 ])->values()->all(),
             ],
         ]);
+    }
+
+    public function reverse(
+        ReverseAllocationRequest $request,
+        SponsorshipAllocation $allocation,
+        ReversalService $reversalService,
+    ): JsonResponse|RedirectResponse {
+        $reversal = $reversalService->reverseAllocation(
+            allocation: $allocation,
+            reason: (string) $request->validated()['reversal_reason'],
+            actor: $request->user(),
+            ipAddress: $request->ip(),
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'reversal' => [
+                    'id' => $reversal->id,
+                    'allocation_number' => $reversal->allocation_number,
+                    'reversed_allocation_id' => $reversal->reversed_allocation_id,
+                    'sponsor_id' => $reversal->sponsor_id,
+                    'total_amount' => $reversal->total_amount,
+                    'orphan_share_total' => $reversal->orphan_share_total,
+                    'association_share_total' => $reversal->association_share_total,
+                    'status' => $reversal->status,
+                    'reversal_reason' => $reversal->reversal_reason,
+                ],
+            ], 201);
+        }
+
+        return back()->with('success', "تم عكس التخصيص بنجاح برقم {$reversal->allocation_number}.");
     }
 
     public function eligibleMonths(

@@ -56,4 +56,23 @@ class ReceiptNumberGenerator
 
         return false;
     }
+
+    public function isUniqueReversedReceiptViolation(QueryException $exception): bool
+    {
+        $driverCode = $exception->errorInfo[1] ?? null;
+        $message = $exception->getMessage();
+
+        if ($driverCode === 1062 && str_contains($message, 'receipts_reversed_receipt_unique')) {
+            return true;
+        }
+
+        if (
+            in_array($driverCode, [19, 2067], true)
+            && str_contains($message, 'UNIQUE constraint failed: receipts.reversed_receipt_id')
+        ) {
+            return true;
+        }
+
+        return false;
+    }
 }

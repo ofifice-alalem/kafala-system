@@ -72,4 +72,23 @@ class AllocationNumberGenerator
 
         return false;
     }
+
+    public function isUniqueReversedAllocationViolation(QueryException $exception): bool
+    {
+        $driverCode = $exception->errorInfo[1] ?? null;
+        $message = $exception->getMessage();
+
+        if ($driverCode === 1062 && str_contains($message, 'sponsorship_allocations_reversed_unique')) {
+            return true;
+        }
+
+        if (
+            in_array($driverCode, [19, 2067], true)
+            && str_contains($message, 'UNIQUE constraint failed: sponsorship_allocations.reversed_allocation_id')
+        ) {
+            return true;
+        }
+
+        return false;
+    }
 }

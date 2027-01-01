@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Receipts\ReverseReceiptRequest;
 use App\Http\Requests\Receipts\StoreDepositRequest;
 use App\Models\Receipt;
 use App\Models\Sponsor;
 use App\Models\SponsorAccountTransaction;
+use App\Services\ReversalService;
 use App\Services\SponsorAccountBalance;
 use App\Services\SponsorDepositService;
 use Illuminate\Http\JsonResponse;
@@ -142,6 +144,36 @@ class ReceiptController extends Controller
                 'created_at' => $receipt->created_at?->toIso8601String(),
             ],
         ]);
+    }
+
+    public function reverse(
+        ReverseReceiptRequest $request,
+        Receipt $receipt,
+        ReversalService $reversalService,
+    ): JsonResponse|RedirectResponse {
+        $reversal = $reversalService->reverseDeposit(
+            receipt: $receipt,
+            reason: (string) $request->validated()['reversal_reason'],
+            actor: $request->user(),
+            ipAddress: $request->ip(),
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'reversal' => [
+                    'id' => $reversal->id,
+                    'receipt_number' => $reversal->receipt_number,
+                    'reversed_receipt_id' => $reversal->reversed_receipt_id,
+                    'sponsor_id' => $reversal->sponsor_id,
+                    'payment_method_id' => $reversal->payment_method_id,
+                    'total_amount' => $reversal->total_amount,
+                    'status' => $reversal->status,
+                    'reversal_reason' => $reversal->reversal_reason,
+                ],
+            ], 201);
+        }
+
+        return back()->with('success', "تم عكس الإيصال بنجاح برقم {$reversal->receipt_number}.");
     }
 
     public function sponsorAccount(
