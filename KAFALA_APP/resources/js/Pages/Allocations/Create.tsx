@@ -1,21 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { ArrowRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Minus, PlusCircle } from 'lucide-react';
 import {
     Alert,
     Button,
     Card,
-    Dialog,
     EmptyState,
     FormField,
-    Input,
     PageHeader,
     Select,
-    SponsorStemTimeline,
-    StatusBadge,
     Textarea,
-    type MonthlyTimelineItem,
-    type OrphanTimelineRow,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
 import type {
@@ -31,12 +25,14 @@ interface AllocationsCreateProps {
     canFetchEligibleMonths: boolean;
 }
 
-interface SelectedItemKey {
+interface SelectedItem {
+    kind: 'base' | 'top_up';
     sponsorship_id: number;
+    base_item_id: number | null;
     billing_year: number;
     billing_month: number;
     period: string;
-    total_amount: string;
+    amount: string;
     orphan_name: string;
 }
 
@@ -69,104 +65,58 @@ function formatCents(cents: bigint): string {
     return `${whole.toString()}.${frac}`;
 }
 
-interface DraggableTimelineRailProps {
-    sponsorshipId: number;
-    sponsorName: string;
-    orphanName: string;
-    orphanCode: string;
-    year: number;
-    lastCoveredMonth: string | null;
-    annualMonths: AnnualMonthCoverage[];
-    selectedMap: Record<string, SelectedItemKey>;
-    remainingAvailableCents: bigint | null;
-    onToggleMonth: (sponsorshipId: number, orphanName: string, month: AnnualMonthCoverage) => void;
-    onOpenTopUp: (orphanName: string, month: AnnualMonthCoverage) => void;
+function csrfToken(): string {
+    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
 }
 
-function DraggableTimelineRail({
+interface SingleOrphanTimelineProps {
+    sponsorshipId: number;
+    orphanName: string;
+    orphanCode: string;
+    lastCoveredMonth: string | null;
+    annualMonths: AnnualMonthCoverage[];
+    selectedMap: Record<string, SelectedItem>;
+    remainingAvailableCents: bigint | null;
+    onToggleMonth: (sponsorshipId: number, orphanName: string, month: AnnualMonthCoverage) => void;
+    onToggleTopUp: (sponsorshipId: number, orphanName: string, month: AnnualMonthCoverage) => void;
+}
+
+function SingleOrphanTimeline({
     sponsorshipId,
-    sponsorName,
     orphanName,
     orphanCode,
-    year,
     lastCoveredMonth,
     annualMonths,
     selectedMap,
     remainingAvailableCents,
     onToggleMonth,
-    onOpenTopUp,
-}: DraggableTimelineRailProps) {
+    onToggleTopUp,
+}: SingleOrphanTimelineProps) {
     const scrollRef = useRef<HTMLDivElement | null>(null);
-    const dragState = useRef<{ active: boolean; startX: number; scrollLeft: number; moved: boolean }>({
+    const dragState = useRef<{ active: boolean; startX: number; scrollLeft: number }>({
         active: false,
         startX: 0,
         scrollLeft: 0,
-        moved: false,
     });
-
-    const timelineItems: MonthlyTimelineItem[] = useMemo(
-        () =>
-            annualMonths.map((month) => {
-                const key = `${sponsorshipId}:${month.period}`;
-                const isSelected = Boolean(selectedMap[key]);
-                if (month.state === 'covered') {
-                    return { month: month.billing_month, amount: month.paid_amount, status: 'paid' as const };
-                }
-                if (month.state === 'shortfall') {
-                    return {
-                        month: month.billing_month,
-                        amount: month.paid_amount,
-                        remaining: month.remaining,
-                        status: 'partial' as const,
-                    };
-                }
-                if (month.state === 'eligible') {
-                    return {
-                        month: month.billing_month,
-                        amount: month.required_amount ?? '—',
-                        status: isSelected ? ('paid' as const) : ('upcoming' as const),
-                    };
-                }
-                return { month: month.billing_month, amount: '—', status: 'upcoming' as const };
-            }),
-        [annualMonths, sponsorshipId, selectedMap],
-    );
-
-    const stemRows: OrphanTimelineRow[] = useMemo(
-        () => [
-            {
-                id: String(sponsorshipId),
-                orphanName,
-                age: `${orphanCode} · آخر شهر مغطى: ${lastCoveredMonth ?? 'لا يوجد'}`,
-                months: timelineItems,
-            },
-        ],
-        [sponsorshipId, orphanName, orphanCode, lastCoveredMonth, timelineItems],
-    );
 
     const scrollByStep = (delta: number) => {
         scrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
     };
 
     const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-        if (!scrollRef.current) return;
-        // Do not hijack button clicks directly.
-        if ((e.target as HTMLElement).closest('button')) return;
+        if (!scrollRef.current || (e.target as HTMLElement).closest('button')) return;
         dragState.current = {
             active: true,
             startX: e.clientX,
             scrollLeft: scrollRef.current.scrollLeft,
-            moved: false,
         };
     };
 
     const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
         if (!dragState.current.active || !scrollRef.current) return;
-        const dx = e.clientX - dragState.current.startX;
-        if (Math.abs(dx) > 4) {
-            dragState.current.moved = true;
-        }
-        scrollRef.current.scrollLeft = dragState.current.scrollLeft - dx;
+        scrollRef.current.scrollLeft =
+            dragState.current.scrollLeft - (e.clientX - dragState.current.startX);
     };
 
     const endDrag = () => {
@@ -174,178 +124,203 @@ function DraggableTimelineRail({
     };
 
     return (
-        <div className="space-y-3">
-            {/* Official MIRAGE SponsorStemTimeline variant */}
-            <SponsorStemTimeline
-                sponsorName={sponsorName}
-                year={String(year)}
-                rows={stemRows}
-            />
-
-            {/* Interactive horizontal drag-and-arrow rail aligned with MIRAGE timeline geometry */}
-            <div className="theme-card overflow-hidden">
-                <div className="px-4 py-2.5 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>اسحب أفقياً أو استخدم الأسهم للتمرير بين الأشهر — اضغط على أي شهر مؤهل لتحديده</span>
-                    <div className="flex items-center gap-1.5">
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            aria-label="تمرير للخلف"
-                            onClick={() => scrollByStep(260)}
-                        >
-                            <ChevronRight className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            aria-label="تمرير للأمام"
-                            onClick={() => scrollByStep(-260)}
-                        >
-                            <ChevronLeft className="h-3.5 w-3.5" />
-                        </Button>
+        <section className="theme-card overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                    <div>
+                        <h2 className="text-base font-bold text-foreground">{orphanName}</h2>
+                        <p className="text-xs text-muted-foreground font-numeral" dir="ltr">
+                            {orphanCode}
+                        </p>
                     </div>
+                    <span className="text-xs text-muted-foreground border border-border px-2.5 py-1 rounded-[var(--radius-control)]">
+                        آخر شهر مغطى:{' '}
+                        <span className="font-numeral font-semibold text-foreground" dir="ltr">
+                            {lastCoveredMonth ?? 'لا يوجد'}
+                        </span>
+                    </span>
                 </div>
 
-                <div
-                    ref={scrollRef}
-                    onPointerDown={handlePointerDown}
-                    onPointerMove={handlePointerMove}
-                    onPointerUp={endDrag}
-                    onPointerLeave={endDrag}
-                    className="overflow-x-auto cursor-grab active:cursor-grabbing select-none"
-                >
-                    <div className="grid grid-cols-12 min-w-[1080px] divide-x divide-x-reverse divide-border">
-                        {annualMonths.map((month) => {
-                            const key = `${sponsorshipId}:${month.period}`;
-                            const checked = Boolean(selectedMap[key]);
-                            const monthName = ARABIC_MONTHS[month.billing_month - 1] ?? '';
-
-                            return (
-                                <div
-                                    key={key}
-                                    className={`p-3 flex flex-col items-center justify-between gap-2 text-center transition-colors ${
-                                        month.state === 'covered'
-                                            ? 'bg-status-active/[0.04]'
-                                            : month.state === 'shortfall'
-                                              ? 'bg-status-warning/[0.06]'
-                                              : checked
-                                                ? 'bg-primary/[0.08] ring-1 ring-inset ring-primary'
-                                                : 'hover:bg-secondary/40'
-                                    }`}
-                                >
-                                    <div className="space-y-0.5">
-                                        <p className="text-xs font-bold text-foreground">{monthName}</p>
-                                        <p className="font-numeral text-[11px] text-muted-foreground" dir="ltr">
-                                            {month.period}
-                                        </p>
-                                    </div>
-
-                                    {month.state === 'covered' && (
-                                        <div className="space-y-1">
-                                            <span className="inline-flex items-center justify-center text-status-active">
-                                                <Check className="h-4 w-4 stroke-[2.5]" />
-                                            </span>
-                                            <p className="font-numeral text-xs font-bold text-foreground tabular-nums" dir="ltr">
-                                                {month.paid_amount}
-                                            </p>
-                                            <StatusBadge
-                                                tone="active"
-                                                label={month.is_future ? 'مدفوع' : 'مغطى'}
-                                            />
-                                            {toCents(month.surplus) > 0n && (
-                                                <p className="text-[10px] text-status-active font-numeral" dir="ltr">
-                                                    +{month.surplus} صدقة
-                                                </p>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {month.state === 'shortfall' && (
-                                        <div className="space-y-1">
-                                            <span className="inline-flex items-center justify-center text-status-warning">
-                                                <Minus className="h-4 w-4 stroke-[2.5]" />
-                                            </span>
-                                            <p className="font-numeral text-[11px] text-foreground tabular-nums" dir="ltr">
-                                                {month.paid_amount} / {month.required_amount}
-                                            </p>
-                                            <p className="text-[10px] text-status-warning font-semibold tabular-nums" dir="ltr">
-                                                -{month.remaining}
-                                            </p>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => onOpenTopUp(orphanName, month)}
-                                            >
-                                                <PlusCircle className="h-3 w-3" />
-                                                تكميل
-                                            </Button>
-                                        </div>
-                                    )}
-
-                                    {month.state === 'eligible' && (() => {
-                                        const requiredCents = toCents(month.required_amount ?? '0.00');
-                                        const insufficient =
-                                            !checked &&
-                                            remainingAvailableCents !== null &&
-                                            requiredCents > remainingAvailableCents;
-
-                                        return (
-                                            <button
-                                                type="button"
-                                                disabled={insufficient}
-                                                onClick={() => onToggleMonth(sponsorshipId, orphanName, month)}
-                                                className={`w-full flex flex-col items-center gap-1 ${
-                                                    insufficient
-                                                        ? 'opacity-45 cursor-not-allowed'
-                                                        : 'cursor-pointer'
-                                                }`}
-                                            >
-                                                <span
-                                                    className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${
-                                                        checked
-                                                            ? 'border-primary bg-primary text-primary-foreground'
-                                                            : 'border-border text-muted-foreground'
-                                                    }`}
-                                                >
-                                                    {checked ? <Check className="h-3 w-3" /> : null}
-                                                </span>
-                                                <span className="font-numeral text-xs font-bold text-foreground tabular-nums" dir="ltr">
-                                                    {month.required_amount}
-                                                </span>
-                                                <StatusBadge
-                                                    tone={checked ? 'active' : insufficient ? 'error' : 'info'}
-                                                    label={
-                                                        checked
-                                                            ? 'مختار'
-                                                            : insufficient
-                                                              ? 'الرصيد لا يكفي'
-                                                              : month.is_future
-                                                                ? 'مستقبلي'
-                                                                : 'مؤهل'
-                                                    }
-                                                />
-                                            </button>
-                                        );
-                                    })()}
-
-                                    {month.state === 'unavailable' && (
-                                        <div className="space-y-1">
-                                            <span className="inline-flex items-center justify-center text-muted-foreground/50">
-                                                <Minus className="h-4 w-4" />
-                                            </span>
-                                            <p className="text-[10px] text-muted-foreground">غير متاح</p>
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
+                <div className="flex items-center gap-1.5">
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-label="تمرير للخلف"
+                        onClick={() => scrollByStep(260)}
+                    >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-label="تمرير للأمام"
+                        onClick={() => scrollByStep(-260)}
+                    >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                    </Button>
                 </div>
             </div>
-        </div>
+
+            <div
+                ref={scrollRef}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={endDrag}
+                onPointerLeave={endDrag}
+                className="overflow-x-auto cursor-grab active:cursor-grabbing select-none px-6 py-7"
+            >
+                <div className="relative grid grid-cols-12 items-start min-w-[920px]">
+                    {/* Straight connecting line centered precisely behind the circular nodes (MIRAGE SponsorLineTimeline aesthetic) */}
+                    <span
+                        aria-hidden="true"
+                        className="absolute right-[4.16%] left-[4.16%] top-[40px] h-[2px] bg-border z-0"
+                    />
+
+                    {annualMonths.map((month) => {
+                        const key = `${sponsorshipId}:${month.period}`;
+                        const isSelected = Boolean(selectedMap[key]);
+                        const monthName = ARABIC_MONTHS[month.billing_month - 1] ?? '';
+
+                        const isCovered = month.state === 'covered';
+                        const isShortfall = month.state === 'shortfall';
+                        const isEligible = month.state === 'eligible';
+
+                        const neededCents = isShortfall
+                            ? toCents(month.remaining)
+                            : isEligible
+                              ? toCents(month.required_amount ?? '0.00')
+                              : 0n;
+                        const insufficient =
+                            (isShortfall || isEligible) &&
+                            !isSelected &&
+                            remainingAvailableCents !== null &&
+                            neededCents > remainingAvailableCents;
+
+                        const interactive = (isEligible || isShortfall) && !insufficient;
+
+                        const circleClasses = isCovered
+                            ? 'border-status-active text-status-active'
+                            : isSelected
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : isShortfall
+                                ? 'border-status-warning text-status-warning'
+                                : isEligible
+                                  ? insufficient
+                                      ? 'border-border text-muted-foreground/40'
+                                      : 'border-border text-muted-foreground hover:border-primary hover:text-primary'
+                                  : 'border-border/60 text-muted-foreground/40';
+
+                        const tintClasses = isCovered
+                            ? 'bg-status-active/10'
+                            : isShortfall && !isSelected
+                              ? 'bg-status-warning/10'
+                              : '';
+
+                        const handleClick = () => {
+                            if (isEligible) {
+                                onToggleMonth(sponsorshipId, orphanName, month);
+                            } else if (isShortfall) {
+                                onToggleTopUp(sponsorshipId, orphanName, month);
+                            }
+                        };
+
+                        return (
+                            <div
+                                key={key}
+                                className="relative z-10 flex flex-col items-center gap-2.5 text-center"
+                            >
+                                <span className="text-[11px] font-semibold text-muted-foreground">
+                                    {monthName}
+                                </span>
+
+                                <button
+                                    type="button"
+                                    disabled={!interactive}
+                                    onClick={handleClick}
+                                    title={
+                                        isCovered
+                                            ? `${month.period} — مدفوع ${month.paid_amount}`
+                                            : isShortfall
+                                              ? `${month.period} — فرق ${month.remaining}`
+                                              : isEligible
+                                                ? `${month.period} — ${month.required_amount}`
+                                                : `${month.period} — غير متاح`
+                                    }
+                                    className={`relative h-9 w-9 rounded-full border-2 bg-background overflow-hidden flex items-center justify-center transition-transform ${
+                                        interactive ? 'hover:scale-110 cursor-pointer' : 'cursor-not-allowed'
+                                    } ${insufficient ? 'opacity-45' : ''} ${circleClasses}`}
+                                >
+                                    {tintClasses && (
+                                        <span aria-hidden="true" className={`absolute inset-0 ${tintClasses}`} />
+                                    )}
+                                    <span className="relative z-10 flex items-center justify-center">
+                                        {isCovered || isSelected ? (
+                                            <Check className="h-4 w-4 stroke-[2.5]" />
+                                        ) : isShortfall ? (
+                                            <PlusCircle className="h-4 w-4 stroke-[2.2]" />
+                                        ) : isEligible ? (
+                                            <span className="font-numeral text-[11px] font-bold">
+                                                {String(month.billing_month).padStart(2, '0')}
+                                            </span>
+                                        ) : (
+                                            <Minus className="h-3.5 w-3.5" />
+                                        )}
+                                    </span>
+                                </button>
+
+                                <div className="space-y-0.5 leading-tight">
+                                    <p
+                                        dir="ltr"
+                                        className={`font-numeral text-[11px] font-semibold tabular-nums ${
+                                            isCovered || isSelected
+                                                ? 'text-foreground'
+                                                : isShortfall
+                                                  ? 'text-status-warning'
+                                                  : isEligible && !insufficient
+                                                    ? 'text-foreground'
+                                                    : 'text-muted-foreground/50'
+                                        }`}
+                                    >
+                                        {isCovered
+                                            ? month.paid_amount
+                                            : isShortfall
+                                              ? `+${month.remaining}`
+                                              : isEligible
+                                                ? month.required_amount
+                                                : '—'}
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground">
+                                        {isCovered
+                                            ? toCents(month.surplus) > 0n
+                                                ? `+${month.surplus} صدقة`
+                                                : month.is_future
+                                                  ? 'مدفوع'
+                                                  : 'مغطى'
+                                            : isShortfall
+                                              ? isSelected
+                                                  ? 'محدد للتكميل'
+                                                  : insufficient
+                                                    ? 'لا يكفي'
+                                                    : 'تكميل'
+                                              : isEligible
+                                                ? isSelected
+                                                    ? 'مختار'
+                                                    : insufficient
+                                                      ? 'لا يكفي'
+                                                      : month.is_future
+                                                        ? 'مستقبلي'
+                                                        : 'مؤهل'
+                                                : 'غير متاح'}
+                                    </p>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        </section>
     );
 }
 
@@ -369,32 +344,15 @@ export default function AllocationsCreate({
     >({});
     const [loadingIds, setLoadingIds] = useState<Record<number, boolean>>({});
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [selectedMap, setSelectedMap] = useState<Record<string, SelectedItemKey>>({});
-    const [topUpTarget, setTopUpTarget] = useState<{
-        orphanName: string;
-        month: AnnualMonthCoverage;
-    } | null>(null);
+    const [submitError, setSubmitError] = useState<string | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+    const [notes, setNotes] = useState('');
+    const [selectedMap, setSelectedMap] = useState<Record<string, SelectedItem>>({});
 
     const currentSponsor = useMemo(
         () => sponsors.find((s) => String(s.id) === sponsorId) ?? null,
         [sponsors, sponsorId],
     );
-
-    const form = useForm({
-        sponsor_id: initialSponsorId ? Number(initialSponsorId) : 0,
-        items: [] as Array<{
-            sponsorship_id: number;
-            billing_year: number;
-            billing_month: number;
-        }>,
-        notes: '',
-    });
-
-    const topUpForm = useForm({
-        base_item_id: 0,
-        amount: '',
-        notes: '',
-    });
 
     const fetchYearData = useCallback(async () => {
         setLoadError(null);
@@ -426,6 +384,7 @@ export default function AllocationsCreate({
 
     useEffect(() => {
         setSelectedMap({});
+        setSubmitError(null);
     }, [currentSponsor]);
 
     useEffect(() => {
@@ -434,16 +393,18 @@ export default function AllocationsCreate({
 
     const selectedItems = useMemo(() => Object.values(selectedMap), [selectedMap]);
     const selectedTotalCents = useMemo(
-        () => selectedItems.reduce((sum, item) => sum + toCents(item.total_amount), 0n),
+        () => selectedItems.reduce((sum, item) => sum + toCents(item.amount), 0n),
         [selectedItems],
     );
     const estimatedTotal = useMemo(() => formatCents(selectedTotalCents), [selectedTotalCents]);
+
     const remainingAvailableCents = useMemo(() => {
         if (!canViewSponsorAccount || !currentSponsor?.balance) {
             return null;
         }
         return toCents(currentSponsor.balance.available_to_spend) - selectedTotalCents;
     }, [canViewSponsorAccount, currentSponsor, selectedTotalCents]);
+
     const remainingAvailableFormatted = useMemo(
         () =>
             remainingAvailableCents !== null
@@ -457,9 +418,7 @@ export default function AllocationsCreate({
         orphanName: string,
         month: AnnualMonthCoverage,
     ) => {
-        if (month.state !== 'eligible' || !month.required_amount) {
-            return;
-        }
+        if (month.state !== 'eligible' || !month.required_amount) return;
         const key = `${sponsorshipId}:${month.period}`;
         setSelectedMap((prev) => {
             const next = { ...prev };
@@ -467,76 +426,133 @@ export default function AllocationsCreate({
                 delete next[key];
                 return next;
             }
-            // Prevent selecting if sponsor's remaining available balance cannot cover this month.
-            if (remainingAvailableCents !== null && toCents(month.required_amount!) > remainingAvailableCents) {
+            if (
+                remainingAvailableCents !== null &&
+                toCents(month.required_amount!) > remainingAvailableCents
+            ) {
                 return prev;
             }
             next[key] = {
+                kind: 'base',
                 sponsorship_id: sponsorshipId,
+                base_item_id: null,
                 billing_year: month.billing_year,
                 billing_month: month.billing_month,
                 period: month.period,
-                total_amount: month.required_amount!,
+                amount: month.required_amount!,
                 orphan_name: orphanName,
             };
             return next;
         });
     };
 
-    const openTopUpDialog = (orphanName: string, month: AnnualMonthCoverage) => {
-        if (!month.base_item_id) return;
-        topUpForm.clearErrors();
-        topUpForm.setData({
-            base_item_id: month.base_item_id,
-            amount: month.remaining,
-            notes: '',
+    const toggleTopUp = (
+        sponsorshipId: number,
+        orphanName: string,
+        month: AnnualMonthCoverage,
+    ) => {
+        if (month.state !== 'shortfall' || !month.base_item_id) return;
+        const key = `${sponsorshipId}:${month.period}`;
+        setSelectedMap((prev) => {
+            const next = { ...prev };
+            if (next[key]) {
+                delete next[key];
+                return next;
+            }
+            if (
+                remainingAvailableCents !== null &&
+                toCents(month.remaining) > remainingAvailableCents
+            ) {
+                return prev;
+            }
+            next[key] = {
+                kind: 'top_up',
+                sponsorship_id: sponsorshipId,
+                base_item_id: month.base_item_id,
+                billing_year: month.billing_year,
+                billing_month: month.billing_month,
+                period: month.period,
+                amount: month.remaining,
+                orphan_name: orphanName,
+            };
+            return next;
         });
-        setTopUpTarget({ orphanName, month });
     };
 
-    const handleTopUpSubmit = (event: FormEvent<HTMLFormElement>) => {
+    const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        if (!topUpTarget) return;
+        if (!currentSponsor || selectedItems.length === 0 || submitting) return;
 
-        topUpForm.post('/allocations/top-up', {
-            preserveScroll: true,
-            onSuccess: () => {
-                setTopUpTarget(null);
-                topUpForm.reset();
-                void fetchYearData();
-            },
-        });
+        setSubmitError(null);
+        setSubmitting(true);
+
+        const baseItems = selectedItems.filter((item) => item.kind === 'base');
+        const topUpItems = selectedItems.filter((item) => item.kind === 'top_up');
+        const trimmedNotes = notes.trim() || null;
+
+        const headers = {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-XSRF-TOKEN': csrfToken(),
+        };
+
+        try {
+            if (baseItems.length > 0) {
+                const res = await fetch('/allocations', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        sponsor_id: currentSponsor.id,
+                        items: baseItems.map((item) => ({
+                            sponsorship_id: item.sponsorship_id,
+                            billing_year: item.billing_year,
+                            billing_month: item.billing_month,
+                        })),
+                        notes: trimmedNotes,
+                    }),
+                });
+                if (!res.ok) {
+                    const err = (await res.json().catch(() => null)) as { message?: string } | null;
+                    throw new Error(err?.message ?? 'تعذّر حفظ التخصيصات الجديدة.');
+                }
+            }
+
+            for (const item of topUpItems) {
+                const res = await fetch('/allocations/top-up', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        base_item_id: item.base_item_id,
+                        amount: item.amount,
+                        notes: trimmedNotes,
+                    }),
+                });
+                if (!res.ok) {
+                    const err = (await res.json().catch(() => null)) as { message?: string } | null;
+                    throw new Error(err?.message ?? `تعذّر تكميل شهر ${item.period}.`);
+                }
+            }
+
+            setSelectedMap({});
+            setNotes('');
+            router.reload({ only: ['sponsors'] });
+            await fetchYearData();
+        } catch (err) {
+            setSubmitError(err instanceof Error ? err.message : 'حدث خطأ أثناء تنفيذ التخصيص.');
+        } finally {
+            setSubmitting(false);
+        }
     };
 
-    const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        if (!currentSponsor || selectedItems.length === 0) return;
-
-        form.transform((data) => ({
-            sponsor_id: currentSponsor.id,
-            items: selectedItems.map((item) => ({
-                sponsorship_id: item.sponsorship_id,
-                billing_year: item.billing_year,
-                billing_month: item.billing_month,
-            })),
-            notes: data.notes.trim() || null,
-        }));
-
-        form.post('/allocations', {
-            preserveScroll: true,
-            onSuccess: () => {
-                setSelectedMap({});
-                void fetchYearData();
-            },
-        });
-    };
+    const baseCount = selectedItems.filter((i) => i.kind === 'base').length;
+    const topUpCount = selectedItems.filter((i) => i.kind === 'top_up').length;
 
     return (
         <AppShell title="إنشاء تخصيص جديد" activeNavId="allocations">
             <Head title="إنشاء تخصيص جديد" />
             <PageHeader
                 title="إنشاء تخصيص جديد"
-                subtitle="اختر الكفيل ثم حدد الأشهر المؤهلة (الحالية أو السابقة أو المستقبلية) عبر الخط الزمني السنوي"
+                subtitle="اختر الكفيل ثم حدد الأشهر المؤهلة أو أشهر التكميل مباشرة من الخط الزمني الموحد ثم أكّد التخصيص مرة واحدة"
                 breadcrumb="الرئيسية / التخصيصات / جديد"
                 action={
                     <Button
@@ -550,10 +566,10 @@ export default function AllocationsCreate({
                 }
             />
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-                <Card className="theme-card p-6 space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-5">
+                <Card className="theme-card p-5 space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                        <FormField label="الكفيل" required error={form.errors.sponsor_id}>
+                        <FormField label="الكفيل" required>
                             <Select
                                 value={sponsorId}
                                 onChange={(e) => setSponsorId(e.target.value)}
@@ -593,9 +609,9 @@ export default function AllocationsCreate({
                         )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                        <span className="text-sm font-semibold text-foreground">
-                            سنة الخط الزمني
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                        <span className="text-xs text-muted-foreground">
+                            خط زمني واحد لكل يتيم — اسحب أفقياً أو استخدم أسهم التمرير، وتنقّل بين السنوات
                         </span>
                         <div className="flex items-center gap-2">
                             <Button
@@ -656,7 +672,7 @@ export default function AllocationsCreate({
                                 return (
                                     <Card key={sp.id} className="theme-card p-5">
                                         <p className="text-sm text-muted-foreground">
-                                            جارٍ تحميل الخط الزمني السنوي لـ {sp.orphan_name ?? '—'}...
+                                            جارٍ تحميل الخط الزمني لـ {sp.orphan_name ?? '—'}...
                                         </p>
                                     </Card>
                                 );
@@ -673,48 +689,54 @@ export default function AllocationsCreate({
                             }
 
                             return (
-                                <DraggableTimelineRail
+                                <SingleOrphanTimeline
                                     key={sp.id}
                                     sponsorshipId={sp.id}
-                                    sponsorName={currentSponsor.full_name}
                                     orphanName={sp.orphan_name ?? '—'}
                                     orphanCode={sp.orphan_code ?? '—'}
-                                    year={selectedYear}
                                     lastCoveredMonth={eligible?.last_covered_month ?? null}
                                     annualMonths={annualMonths}
                                     selectedMap={selectedMap}
                                     remainingAvailableCents={remainingAvailableCents}
                                     onToggleMonth={toggleMonth}
-                                    onOpenTopUp={openTopUpDialog}
+                                    onToggleTopUp={toggleTopUp}
                                 />
                             );
                         })}
                     </div>
                 )}
 
-                <Card className="theme-card p-6 space-y-4">
-                    <FormField label="ملاحظات التخصيص" error={form.errors.notes}>
+                <Card className="theme-card p-5 space-y-4">
+                    <FormField label="ملاحظات التخصيص">
                         <Textarea
                             rows={2}
-                            value={form.data.notes}
-                            onChange={(e) => form.setData('notes', e.target.value)}
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
                             placeholder="ملاحظات اختيارية..."
                         />
                     </FormField>
 
-                    {form.errors.items && (
+                    {submitError && (
                         <Alert variant="destructive" title="تعذّر تنفيذ التخصيص">
-                            {form.errors.items}
+                            {submitError}
                         </Alert>
                     )}
 
                     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
                         <div className="text-sm space-y-1">
                             <p className="text-muted-foreground">
-                                عدد الأشهر المختارة:{' '}
+                                الأشهر المحددة:{' '}
                                 <span className="font-numeral font-bold text-foreground tabular-nums">
-                                    {selectedItems.length}
+                                    {baseCount}
                                 </span>
+                                {topUpCount > 0 && (
+                                    <>
+                                        {' '}· التكميلات المحددة:{' '}
+                                        <span className="font-numeral font-bold text-foreground tabular-nums">
+                                            {topUpCount}
+                                        </span>
+                                    </>
+                                )}
                             </p>
                             <p className="text-muted-foreground">
                                 الإجمالي التقديري (يُعتمد من الخادم):{' '}
@@ -730,69 +752,14 @@ export default function AllocationsCreate({
                         <Button
                             type="submit"
                             variant="primary"
-                            disabled={selectedItems.length === 0 || form.processing}
+                            disabled={selectedItems.length === 0 || submitting}
                         >
                             <CheckCircle2 className="h-4 w-4" />
-                            {form.processing ? 'جارٍ تنفيذ التخصيص...' : 'تأكيد التخصيص'}
+                            {submitting ? 'جارٍ تنفيذ التخصيص...' : 'تأكيد التخصيص'}
                         </Button>
                     </div>
                 </Card>
             </form>
-
-            <Dialog
-                open={topUpTarget !== null}
-                onClose={() => setTopUpTarget(null)}
-                title="تكميل فرق التسعيرة"
-                footer={
-                    <div className="grid grid-cols-2 gap-3 w-full">
-                        <Button type="button" variant="outline" onClick={() => setTopUpTarget(null)}>
-                            إلغاء
-                        </Button>
-                        <Button
-                            type="submit"
-                            form="top-up-allocation-form"
-                            variant="primary"
-                            disabled={topUpForm.processing}
-                        >
-                            {topUpForm.processing ? 'جارٍ التكميل...' : 'تأكيد الدفعة التكميلية'}
-                        </Button>
-                    </div>
-                }
-            >
-                <form id="top-up-allocation-form" onSubmit={handleTopUpSubmit} className="space-y-4">
-                    <Alert variant="info" title="مؤشر تشغيلي — ليس ديناً">
-                        اليتيم: {topUpTarget?.orphanName} · الشهر:{' '}
-                        <span className="font-numeral font-semibold" dir="ltr">
-                            {topUpTarget?.month.period}
-                        </span>
-                        <br />
-                        الفرق المتبقي للتغطية الكاملة:{' '}
-                        <span className="font-numeral font-bold tabular-nums" dir="ltr">
-                            {topUpTarget?.month.remaining}
-                        </span>
-                    </Alert>
-                    <FormField
-                        label="مبلغ التكميل"
-                        required
-                        error={topUpForm.errors.amount ?? topUpForm.errors.base_item_id}
-                    >
-                        <Input
-                            dir="ltr"
-                            className="font-numeral tabular-nums"
-                            placeholder="0.00"
-                            value={topUpForm.data.amount}
-                            onChange={(e) => topUpForm.setData('amount', e.target.value)}
-                        />
-                    </FormField>
-                    <FormField label="ملاحظات" error={topUpForm.errors.notes}>
-                        <Textarea
-                            rows={2}
-                            value={topUpForm.data.notes}
-                            onChange={(e) => topUpForm.setData('notes', e.target.value)}
-                        />
-                    </FormField>
-                </form>
-            </Dialog>
         </AppShell>
     );
 }
