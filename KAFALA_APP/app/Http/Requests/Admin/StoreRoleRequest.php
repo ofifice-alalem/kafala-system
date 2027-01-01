@@ -42,6 +42,17 @@ class StoreRoleRequest extends FormRequest
         'sponsorships.update',
         'alerts.view',
         'alerts.manage',
+        'receipts.view',
+        'receipts.create',
+        'receipts.reverse',
+        'receipts.print',
+        'allocations.view',
+        'allocations.create',
+        'allocations.reverse',
+        'sponsor_accounts.view',
+        'sponsor_accounts.dispose_pending',
+        'sponsor_accounts.refund',
+        'sponsor_accounts.donate',
     ];
 
     public function authorize(): bool
