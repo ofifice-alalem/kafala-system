@@ -12,7 +12,7 @@
   - Multiple partial expense payments per category and financial month (`BR-21`).
   - Separate `billing_year`/`billing_month` from `payment_date` (`BR-20`).
   - Overrun detection & required approver (`is_overrun`, `overrun_approved_by`) without silently inflating allocations (`BR-22`).
-  - Treasury summary & append-only ledger routes (`GET /treasury`, `GET /treasury/transactions`) keeping **`sponsor_unallocated`**, **`orphan_restricted`**, and **`association_general`** strictly isolated (`BR-14`), and separating physical cash flows from balanced internal transfers (`is_internal_transfer`).
+  - Treasury summary & append-only ledger routes (`GET /treasury`, `GET /treasury/transactions`) keeping **`sponsor_unallocated`**, **`orphan_restricted`**, and **`association_general`** strictly isolated (`BR-14`), separating physical cash flows from balanced internal transfers (`is_internal_transfer`), and verifying transfer-group balance (`SUM(in) = SUM(out)` per `transfer_group_id`). *(General treasury ledger UI belongs to Phase 05, not Phase 03 `S6`.)*
   - Non-destructive expense reversal (`POST /association-expenses/:id/reverse`).
   - React screens for categories, allocations, monthly expenses (with drill-down into partial payments), and treasury overview.
 - **Out of Scope:** Individual employee records, individual salaries, or HR payroll sheets (`BR-19`).

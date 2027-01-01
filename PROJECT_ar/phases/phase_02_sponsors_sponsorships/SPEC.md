@@ -49,6 +49,9 @@
 2. **إلغاء الإيقاف والاستئناف (`BR-06`):** حالات الكفالة هي **`active` و`ended` فقط**؛ حذف مسارات وطلبات وأزرار واختبارات `pause`/`resume`. أولوية اشتقاق `orphans.sponsorship_status`: **`active ('sponsored') > ended ('ended') > 'unsponsored'`**.
 3. **أول شهر فوترة صريح (`BR-07`):** إضافة `start_billing_year` و`start_billing_month` (`1..12`) على `sponsorships` بترحيل لاحق لفصل تاريخ إنشاء الكفالة عن أول شهر فوترة كامل.
 
-- [ ] **P2-CORR-1:** ترحيل لاحق مع فحص مسبق (يرفض وجود أي `paused` أو يتيم بأكثر من كفالة `active`) لإضافة `active_sponsorship_key UNIQUE` وتقليص حالات الكفالة وإضافة أول شهر فوترة.
+- [ ] **P2-CORR-1 (ترحيل لاحق آمن على MariaDB وSQLite):**
+  - **فحص مسبق إلزامي قبل التغيير:** إيقاف الترحيل بأمان مع سرد المعرّفات المتعارضة عند وجود أي مما يلي: (أ) `sponsorships.status = 'paused'`، (ب) `orphans.sponsorship_status = 'paused'`، (ج) يتيم لديه أكثر من صف `sponsorships.status = 'active'`. **يُمنع** التعديل الصامت للبيانات التاريخية؛ تتطلب معالجة إدارية صريحة قبل إعادة التشغيل.
+  - إضافة `active_sponsorship_key` (`UNIQUE (orphan_id, active_sponsorship_key)`)، وتقليص `sponsorships.status` إلى `('active','ended')` و`orphans.sponsorship_status` إلى `('sponsored','unsponsored','ended')` *(مع إبقاء `orphans.benefit_status` مستقلاً دون مساس)*، وإضافة `start_billing_year` و`start_billing_month` (`1..12`).
+  - **إعادة بناء آمنة على SQLite:** تنفيذ إعادة بناء للجدول داخل معاملة (`PRAGMA foreign_keys = OFF` ← إعادة إنشاء الجدول بالقيود المقلّصة والأعمدة الجديدة ← نسخ كافة البيانات ← تبديل الجدول ← إعادة إنشاء الفهارس وقيود `UNIQUE` والمفاتيح الأجنبية ← `PRAGMA foreign_keys = ON` ← التحقق من خلو `PRAGMA foreign_key_check`).
 - [ ] **P2-CORR-2:** تحديث الخدمات والسياسات وإزالة `sponsorships.override` و`pause`/`resume`.
 - [ ] **P2-CORR-3:** تحديث الواجهة والاختبارات والتحقق من النجاح الكامل قبل بدء `phase_03`.

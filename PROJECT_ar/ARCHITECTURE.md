@@ -12,7 +12,8 @@
 ## 2. الاتفاقيات التقنية الأساسية
 
 - **ترتيب القفل لمنع التزامن والإنفاق المزدوج (`BR-34`):** (1) قفل `sponsors` (`lockForUpdate()`) أولاً، (2) قفل `orphans` بترتيب تصاعدي للـ `id` عند التخصيص، (3) قفل السجلات المستهدفة.
-- **خزينة ثلاثية الأوعية:** `sponsor_unallocated`، `orphan_restricted`، و`association_general` مع علم `is_internal_transfer` لمنع عدّ النقد مرتين.
+- **خزينة ثلاثية الأوعية وتجميع التحويلات:** `sponsor_unallocated`، `orphan_restricted`، و`association_general` مع علم `is_internal_transfer` ومعرّف `transfer_group_id` (و`reversed_transfer_group_id` للعكس) وقيد تفرد للأطراف لمنع عدّ النقد مرتين.
+- **حجز الرصيد المعلّق (`SponsorAccountBalance`):** عقد خادمي موحد بعد قفل صف الكفيل يحسب `ledger_balance` و`pending_reserved` و`available_to_spend = ledger_balance - pending_reserved` لمنع الإنفاق المزدوج للأموال المعلّقة.
 - **دفاتر إضافية فقط (`Append-Only`):** `sponsor_account_transactions` و`treasury_transactions` غير قابلة للتعديل أو الحذف؛ العكس عبر صفوف منفصلة بقيود `UNIQUE`.
 - **صلاحيات ديناميكية:** مبنية على المفاتيح فقط دون ربط صلب بأسماء الأدوار؛ إدارة الأدوار محصورة بـ `system_admin`.
 - **دقة مالية صارمة:** `DECIMAL(12,2)` + BCMath نصي فقط (صفر `float`)، وأشهر ميلادية كاملة `(billing_year, billing_month)` بلا تجزئة يومية.

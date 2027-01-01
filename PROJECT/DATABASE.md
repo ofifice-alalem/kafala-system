@@ -311,7 +311,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 | `gender` | `ENUM` | NOT NULL | `'male'`, `'female'` |
 | `birth_date` | `DATE` | NOT NULL | Birth date (age is computed dynamically; never hardcoded) |
 | `birth_order` | `TINYINT UNSIGNED` | NULLABLE | Child's order within family (`ترتيبه`) |
-| `benefit_status` | `ENUM` | DEFAULT `'active'` | `'active'`, `'paused'`, `'terminated'` |
+| `benefit_status` | `ENUM` | DEFAULT `'active'` | `'active'`, `'paused'`, `'terminated'` *(Phase 01 orphan benefit status — completely independent from sponsorship lifecycle; sponsorship pause/resume remains strictly prohibited per `BR-06`)* |
 | `benefit_start_date` | `DATE` | NOT NULL | Start of association benefit |
 | `benefit_end_date` | `DATE` | NULLABLE | End/termination date |
 | `benefit_end_reason` | `TEXT` | NULLABLE | Termination reason |
@@ -438,7 +438,8 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 > - Make `orphan_share_total` and `association_share_total` **`NULLABLE`** (`DEFAULT NULL`) so new deposit receipts never pretend an orphan/association allocation has already occurred, while preserving any historical non-null rows untouched.
 > - Add **`UNIQUE (reversed_receipt_id)`** (`receipts_reversed_receipt_unique`) enforcing at most one reversal row per original receipt (both MariaDB and SQLite permit multiple `NULL`s).
 > - Verified direction of existing column: on a reversal row, `reversal.reversed_receipt_id = original.id` while `original.status = 'reversed'`.
-> - Add `CHECK (total_amount > 0)` (MariaDB `CHECK` / SQLite trigger).
+> - Add `CHECK (total_amount > 0)` and `CHECK (reversed_receipt_id IS NULL OR reversed_receipt_id <> id)` (MariaDB `CHECK` / SQLite `BEFORE INSERT` & `BEFORE UPDATE` triggers).
+> - Service-level transactional checks on reversal: original row must have `status = 'posted'` and `reversed_receipt_id IS NULL` (cannot reverse a reversal row); reversal row copies exact `sponsor_id`, `payment_method_id`, and `total_amount` from original; `available_to_spend >= original.total_amount`.
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|
@@ -475,7 +476,11 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 > - Add `allocation_id` (`BIGINT UNSIGNED`, nullable for legacy safety, FK → `sponsorship_allocations.id` `RESTRICT`, indexed; **required and server-assigned** on all new allocations).
 > - Add `sponsor_id` (`BIGINT UNSIGNED`, nullable for legacy safety, FK → `sponsors.id` `RESTRICT`, indexed; **required and server-assigned**, must match `sponsorship_allocations.sponsor_id` and `sponsorships.sponsor_id` to prevent cross-sponsor leakage).
 > - Keep existing `active_collection_key` generated column and `UNIQUE (orphan_id, billing_year, billing_month, active_collection_key)` intact.
-> - Add `CHECK (total_amount > 0 AND orphan_share >= 0 AND association_share >= 0)` (MariaDB `CHECK` / SQLite trigger).
+> - **Exclusive Parent & Exact-Sum DB Constraints** (MariaDB `CHECK` / SQLite `BEFORE INSERT` & `BEFORE UPDATE` triggers):
+>   - `((receipt_id IS NULL AND allocation_id IS NOT NULL) OR (receipt_id IS NOT NULL AND allocation_id IS NULL))` — strictly **XOR** (never both parents, never neither).
+>   - `(allocation_id IS NULL OR sponsor_id IS NOT NULL)` — allocation-owned rows always carry `sponsor_id`.
+>   - `(total_amount > 0 AND orphan_share >= 0 AND association_share >= 0 AND total_amount = orphan_share + association_share)`.
+> - **Safe SQLite Table-Rebuild Requirement:** Because SQLite cannot `ALTER TABLE` to change `receipt_id` nullability alongside generated column `active_collection_key` and existing triggers/FKs, the SQLite branch of the forward migration must execute a safe table rebuild inside a transaction (`PRAGMA foreign_keys = OFF` → create new table with identical base columns + nullable `receipt_id` + `allocation_id` + `sponsor_id` + `active_collection_key` → copy all existing rows → swap tables → recreate all indexes, `receipt_items_unique_active_collection`, `billing_month` triggers, and new XOR/amount triggers → `PRAGMA foreign_keys = ON` → assert `PRAGMA foreign_key_check` is empty). MariaDB uses standard `ALTER TABLE`, preserving all existing data, indexes, and the Phase 04 `disbursement_items.receipt_item_id` FK.
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|
@@ -591,8 +596,12 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 > - Extend `fund_bucket` ENUM to `('sponsor_unallocated', 'orphan_restricted', 'association_general')`.
 > - Extend `transaction_type` ENUM to `('deposit', 'deposit_reversal', 'allocation_transfer', 'allocation_reversal', 'sponsor_refund', 'sponsor_donation', 'receipt', 'receipt_reversal', 'disbursement', 'disbursement_reversal', 'expense', 'expense_reversal', 'surplus_transfer', 'adjustment')` (`'receipt'` / `'receipt_reversal'` retained as superseded legacy values for historical safety).
 > - Make `payment_method_id` **`NULLABLE`** (`NULL` permitted **only** when `is_internal_transfer = true`; required by server validation on all physical cash flows).
-> - Add `is_internal_transfer` (`BOOLEAN`, `DEFAULT false`, indexed with `fund_bucket` and `transaction_date`).
-> - Add `CHECK (amount > 0)` (MariaDB `CHECK` / SQLite trigger).
+> - Add `is_internal_transfer` (`BOOLEAN`, `DEFAULT false`).
+> - Add **`transfer_group_id`** (`CHAR(36)` UUID, `NULLABLE`, indexed `treasury_transfer_group_idx`): **`NULL`** for single-leg physical cash flows (`is_internal_transfer = false`); **required (`NOT NULL`)** on all multi-leg internal transfers (`is_internal_transfer = true`) so every leg of one logical transfer shares one group ID.
+> - Add **`reversed_transfer_group_id`** (`CHAR(36)` UUID, `NULLABLE`, indexed): set **only** on reversal internal transfer legs (`allocation_reversal`), pointing to the original transfer's `transfer_group_id` to distinguish and link reversal groups to original groups.
+> - Add **`UNIQUE (transaction_type, fund_bucket, direction, reference_type, reference_id)`** (`treasury_unique_leg_per_event`): prevents duplicate posting of any transfer or cash leg while permitting all multi-leg internal transfers (distinct `(fund_bucket, direction)` per leg) and reversals (distinct `transaction_type` + reversal row `reference_id`). *Zero-amount share rule:* omit any leg whose amount is `0.00` (e.g., if `association_share_total = 0.00`), preserving `CHECK (amount > 0)` and `SUM(in) = SUM(out)` per `transfer_group_id`.
+> - Add `CHECK (amount > 0)` and `CHECK ((is_internal_transfer = 0 AND transfer_group_id IS NULL) OR (is_internal_transfer = 1 AND transfer_group_id IS NOT NULL))` (MariaDB `CHECK` / SQLite triggers).
+> - **Atomic Balancing & Anomaly Detection:** Services post all legs of a `transfer_group_id` inside one `DB::transaction()` and assert `bccomp(sumIn, sumOut, 2) === 0` before commit. Phase 05/07 reconciliation queries group by `transfer_group_id WHERE is_internal_transfer = 1` and flag any group with `SUM(in) <> SUM(out)` or `COUNT(*) < 2` as an integrity anomaly.
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|
@@ -601,8 +610,10 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 | `fund_bucket` | `ENUM` | NOT NULL | **`'sponsor_unallocated'`**, **`'orphan_restricted'`**, **`'association_general'`** |
 | `transaction_type` | `ENUM` | NOT NULL | `'deposit'`, `'deposit_reversal'`, `'allocation_transfer'`, `'allocation_reversal'`, `'sponsor_refund'`, `'sponsor_donation'`, legacy `'receipt'`/`'receipt_reversal'`, `'disbursement'`, `'disbursement_reversal'`, `'expense'`, `'expense_reversal'`, `'surplus_transfer'`, `'adjustment'` |
 | `is_internal_transfer` | `BOOLEAN` | DEFAULT `false` | `true` for balanced internal transfers (zero net impact on total actual cash) |
+| `transfer_group_id` | `CHAR(36)` | NULLABLE, INDEX | UUID grouping all legs of one logical internal transfer (`NOT NULL` when `is_internal_transfer = true`; `NULL` otherwise) |
+| `reversed_transfer_group_id` | `CHAR(36)` | NULLABLE, INDEX | On `allocation_reversal` legs: links back to the original transfer's `transfer_group_id` |
 | `reference_type` | `VARCHAR(60)` | NOT NULL | Source entity (`receipt`, `sponsorship_allocation`, `sponsor_balance_disposition`, `disbursement`, `association_expense`) |
-| `reference_id` | `BIGINT UNSIGNED` | NOT NULL | Source entity ID |
+| `reference_id` | `BIGINT UNSIGNED` | NOT NULL | Source entity ID (reversal legs point to the **reversal row's** ID) |
 | `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT, **NULLABLE** | Required for physical cash movements; `NULL` for internal transfers |
 | `amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | Positive movement amount |
 | `transaction_date` | `DATE` | NOT NULL | Movement date |
@@ -612,7 +623,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 | `notes` | `TEXT` | NULLABLE | Context note |
 | `created_at` | `TIMESTAMP` | — | Created timestamp |
 
-**Indexes:** `INDEX (reference_type, reference_id)`, `INDEX (fund_bucket, transaction_date)`, `INDEX (is_internal_transfer, fund_bucket, transaction_date)`
+**Constraints & Indexes:** `UNIQUE (transaction_type, fund_bucket, direction, reference_type, reference_id)` (`treasury_unique_leg_per_event`), `INDEX (transfer_group_id)`, `INDEX (reversed_transfer_group_id)`, `INDEX (reference_type, reference_id)`, `INDEX (fund_bucket, transaction_date)`, `INDEX (is_internal_transfer, fund_bucket, transaction_date)`
 
 **Relations:**
 - `treasury_transactions (N)` → `payment_methods (0..1)`, `users (1)`.
@@ -643,7 +654,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 
 ### 22. `alerts`
 
-**Purpose:** Actionable system alerts for upcoming age-bracket transitions, sponsorship end rules, overdue payments, and monthly budget overruns.
+**Purpose:** Actionable system alerts for upcoming age-bracket transitions, sponsorship end rules, operational uncovered-month follow-ups (`overdue_payment` — strictly operational awareness, **never** sponsor debt or receivable per `BR-31`), and monthly budget overruns.
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|
@@ -747,11 +758,23 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 | `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | Acting user |
 | `created_at` | `TIMESTAMP` | NOT NULL | Immutable creation timestamp (no `updated_at`) |
 
+**Canonical `(reference_type, reference_id)` & Direction Mapping (`M-1`):**
+
+| `transaction_type` | `direction` | `reference_type` | `reference_id` (always points to the posted event row) |
+|---|---|---|---|
+| `'deposit'` | `'credit'` | `'receipt'` | `original_receipt.id` (`reversed_receipt_id IS NULL`) |
+| `'deposit_reversal'` | `'debit'` | `'receipt'` | `reversal_receipt.id` (`reversed_receipt_id = original.id`) |
+| `'allocation'` | `'debit'` | `'sponsorship_allocation'` | `original_allocation.id` (`reversed_allocation_id IS NULL`) |
+| `'allocation_reversal'` | `'credit'` | `'sponsorship_allocation'` | `reversal_allocation.id` (`reversed_allocation_id = original.id`) |
+| `'refund'` | `'debit'` | `'sponsor_balance_disposition'` | `disposition.id` (`disposition_type = 'refund'`) |
+| `'donation'` | `'debit'` | `'sponsor_balance_disposition'` | `disposition.id` (`disposition_type = 'donation'`) |
+
 **Constraints & Indexes:**
-- `UNIQUE (transaction_type, reference_type, reference_id)` (`sponsor_ledger_unique_event`) — prevents duplicate ledger postings for the same source event.
+- `UNIQUE (transaction_type, reference_type, reference_id)` (`sponsor_ledger_unique_event`) — prevents duplicate ledger postings for the same source event (safe because reversal entries reference the **reversal row's** ID).
 - `INDEX (sponsor_id, created_at, id)` (`sponsor_ledger_sponsor_timeline_idx`).
-- `CHECK (amount > 0)` (MariaDB `CHECK` / SQLite trigger).
-- Direction invariant enforced at service boundary (and `CHECK` on MariaDB where supported): `credit` only for `deposit`/`allocation_reversal`; `debit` only for `deposit_reversal`/`allocation`/`refund`/`donation`.
+- **Symmetric MariaDB & SQLite Enforcement:**
+  - **MariaDB `10.11`:** `CHECK (amount > 0)` and `CHECK ((transaction_type IN ('deposit','allocation_reversal') AND direction = 'credit') OR (transaction_type IN ('deposit_reversal','allocation','refund','donation') AND direction = 'debit'))`.
+  - **SQLite `:memory:`:** `BEFORE INSERT` and `BEFORE UPDATE` triggers enforcing identical `amount > 0` and `transaction_type ↔ direction` rules (plus Eloquent `updating`/`deleting` append-only `LogicException` guards).
 
 **Relations:**
 - `sponsor_account_transactions (N)` → `sponsors (1)`, `users (1)`.
@@ -782,9 +805,12 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 
 **Constraints & Indexes:**
 - `UNIQUE (allocation_number)`.
-- `UNIQUE (reversed_allocation_id)` (`sponsorship_allocations_reversed_unique`) — prevents duplicate reversals.
+- `UNIQUE (reversed_allocation_id)` (`sponsorship_allocations_reversed_unique`) — prevents duplicate reversals (reversal row points to original row).
 - `INDEX (sponsor_id, status, created_at)`.
-- `CHECK (total_amount > 0 AND orphan_share_total >= 0 AND association_share_total >= 0)`.
+- **Symmetric MariaDB `CHECK` / SQLite `BEFORE INSERT` & `BEFORE UPDATE` Triggers:**
+  - `total_amount > 0 AND orphan_share_total >= 0 AND association_share_total >= 0 AND total_amount = orphan_share_total + association_share_total`.
+  - `reversed_allocation_id IS NULL OR reversed_allocation_id <> id` (prevents self-referencing reversal).
+- **Service Transactional Checks:** Original row must have `status = 'posted'` and `reversed_allocation_id IS NULL` (cannot reverse a reversal row); reversal row copies exact `sponsor_id`, `total_amount`, `orphan_share_total`, and `association_share_total` from original; zero included `receipt_items` may have active Phase 04 `disbursement_items`.
 
 **Relations:**
 - `sponsorship_allocations (N)` → `sponsors (1)`, `users (1)`.
@@ -804,7 +830,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 | `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | Sponsor whose unallocated balance is being decided |
 | `sponsorship_id` | `BIGINT UNSIGNED` | FK → `sponsorships.id`, RESTRICT, NULLABLE | Optional link to the ended sponsorship triggering balance review |
 | `disposition_type` | `ENUM` | NOT NULL | `'refund'`, `'donation'`, `'pending'` |
-| `amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | Amount covered by this decision (`<= available_balance` at execution) |
+| `amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | Amount covered by this decision (`<= available_to_spend` at creation; consumes its own reservation when executing `pending`) |
 | `status` | `ENUM` | DEFAULT `'pending'` | `'pending'`, `'executed'`, `'cancelled'` |
 | `decision_date` | `DATE` | NOT NULL | Date sponsor communicated the decision |
 | `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT, NULLABLE | Required for `refund`; `NULL` for `donation` / `pending` |
@@ -823,10 +849,17 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 - `INDEX (sponsorship_id)`.
 - `CHECK (amount > 0)`.
 
-**Status & Integrity Rules:**
-- `pending`: zero entries written to `sponsor_account_transactions` or `treasury_transactions`. May be cancelled (`status = 'cancelled'`) with reason + `audit_logs`, or later transitioned to `executed` under `sponsors.lockForUpdate()` + row lock on the disposition row.
-- `refund` (`executed`): writes `debit` (`refund`) in `sponsor_account_transactions` + physical cash `out` (`sponsor_refund`, `is_internal_transfer = false`) from `sponsor_unallocated`.
-- `donation` (`executed`): writes `debit` (`donation`) in `sponsor_account_transactions` + balanced internal transfer (`sponsor_donation`, `is_internal_transfer = true`) `out` `sponsor_unallocated` / `in` `association_general`.
+**Status, Pending Reservation & Integrity Rules (`C-1`, `BR-32`):**
+- **Pending Reservation Formula (`SponsorAccountBalance`):**
+  - `ledger_balance = SUM(credit) - SUM(debit)` from `sponsor_account_transactions`.
+  - `pending_reserved = SUM(amount)` from `sponsor_balance_dispositions WHERE sponsor_id = ? AND status = 'pending'`.
+  - `available_to_spend = ledger_balance - pending_reserved`.
+- **`pending`:** Reserves its full `amount` immediately (`available_to_spend >= amount` checked under `sponsors.lockForUpdate()`). Writes **zero** entries to `sponsor_account_transactions` or `treasury_transactions`. Reserved funds **cannot** be allocated, refunded, donated via another disposition, or consumed by deposit reversal.
+  - **Cancellation (`status: pending -> cancelled`):** Locks `sponsors` then disposition row (`lockForUpdate()`), verifies `status === 'pending'`, sets `status = 'cancelled'` with mandatory reason + `audit_logs` — releases the reservation **exactly once** (zero ledger/treasury movement).
+  - **Execution (`status: pending -> executed`):** Locks `sponsors` then disposition row (`lockForUpdate()`), verifies `status === 'pending'`, transitions `status = 'executed'` with `executed_at`/`executed_by`, writes the ledger `debit` and treasury movement atomically — consumes its own reserved amount **exactly once**.
+- **`refund` (`executed`):** Writes `debit` (`refund`) in `sponsor_account_transactions` + physical cash `out` (`sponsor_refund`, `is_internal_transfer = false`, `transfer_group_id = NULL`, `payment_method_id` required) from `sponsor_unallocated`.
+- **`donation` (`executed`):** Writes `debit` (`donation`) in `sponsor_account_transactions` + balanced internal transfer (`sponsor_donation`, `is_internal_transfer = true`, shared `transfer_group_id`, `payment_method_id = NULL`) `out` `sponsor_unallocated` / `in` `association_general`.
+- **Immutability in v1:** Reversal of an already-`executed` refund or donation is **outside v1 scope**.
 - Duplicate execution is blocked by row lock + `status === 'pending'` check + `UNIQUE (transaction_type, reference_type, reference_id)` on `sponsor_account_transactions`.
 
 ---
@@ -835,7 +868,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 
 SQL/InnoDB cannot natively enforce cross-table balance checks or sponsor-ownership equality across `sponsorship_allocations`, `receipt_items`, and `sponsorships`. Every financial service enforces:
 1. Single `DB::transaction()`.
-2. Fixed lock order: **`sponsors` row (`lockForUpdate()`) first** → relevant **`orphans` rows ascending by `id`** → target contract/allocation/receipt/disposition rows.
-3. Exact BCMath check: `available_balance >= requested_amount` (never negative sponsor balance).
+2. Fixed lock order: **`sponsors` row (`lockForUpdate()`) first** → relevant **`orphans` rows ascending by `id`** (allocations) → target contract/allocation/receipt/disposition rows.
+3. Exact BCMath balance check via shared `SponsorAccountBalance` **after** acquiring locks: `available_to_spend >= requested_amount` (never negative sponsor balance, never double-spending `pending_reserved`).
 4. Cross-sponsor ownership check: `allocation.sponsor_id === sponsorship.sponsor_id === receipt_item.sponsor_id`.
 5. Phase 04 disbursement check: allocation reversal queries active `disbursement_items` joined to `receipt_items` where `allocation_id = original.id` and rejects with `409` if any exists.

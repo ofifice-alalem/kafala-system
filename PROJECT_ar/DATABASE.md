@@ -1,45 +1,48 @@
-# DATABASE.md — مخطط قاعدة البيانات الكامل (25 جدولاً بترتيب طوبولوجي صارم) *(نسخة عربية مؤقتة)*
+# DATABASE.md — مخطط قاعدة البيانات الكامل (25 جدولاً أساسياً + 3 جداول للمرحلة 03 = 28 جدولاً) *(نسخة عربية متزامنة)*
 
 ## فلسفة التصميم
 
-مخطط علائقي (MySQL / MariaDB InnoDB) مصمم لمنظومة كفالة الأيتام وفق المبادئ التالية:
-- **ترتيب طوبولوجي صارم (`1`–`25`):** كل جدول مرجعي (`PK`) يُذكر **قبل** أي جدول يشير إليه بـ (`FK`) — صفر مراجع متقدمة.
-- **حفظ التاريخ ومنع الحذف الصامت:** لا يُحذف أي ملف أو مسؤول أو كفالة أو عملية مالية معتمدة؛ التصحيح يتم عبر عمليات عكس مرتبطة تحفظ الأصل.
-- **فصل مالي صارم:** تمييز دقيق بين **المستحق**، **المحصل**، **المسلّم**، **رصيد اليتيم المقيّد**، و**رصيد الجمعية المتاح**.
-- **توزيع معياري لحصة الجمعية:** جدول **`sponsorship_rate_items`** يربط كل نسخة سعرية بجدول البنود `expense_categories` مباشرة بدلاً من حقل JSON مبهم.
-- **دقة عشرية:** جميع المبالغ `DECIMAL(12, 2)`، والفترات المالية أرقام صحيحة `(billing_year, billing_month)`.
+مخطط علائقي معاملاتي (MySQL / MariaDB InnoDB) مصمم لمنظومة كفالة الأيتام وفق المبادئ التالية:
+- **ترتيب طوبولوجي صارم (`1`–`25` أساسية مُرحّلة في `phase_00`، بالإضافة إلى `26`–`28` تُنشأ بترحيلات لاحقة في المرحلة 03):** لا تُعدَّل الترحيلات التاريخية ولا يُعاد إنشاء أي جدول قائم أبداً؛ جميع التعديلات عبر **ترحيلات لاحقة (`Forward Migrations`) فقط**.
+- **حفظ التاريخ ومنع الحذف الصامت:** لا يُحذف أي ملف أو مسؤول أو كفالة أو حركة حساب كافل أو تخصيص أو قرار تصرف أو عملية مالية معتمدة؛ التصحيح يتم عبر عمليات عكس مرتبطة محمية بقيود `UNIQUE` على مستوى قاعدة البيانات.
+- **فصل مالي ثلاثي صارم:** تمييز دقيق بين **رصيد الكافل غير المخصص** (`sponsor_unallocated` مقسّماً إلى `ledger_balance`, `pending_reserved`, `available_to_spend`)، و**استحقاق اليتيم المخصص** (`orphan_restricted` مسلّم مقابل غير مسلّم)، و**النقد الفعلي في الخزنة** (`sponsor_unallocated + orphan_restricted + association_general`).
+- **توزيع معياري لحصة الجمعية:** جدول **`sponsorship_rate_items`** يربط كل نسخة سعرية بجدول البنود `expense_categories` مباشرة (المرحلة 05).
+- **دقة عشرية:** جميع المبالغ `DECIMAL(12, 2)`، والحسابات بـ BCMath النصي فقط (صفر `float`)، والفترات المالية أرقام صحيحة `(billing_year, billing_month)`.
 - **بدون موارد بشرية:** المرتبات تُسجَّل كدفعات إجمالية شهرية تحت بندها فقط.
 
 ---
 
-## فهرس الجداول: 25 جدولاً
+## فهرس الجداول: 28 جدولاً (25 أساسياً + 3 جداول لاحقة بالمرحلة 03)
 
 ```text
  1. roles
  2. users
  3. payment_methods
  4. age_brackets
- 5. sponsorship_rates
+ 5. sponsorship_rates               (عُدّل بترحيل لاحق 2026_12_31_000002 في المرحلة 02)
  6. expense_categories
  7. sponsorship_rate_items
  8. expense_category_allocations
  9. in_kind_aid_types
-10. families
-11. orphans
+10. families                        (عُدّل بترحيل لاحق 2026_12_31_000001 لنقل orphan_type)
+11. orphans                         (تعديل لاحق منتظر: إزالة 'paused' من sponsorship_status)
 12. guardians
 13. sponsors
-14. sponsorships
-15. receipts
-16. receipt_items
+14. sponsorships                    (تعديل لاحق منتظر: active_sponsorship_key UNIQUE، إزالة 'paused'، start_billing_year/month)
+15. receipts                        (تعديل لاحق بالمرحلة 03: حصص nullable، UNIQUE reversed_receipt_id، CHECK > 0)
+16. receipt_items                   (تعديل لاحق بالمرحلة 03: receipt_id nullable، إضافة allocation_id وsponsor_id، قيد XOR، إعادة بناء SQLite الآمنة)
 17. disbursements
-18. disbursement_items
+18. disbursement_items              (المفتاح الأجنبي receipt_item_id -> receipt_items.id محفوظ للمرحلة 04)
 19. association_expenses
-20. treasury_transactions
+20. treasury_transactions           (تعديل لاحق بالمرحلة 03: 3 أوعية، is_internal_transfer، transfer_group_id، reversed_transfer_group_id، UNIQUE للأطراف، payment_method_id nullable)
 21. in_kind_aid_disbursements
-22. alerts
+22. alerts                          (عُدّل بترحيل لاحق 2026_12_31_000003 في المرحلة 02)
 23. attachments
 24. audit_logs
 25. system_settings
+26. sponsor_account_transactions    (جديد — المرحلة 03 S1: دفتر أستاذ إضافي فقط لحساب الكافل)
+27. sponsorship_allocations         (جديد — المرحلة 03 S1: رأس عملية التخصيص الداخلي)
+28. sponsor_balance_dispositions    (جديد — المرحلة 03 S1: قرارات الرصيد المتبقي refund/donation/pending مع الحجز)
 ```
 
 ---
@@ -251,6 +254,7 @@
 | `father_death_date` | `DATE` | NULLABLE | تاريخ الوفاة |
 | `mother_name` | `VARCHAR(255)` | NULLABLE | اسم الأم (`أم اليتيم`) |
 | `mother_status` | `VARCHAR(80)` | NULLABLE | حالة الأم |
+| `orphan_type` | `ENUM` | DEFAULT `'father_deceased'`, INDEX | `'father_deceased'` (`يتيم الأب`), `'both_parents_deceased'` (`يتيم الأبوين`) — مصدر الحقيقة الوحيد المشترك لأيتام الأسرة (تعديل `S7` بالمرحلة 01) |
 | `members_count` | `TINYINT UNSIGNED` | NULLABLE | عدد أفراد الأسرة (`عدد أفراد الأسرة`) |
 | `primary_phone` / `secondary_phone` | `VARCHAR(30)` | NULLABLE | أرقام التواصل |
 | `area` | `VARCHAR(120)` | NULLABLE | المنطقة |
@@ -283,9 +287,8 @@
 | `is_foreign` | `BOOLEAN` | DEFAULT `false` | `true` إذا كان أجنبياً (`أجنبي`) |
 | `gender` | `ENUM` | NOT NULL | `'male'`, `'female'` |
 | `birth_date` | `DATE` | NOT NULL | تاريخ الميلاد (العمر يُحسب ديناميكياً ولا يُخزَّن ثابتاً) |
-| `orphan_type` | `ENUM` | DEFAULT `'father_deceased'` | `'father_deceased'` (`يتيم الأب`), `'both_parents_deceased'` (`يتيم الأبوين`) |
 | `birth_order` | `TINYINT UNSIGNED` | NULLABLE | ترتيب اليتيم في الأسرة (`ترتيبه`) |
-| `benefit_status` | `ENUM` | DEFAULT `'active'` | `'active'`, `'paused'`, `'terminated'` |
+| `benefit_status` | `ENUM` | DEFAULT `'active'` | `'active'`, `'paused'`, `'terminated'` *(حالة استفادة اليتيم من المرحلة 01 — مستقلة تماماً عن دورة حياة الكفالة؛ إيقاف/استئناف الكفالة ممنوع تماماً وفق `BR-06`)* |
 | `benefit_start_date` | `DATE` | NOT NULL | بدء الاستفادة |
 | `benefit_end_date` | `DATE` | NULLABLE | نهاية الاستفادة |
 | `benefit_end_reason` | `TEXT` | NULLABLE | سبب الإنهاء |
@@ -390,7 +393,8 @@
 
 ### 15. `receipts`
 
-**الوظيفة:** رأس إيصال **إيداع نقدي لكافل واحد** عند استلام المال فعلياً. يدخل بالكامل في رصيد الكفيل غير المخصص و`sponsor_unallocated`، **ولا يوزّع أيتاماً تلقائياً**. تعديل لاحق بالمرحلة 03: جعل `orphan_share_total` و`association_share_total` `NULLABLE` وإضافة قيد **`UNIQUE (reversed_receipt_id)`** و`CHECK (total_amount > 0)`.
+**الوظيفة:** رأس إيصال **إيداع نقدي لكافل واحد** عند استلام المال فعلياً. يدخل بالكامل في رصيد الكفيل غير المخصص و`sponsor_unallocated`، **ولا يوزّع أيتاماً تلقائياً**.
+> **ترحيل لاحق بالمرحلة 03 (مع إعادة استخدام `000015`):** جعل `orphan_share_total` و`association_share_total` `NULLABLE`؛ إضافة **`UNIQUE (reversed_receipt_id)`** (صف العكس يشير للأصل)؛ `CHECK (total_amount > 0)` و`CHECK (reversed_receipt_id IS NULL OR reversed_receipt_id <> id)` (MariaDB `CHECK` / SQLite triggers). التحقق الخدمي عند العكس: الأصل بحالة `posted` و`reversed_receipt_id IS NULL` (يُمنع عكس صف عكس)، نسخ الكافل والوسيلة والمبلغ بدقة، وتحقق `available_to_spend >= original.total_amount`.
 
 | الحقل | النوع | القيود | الوصف |
 |---|---|---|---|
@@ -417,7 +421,14 @@
 
 ### 16. `receipt_items`
 
-**الوظيفة:** **بنود استحقاق الأيتام المخصّصة** (سطر لكل يتيم وشهر ميلادي كامل). أُعيد استخدام هذا الجدول لحماية توافق المفتاح الأجنبي `disbursement_items.receipt_item_id` في المرحلة 04 وقيد `receipt_items_unique_active_collection`. تعديل لاحق بالمرحلة 03: جعل `receipt_id` `NULLABLE`، إضافة `allocation_id` (FK → `sponsorship_allocations.id`) و`sponsor_id` (FK → `sponsors.id`).
+**الوظيفة:** **بنود استحقاق الأيتام المخصّصة** (سطر لكل يتيم وشهر ميلادي كامل). أُعيد استخدام هذا الجدول لحماية توافق المفتاح الأجنبي `disbursement_items.receipt_item_id` في المرحلة 04 وقيد `receipt_items_unique_active_collection`.
+> **ترحيل لاحق بالمرحلة 03 (مع إعادة استخدام `000016`):**
+> - جعل `receipt_id` `NULLABLE`، وإضافة `allocation_id` (FK → `sponsorship_allocations.id`) و`sponsor_id` (FK → `sponsors.id`).
+> - **قيود الملكية الحصرية والمجموع الدقيق (MariaDB `CHECK` / SQLite triggers):**
+>   - `((receipt_id IS NULL AND allocation_id IS NOT NULL) OR (receipt_id IS NOT NULL AND allocation_id IS NULL))` (XOR صارم: أب واحد فقط، لا كلاهما ولا غياب كليهما).
+>   - `(allocation_id IS NULL OR sponsor_id IS NOT NULL)`.
+>   - `(total_amount > 0 AND orphan_share >= 0 AND association_share >= 0 AND total_amount = orphan_share + association_share)`.
+> - **متطلب إعادة البناء الآمن على SQLite:** نظراً لأن SQLite لا يدعم تغيير `NULLABLE` في جدول يحوي عموداً مولّداً (`active_collection_key`) ومحفزات ومفاتيح أجنبية، ينفّذ فرع SQLite إعادة بناء آمنة داخل معاملة (`PRAGMA foreign_keys = OFF` ← إنشاء جدول جديد مطابق + الأعمدة الجديدة ← نسخ كافة الصفوف ← تبديل الجدول ← إعادة إنشاء الفهارس و`receipt_items_unique_active_collection` وجميع المحفزات ← `PRAGMA foreign_keys = ON` ← التحقق من خلو `PRAGMA foreign_key_check`)، بينما يستخدم MariaDB أمر `ALTER TABLE` القياسي مع الحفاظ الكامل على البيانات والفهارس وFK المرحلة 04.
 
 | الحقل | النوع | القيود | الوصف |
 |---|---|---|---|
@@ -522,7 +533,15 @@
 
 ### 20. `treasury_transactions`
 
-**الوظيفة:** دفتر الخزنة المالي (Append-only) بثلاثة أوعية مفصولة بصرامة: **`sponsor_unallocated`**، **`orphan_restricted`**، و**`association_general`**. يميّز بين التدفق النقدي الفعلي (`is_internal_transfer = false`) والتحويلات الداخلية المتوازنة (`is_internal_transfer = true`) لمنع مضاعفة النقد.
+**الوظيفة:** دفتر الخزنة المالي (Append-only) بثلاثة أوعية مفصولة بصرامة: **`sponsor_unallocated`**، **`orphan_restricted`**، و**`association_general`**. يميّز بين التدفق النقدي الفعلي (`is_internal_transfer = false`) والتحويلات الداخلية المتوازنة (`is_internal_transfer = true`) المجمّعة تحت **`transfer_group_id`** لمنع مضاعفة النقد.
+
+> **ترحيل لاحق بالمرحلة 03 (إعادة استخدام `000020`):**
+> - توسيع `fund_bucket` إلى `('sponsor_unallocated', 'orphan_restricted', 'association_general')` وتوسيع `transaction_type` بأنواع الإيداع والتخصيص والرد والتبرع وعكسها.
+> - جعل `payment_method_id` `NULLABLE` (للتحويلات الداخلية فقط) وإضافة `is_internal_transfer` (`BOOLEAN`).
+> - إضافة **`transfer_group_id`** (`CHAR(36)` UUID، `NULL` للتدفقات النقدية الفردية، **إلزامي `NOT NULL`** لجميع التحويلات الداخلية متعددة الأطراف) و**`reversed_transfer_group_id`** (يربط أطراف `allocation_reversal` بمجموعة التحويل الأصلية).
+> - إضافة **`UNIQUE (transaction_type, fund_bucket, direction, reference_type, reference_id)`** (`treasury_unique_leg_per_event`) لمنع تكرار أي طرف. *(قاعدة الحصة الصفرية: عند تساوي حصة الجمعية أو اليتيم `0.00` يُستبعد الطرف الصفري مع بقاء `SUM(in) = SUM(out)` لكل `transfer_group_id`.)*
+> - `CHECK (amount > 0)` و`CHECK ((is_internal_transfer = 0 AND transfer_group_id IS NULL) OR (is_internal_transfer = 1 AND transfer_group_id IS NOT NULL))` (MariaDB `CHECK` / SQLite triggers).
+> - تتحقق الخدمات ذرّياً من `SUM(in) = SUM(out)` قبل الإيداع، وتكشف تقارير المرحلتين 05 و07 أي مجموعة غير متوازنة أو ناقصة (`COUNT(*) < 2`).
 
 | الحقل | النوع | القيود | الوصف |
 |---|---|---|---|
@@ -531,8 +550,10 @@
 | `fund_bucket` | `ENUM` | NOT NULL | **`'sponsor_unallocated'`, `'orphan_restricted'`, `'association_general'`** |
 | `transaction_type` | `ENUM` | NOT NULL | `'deposit'`, `'deposit_reversal'`, `'allocation_transfer'`, `'allocation_reversal'`, `'sponsor_refund'`, `'sponsor_donation'`, قديم `'receipt'`/`'receipt_reversal'`, `'disbursement'`, `'disbursement_reversal'`, `'expense'`, `'expense_reversal'`, `'surplus_transfer'`, `'adjustment'` |
 | `is_internal_transfer` | `BOOLEAN` | DEFAULT `false` | `true` للتحويلات الداخلية (أثرها الصافي على النقد = `0`) |
+| `transfer_group_id` | `CHAR(36)` | NULLABLE, INDEX | UUID يجمع أطراف التحويل الداخلي الواحد (`NOT NULL` للتحويلات الداخلية) |
+| `reversed_transfer_group_id` | `CHAR(36)` | NULLABLE, INDEX | على أطراف `allocation_reversal`: يشير لـ `transfer_group_id` الأصلي |
 | `reference_type` | `VARCHAR(60)` | NOT NULL | الكيان المصدر (`receipt`, `sponsorship_allocation`, `sponsor_balance_disposition`, `disbursement`, `association_expense`) |
-| `reference_id` | `BIGINT UNSIGNED` | NOT NULL | معرف السجل المصدر |
+| `reference_id` | `BIGINT UNSIGNED` | NOT NULL | معرف السجل المصدر (في العكس يشير لمعرف **صف العكس**) |
 | `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT, **NULLABLE** | إلزامي للنقد الفعلي، `NULL` للتحويلات الداخلية |
 | `amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | قيمة الحركة الموجبة |
 | `transaction_date` | `DATE` | NOT NULL | تاريخ الحركة |
@@ -541,15 +562,93 @@
 | `notes` | `TEXT` | NULLABLE | ملاحظات |
 | `created_at` | `TIMESTAMP` | — | تاريخ الإنشاء |
 
+**القيود والفهارس:** `UNIQUE (transaction_type, fund_bucket, direction, reference_type, reference_id)`، `INDEX (transfer_group_id)`، `INDEX (reversed_transfer_group_id)`، `INDEX (reference_type, reference_id)`، `INDEX (fund_bucket, transaction_date)`، `INDEX (is_internal_transfer, fund_bucket, transaction_date)`.
+
 ---
 
 ## جداول المرحلة 03 الجديدة (ترحيلات لاحقة فقط — `26–28`)
 
-- **26. `sponsor_account_transactions`:** دفتر أستاذ إضافي فقط لحساب الكفيل غير المخصص (`sponsor_id`, `transaction_type`, `direction`, `amount > 0`, `reference_type`, `reference_id`, `reason`, `created_by`, `created_at`). قيد `UNIQUE (transaction_type, reference_type, reference_id)`. المصدر الوحيد لرصيد الكفيل المتاح (`SUM(credit) - SUM(debit)`).
-- **27. `sponsorship_allocations`:** رأس عملية التخصيص الداخلي (`allocation_number UNIQUE`, `sponsor_id`, `total_amount > 0`, `orphan_share_total`, `association_share_total`, `status: posted|reversed`, `reversed_allocation_id UNIQUE`, `reversal_reason`, `created_by`, `posted_at`, `reversed_at`, `notes`).
-- **28. `sponsor_balance_dispositions`:** قرارات الكفيل الصريحة للرصيد المتبقي (`disposition_number UNIQUE`, `sponsor_id`, `sponsorship_id nullable`, `disposition_type: refund|donation|pending`, `amount > 0`, `status: pending|executed|cancelled`, `decision_date`, `payment_method_id nullable`, `transaction_reference nullable`, `reason`, `evidence_note nullable`, `created_by`, `executed_at`, `executed_by`).
+### 26. `sponsor_account_transactions` *(جديد — المرحلة 03 S1)*
 
-*(ملاحظة التوافق الكامل مع `PROJECT/DATABASE.md`: راجع النسخة الإنجليزية لتفاصيل كل حقل وفهرس وقيود `CHECK` / triggers في MariaDB وSQLite.)*
+**الوظيفة:** دفتر أستاذ إضافي فقط (`Append-Only`) لحساب كل كافل مستقل. لا يُعدَّل ولا يُحذف؛ التصحيح عبر قيود عكسية. المصدر الوحيد لحساب `ledger_balance = SUM(credit) - SUM(debit)`.
+
+| الحقل | النوع | القيود | الوصف |
+|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | معرف القيد |
+| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | الكافل المالك للحساب |
+| `transaction_type` | `ENUM` | NOT NULL | `'deposit'`, `'deposit_reversal'`, `'allocation'`, `'allocation_reversal'`, `'refund'`, `'donation'` |
+| `direction` | `ENUM` | NOT NULL | `'credit'` (`deposit`, `allocation_reversal`), `'debit'` (`deposit_reversal`, `allocation`, `refund`, `donation`) |
+| `amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | مبلغ موجب دائماً |
+| `reference_type` | `VARCHAR(60)` | NOT NULL | الكيان المصدر |
+| `reference_id` | `BIGINT UNSIGNED` | NOT NULL | معرف السجل المصدر |
+| `reason` | `TEXT` | NULLABLE | إلزامي في العكس والاسترداد والتبرع |
+| `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | المستخدم المنفذ |
+| `created_at` | `TIMESTAMP` | NOT NULL | وقت الإنشاء الثابت (بلا `updated_at`) |
+
+**الخريطة المعيارية لـ `(reference_type, reference_id)` والاتجاه (`M-1`):**
+- `'deposit'` (`credit`) ← `('receipt', original_receipt.id)`
+- `'deposit_reversal'` (`debit`) ← `('receipt', reversal_receipt.id)`
+- `'allocation'` (`debit`) ← `('sponsorship_allocation', original_allocation.id)`
+- `'allocation_reversal'` (`credit`) ← `('sponsorship_allocation', reversal_allocation.id)`
+- `'refund'` (`debit`) ← `('sponsor_balance_disposition', disposition.id)`
+- `'donation'` (`debit`) ← `('sponsor_balance_disposition', disposition.id)`
+
+**القيود والفهارس:** `UNIQUE (transaction_type, reference_type, reference_id)` (`sponsor_ledger_unique_event`)، `INDEX (sponsor_id, created_at, id)`، وفرض متناظر في MariaDB (`CHECK`) وSQLite (`BEFORE INSERT`/`UPDATE` triggers) لكل من `amount > 0` وتطابق `transaction_type ↔ direction`.
+
+---
+
+### 27. `sponsorship_allocations` *(جديد — المرحلة 03 S1)*
+
+**الوظيفة:** رأس عملية التخصيص الداخلي لنقل أموال من `available_to_spend` لكافل واحد إلى سطر أو أكثر في `receipt_items`. العكس يُنشئ صفاً تعويضياً منفصلاً يشير للأصل عبر `reversed_allocation_id` (`UNIQUE`).
+
+| الحقل | النوع | القيود | الوصف |
+|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | معرف التخصيص |
+| `allocation_number` | `VARCHAR(50)` | UNIQUE, NOT NULL | رقم تخصيص مولّد خادمياً |
+| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | الكافل الممول (يطابق كل `receipt_items.sponsor_id` و`sponsorships.sponsor_id`) |
+| `total_amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | الإجمالي المخصوم (`orphan_share_total + association_share_total`) |
+| `orphan_share_total` | `DECIMAL(12,2)` | NOT NULL, `CHECK (>= 0)` | مجموع حصص الأيتام المحوّلة إلى `orphan_restricted` |
+| `association_share_total` | `DECIMAL(12,2)` | NOT NULL, `CHECK (>= 0)` | مجموع حصص الجمعية المحوّلة إلى `association_general` |
+| `status` | `ENUM` | DEFAULT `'posted'` | `'posted'`, `'reversed'` |
+| `reversed_allocation_id` | `BIGINT UNSIGNED` | FK → `sponsorship_allocations.id`, RESTRICT, NULLABLE, **`UNIQUE`** | في صف العكس: يشير للأصل |
+| `reversal_reason` | `TEXT` | NULLABLE | سبب العكس الإلزامي |
+| `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | المستخدم المنفذ |
+| `posted_at` | `TIMESTAMP` | NOT NULL | وقت الترحيل |
+| `reversed_at` | `TIMESTAMP` | NULLABLE | وقت العكس (يُضبط على الأصل عند عكسه) |
+| `notes` | `TEXT` | NULLABLE | ملاحظات |
+| `created_at` / `updated_at` | `TIMESTAMP` | — | التواريخ |
+
+**القيود:** `UNIQUE (allocation_number)`، `UNIQUE (reversed_allocation_id)`، `INDEX (sponsor_id, status, created_at)`، و`CHECK`/triggers: `total_amount = orphan_share_total + association_share_total` و`reversed_allocation_id IS NULL OR reversed_allocation_id <> id`. التحقق الخدمي: منع عكس صف عكس أو صف صُرف أي سطر منه بالمرحلة 04، ومطابقة الكافل والمبالغ بين الأصل والعكس.
+
+---
+
+### 28. `sponsor_balance_dispositions` *(جديد — المرحلة 03 S1)*
+
+**الوظيفة:** توثيق قرارات الكافل الصريحة للرصيد المتبقي (`refund`, `donation`, `pending`) مع **حجز كامل للمبلغ في حالة `pending`**.
+
+| الحقل | النوع | القيود | الوصف |
+|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | معرف القرار |
+| `disposition_number` | `VARCHAR(50)` | UNIQUE, NOT NULL | رقم مرجعي مولّد خادمياً |
+| `sponsor_id` | `BIGINT UNSIGNED` | FK → `sponsors.id`, RESTRICT | الكافل |
+| `sponsorship_id` | `BIGINT UNSIGNED` | FK → `sponsorships.id`, RESTRICT, NULLABLE | ربط اختياري بالكفالة المنتهية |
+| `disposition_type` | `ENUM` | NOT NULL | `'refund'`, `'donation'`, `'pending'` |
+| `amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | مبلغ القرار |
+| `status` | `ENUM` | DEFAULT `'pending'` | `'pending'`, `'executed'`, `'cancelled'` |
+| `decision_date` | `DATE` | NOT NULL | تاريخ إبلاغ قرار الكافل |
+| `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT, NULLABLE | إلزامي لـ `refund`، `NULL` لـ `donation`/`pending` |
+| `transaction_reference` | `VARCHAR(120)` | NULLABLE | مرجع الحوالة/الشيك عند الرد |
+| `reason` | `TEXT` | NOT NULL | سبب وقرار إلزامي |
+| `evidence_note` | `TEXT` | NULLABLE | توثيق الدليل المرجعي |
+| `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | المسجِّل |
+| `executed_at` / `executed_by` | `TIMESTAMP` / FK `users.id` | NULLABLE | وقت ومنفذ التنفيذ الفعلي |
+| `created_at` / `updated_at` | `TIMESTAMP` | — | التواريخ |
+
+**قواعد الحجز المعلّق (`C-1`, `BR-32`) وترتيب القفل (`BR-34`):**
+- معادلة `SponsorAccountBalance`: `ledger_balance = SUM(credit) - SUM(debit)`، `pending_reserved = SUM(amount WHERE status='pending')`، **`available_to_spend = ledger_balance - pending_reserved`**.
+- `pending`: يحجز كامل المبلغ فوراً دون أي حركة في دفتر الكفيل أو الخزنة؛ يمنع تخصيصه أو رده أو التبرع به أو عكس إيداع يمسّه. الإلغاء (`cancelled`) يحرر الحجز مرة واحدة (بلا حركة مالية)، والتنفيذ (`executed`) يستهلك الحجز مرة واحدة.
+- عكس الاسترداد أو التبرع بعد تنفيذه (`executed`) **خارج نطاق v1**.
+- **ترتيب القفل الثابت داخل `DB::transaction()`:** (1) قفل `sponsors` (`lockForUpdate()`) أولاً ← (2) قفل `orphans` تصاعدياً بالـ `id` عند التخصيص ← (3) قفل السجل المستهدف ← التحقق من `available_to_spend` بـ BCMath بعد القفل.
 
 ---
 
@@ -576,7 +675,7 @@
 
 ### 22. `alerts`
 
-**الوظيفة:** يحفظ تنبيهات المنظومة القابلة للمتابعة: الاقتراب من انتقال عمري، انتهاء الكفالة، تأخر سداد الكافل، أو تجاوز المخصص الشهري.
+**الوظيفة:** يحفظ تنبيهات المنظومة القابلة للمتابعة: الاقتراب من انتقال عمري، انتهاء الكفالة، متابعة الأشهر غير المغطاة (`overdue_payment` — مؤشر متابعة تشغيلية فقط وليس ديناً أو ذمة مالية وفق `BR-31`)، أو تجاوز المخصص الشهري.
 
 | الحقل | النوع | القيود | الوصف |
 |---|---|---|---|

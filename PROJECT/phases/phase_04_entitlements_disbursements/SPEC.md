@@ -50,8 +50,8 @@
 
 ## 6. Execution Slices *(check off sequentially as each passes verification)*
 
-- [ ] **S1 — Schema:** Create `disbursements`, `disbursement_items`, and `attachments` migrations/models.
-- [ ] **S2 — Authoritative Entitlements Service:** Compute Due, Collected, Disbursed, and Available Restricted Balance from one shared server-side source.
+- [ ] **S1 — Schema:** Verify pre-migrated `disbursements`, `disbursement_items` (FK to Phase 03 `receipt_items.id`), and `attachments` tables; build models/factories.
+- [ ] **S2 — Authoritative Entitlements Service:** Compute **Allocated Entitlement** (from explicit active Phase 03 `receipt_items`), **Disbursed Amount**, **Available Restricted Balance**, and operational **Uncovered Months** (zero debt) from one shared server-side source.
 - [ ] **S3 — Atomic Disbursement & Guardrails:** Post payouts with `lockForUpdate()`, balance check, active guardian check (or approved exception), FIFO `disbursement_items` allocation, `orphan_restricted` outflow, and `audit_logs`.
 - [ ] **S4 — Reversal Flow:** Implement `POST /disbursements/{disbursement}/reverse` restoring available restricted balance atomically.
 - [ ] **S5 — Private Attachments & Printable Receipt:** Add permission-checked private upload/download and signature/thumbprint print view.
@@ -68,7 +68,7 @@
 
 ## 8. Required Tests & Verification
 
-- **Feature tests:** Entitlement 3-metric math, over-disbursement guard, concurrent payout guard, inactive guardian guard, private attachment auth + MIME validation, reversal & balance restoration.
+- **Feature tests:** Allocated/Disbursed/Restricted entitlement math (zero unallocated or unpaid disbursements), over-disbursement guard, concurrent payout guard, inactive guardian guard, Phase 03 allocation reversal block once disbursed, private attachment auth + MIME validation, reversal & balance restoration.
 
 ## 9. Review Checklist
 

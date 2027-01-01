@@ -8,7 +8,7 @@
 
 - **Goal:** Deliver the monthly/custom-period executive dashboard, all required operational and financial reports, clean print views, and permission-gated PDF/Excel exports with audit logging.
 - **In Scope:**
-  - `GET /dashboard/summary`: sponsor unallocated balance, allocated orphan entitlements, disbursed, restricted orphan balance, association-available surplus, actual total cash (3-bucket sum excluding internal transfers), sponsored/unsponsored counts, sponsors with uncovered months (operational follow-up, never debts), orphans with pending balances.
+  - `GET /dashboard/summary`: sponsor unallocated balance (`ledger_balance`, `pending_reserved`, `available_to_spend`), allocated orphan entitlements, disbursed, restricted orphan balance, association-available surplus, actual total cash (3-bucket sum excluding internal transfers, verifying balanced `transfer_group_id` groups), sponsored/unsponsored counts, sponsors with uncovered months (operational follow-up, never debts), orphans with pending balances.
   - Parameterized reports (`orphans`, `sponsors`, `sponsor-accounts`, `allocations`, `deposits`, `uncovered-months`, `expenses`, `in-kind`) matching approved business rules (`BR-12`–`BR-14`, `BR-31`–`BR-32`).
   - Drill-down from summary metrics to underlying records (e.g., uncovered months → sponsors & linked orphans for operational follow-up).
   - Print-friendly layouts preserving numeric clarity and RTL formatting.
