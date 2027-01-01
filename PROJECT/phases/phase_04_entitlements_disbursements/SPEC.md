@@ -33,7 +33,7 @@ All domain invariants remain defined in `PROJECT/BUSINESS_RULES.md` and `PROJECT
 
 ## 4. Execution Slices *(check off sequentially as each passes verification)*
 
-- [ ] **S1 — Models, Unique Guard & Entitlements Contract**
+- [x] **S1 — Models, Unique Guard & Entitlements Contract** *(DONE — VERIFIED: commit `f8becf6`, independent `REVIEW = PASS`, `0 Critical / 0 Major / 0 Minor`, live MariaDB `up → down → up` `[8] Ran`, `Phase04S1Test` `4/4 passed` / `55 assertions`, full suite `125/125 passed` / `1651 assertions`)*
   - Models & factories for `Disbursement`, `DisbursementItem`, `Attachment` (reusing tables `17`, `18`, `23`).
   - Forward migration adding `UNIQUE (reversed_disbursement_id)` on `disbursements`.
   - `DisbursementService::entitlements()` (BCMath over active `base` + `top_up` `receipt_items` minus active `disbursement_items`); wire into `OrphanController::show()` (replacing hardcoded `'0.00'`).

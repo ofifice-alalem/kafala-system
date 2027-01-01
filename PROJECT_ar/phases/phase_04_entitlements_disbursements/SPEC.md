@@ -33,7 +33,7 @@
 
 ## 4. شرائح التنفيذ *(تُعلَّم بالتسلسل بعد التحقق المستقل)*
 
-- [ ] **S1 — النماذج وقيد الفرادة وعقد المستحقات**
+- [x] **S1 — النماذج وقيد الفرادة وعقد المستحقات** *(DONE — VERIFIED: الالتزام `f8becf6`، مراجعة مستقلة `PASS`، `0 Critical / 0 Major / 0 Minor`، فحص MariaDB الحي `up → down → up` `[8] Ran`، `Phase04S1Test` `4/4 passed` / `55 تأكيداً`، وكامل الحزمة `125/125 passed` / `1651 تأكيداً`)*
   - نماذج ومصانع `Disbursement`, `DisbursementItem`, `Attachment` (على الجداول `17`, `18`, `23`).
   - ترحيل لاحق يضيف `UNIQUE (reversed_disbursement_id)` على `disbursements`.
   - `DisbursementService::entitlements()` (BCMath على سطور `receipt_items` النشطة `base` + `top_up` مطروحاً منها `disbursement_items` النشطة) وربطها بـ `OrphanController::show()` بدلاً من `'0.00'` الثابتة.
