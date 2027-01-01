@@ -89,7 +89,7 @@ Phase 02 AMENDMENT-2027-01 (DONE)
 
 ---
 
-- [ ] **S1 — Forward Schema, Sponsor Ledger, Shared Balance Contract & Database Guards**
+- [x] **S1 — Forward Schema, Sponsor Ledger, Shared Balance Contract & Database Guards** *(DONE — VERIFIED: commits `313af5c` + `ba852b5`, independent `REVIEW = PASS`, `0 Critical / 0 Major / 0 Minor`, live MariaDB `4/4` rollback+remigrate `DONE`, `Phase03SchemaTest` `9/9 passed` / `52 assertions`)*
   - **Objective:** Establish all Phase 03 forward migrations, models, append-only guards, DB constraints, permission catalog entries, and the shared `SponsorAccountBalance` read contract—with zero posting workflows or UI.
   - **Scope:**
     - Forward migrations reusing tables `15` (`receipts`), `16` (`receipt_items`), `20` (`treasury_transactions` with `transfer_group_id` & `reversed_transfer_group_id`), and creating tables `26` (`sponsor_account_transactions`), `27` (`sponsorship_allocations`), `28` (`sponsor_balance_dispositions`). All SQLite `3.43.2` table-rebuild migrations (`receipts`, `receipt_items`, `treasury_transactions`) must follow the established **`P2-CORR-1` safe migration pattern**: `public $withinTransaction = false;`, single connection `$conn = DB::connection($this->getConnection())`, assert `$conn->transactionLevel() === 0`, `PRAGMA foreign_keys = OFF` outside transaction (verified), rebuild inside `DB::transaction(...)` in dependency-safe order preserving all rows/indexes/triggers/generated columns/FKs, restore `PRAGMA foreign_keys = ON` in `finally` (verified), and execute `PRAGMA foreign_key_check` throwing `RuntimeException` on any violation.
@@ -115,7 +115,7 @@ Phase 02 AMENDMENT-2027-01 (DONE)
   - **Acceptance Criteria:** All 28 tables migrate cleanly; every DB constraint fires as specified; `down()` aborts safely on populated financial data; `SponsorAccountBalance` returns exact 3-field contract; zero historical migrations touched.
   - **Risks / Safeguards:** SQLite table-rebuilds on `receipts`, `receipt_items`, and `treasury_transactions` must preserve all rows, generated column `active_collection_key`, indexes, triggers, and FKs (including Phase 04 `disbursement_items.receipt_item_id`).
 
-- [ ] **S2 — Sponsor Deposits & Receipt Numbering**
+- [x] **S2 — Sponsor Deposits & Receipt Numbering** *(DONE — VERIFIED: commit `40aca01`, independent `REVIEW = PASS`, `0 Critical / 0 Major / 0 Minor`, `SponsorDepositsTest` `3/3 passed` / `75 assertions`)*
   - **Objective:** Record actual physical sponsor cash deposits into the sponsor's unallocated account and `sponsor_unallocated` treasury bucket with unique server-generated receipt numbers.
   - **Scope:** `SponsorDepositService`, `ReceiptNumberGenerator` (bounded retry strictly on confirmed unique-number collision), `ReceiptController`, `StoreDepositRequest`, routes (`GET /receipts`, `POST /receipts`, `GET /receipts/{receipt}`, `GET /sponsors/{sponsor}/account`), `AuditLogger` (`receipt.deposited`).
   - **Out of Scope:** Allocations, reversals, dispositions, React UI pages (S6).
@@ -129,7 +129,7 @@ Phase 02 AMENDMENT-2027-01 (DONE)
   - **Acceptance Criteria:** Matches `AC1` and `AC7` (deposit scope).
   - **Risks / Safeguards:** Atomic `DB::transaction()` locking `sponsors` first; BCMath normalization (zero float).
 
-- [ ] **S3 — Eligible Billing Months, Historical Age/Rates & Atomic Allocation**
+- [x] **S3 — Eligible Billing Months, Historical Age/Rates & Atomic Allocation** *(DONE — VERIFIED: commit `682e270`, independent `REVIEW = PASS`, `0 Critical / 0 Major / 0 Minor`, `SponsorshipAllocationsTest` `4/4 passed` / `40 assertions`, full suite `110/110 passed` / `1321 assertions`)*
   - **Objective:** Compute eligible/uncovered months (zero debt), resolve historical age brackets and rates by billing month, and execute explicit atomic multi-orphan / multi-month allocations funded solely by `available_to_spend`.
   - **Scope:** `BillingMonthEligibilityService` (last actually covered month from active `receipt_items`, uncovered months list, active sponsorship first-billing-month floor `(year, month) >= (sponsorship.start_billing_year, sponsorship.start_billing_month)`, benefit-period bounds `benefit_start_date`..`benefit_end_date` preserving eligible historical months before termination while rejecting months after `benefit_end_date` or when `terminated` with `benefit_end_date IS NULL`, `App\Support\BusinessTimezone` for `D2` current-month check, full calendar months / no proration, historical inclusive age-bracket + approved rate resolver on `YYYY-MM-01` rejecting ambiguous multiple/zero bracket matches with `422`), `SponsorshipAllocationService` (lock `sponsors`, lock `orphans` ascending by `id`, validate sponsor ownership & `status === 'active'`, validate `available_to_spend >= total`, create `sponsorship_allocations` + `receipt_items`, ledger `debit`, balanced internal `treasury_transactions` sharing one UUID `transfer_group_id` omitting any `0.00` share leg, `audit_logs`), `AllocationNumberGenerator`, `AllocationController` / `StoreAllocationRequest`.
   - **Out of Scope:** Deposits, reversals, dispositions, Phase 04 disbursements.
@@ -211,4 +211,4 @@ Phase may be marked `DONE` only when `AMENDMENT-2027-01` (Phase 02 prerequisite)
 
 - **Checks run:** Documentation-only pre-approval independent `REVIEW` on commit `53c769d` (`2027-01-01`, no application code or migrations executed).
 - **Verdict:** `APPROVED` *(Final specification review: **`PASS`**, `0 Critical / 0 Major / 0 Minor`, commit `53c769d`; project-owner approval recorded `2027-01-01`)*
-- **Notes / Open items:** All 4 `M-4` policy decisions (`D1`–`D4`) are finalized, Phase 02 `AMENDMENT-2027-01` (`27e02ff`, `eb7c2f6`, `ff631b8`, closeout `24161bf`) is **DONE — VERIFIED**, and pre-approval review findings (`M-1`–`M-3`, `m-1`–`m-3`) are resolved. Phase 03 is **`APPROVED`** and ready for `S1` (`S1`–`S6` not yet started).
+- **Notes / Open items:** All 4 `M-4` policy decisions (`D1`–`D4`) are finalized, Phase 02 `AMENDMENT-2027-01` (`27e02ff`, `eb7c2f6`, `ff631b8`, closeout `24161bf`) is **DONE — VERIFIED**, and pre-approval review findings (`M-1`–`M-3`, `m-1`–`m-3`) are resolved. **`S1`** (`313af5c` + `ba852b5`), **`S2`** (`40aca01`), and **`S3`** (`682e270`) are closed with independent `REVIEW = PASS` (`0 Critical / 0 Major / 0 Minor`). `S4`–`S6` not yet started.
