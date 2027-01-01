@@ -108,4 +108,12 @@ class Orphan extends Model
     {
         return $this->hasMany(Sponsorship::class)->orderByDesc('start_date')->orderByDesc('id');
     }
+
+    /**
+     * @return HasMany<Disbursement, $this>
+     */
+    public function disbursements(): HasMany
+    {
+        return $this->hasMany(Disbursement::class)->orderByDesc('disbursement_date')->orderByDesc('id');
+    }
 }

@@ -113,4 +113,12 @@ class ReceiptItem extends Model
     {
         return $this->hasMany(self::class, 'base_item_id');
     }
+
+    /**
+     * @return HasMany<DisbursementItem, $this>
+     */
+    public function disbursementItems(): HasMany
+    {
+        return $this->hasMany(DisbursementItem::class);
+    }
 }

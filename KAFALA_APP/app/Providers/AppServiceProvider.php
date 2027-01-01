@@ -4,7 +4,9 @@ namespace App\Providers;
 
 use App\Models\AgeBracket;
 use App\Models\Alert;
+use App\Models\Attachment;
 use App\Models\AuditLog;
+use App\Models\Disbursement;
 use App\Models\Family;
 use App\Models\Guardian;
 use App\Models\Orphan;
@@ -22,7 +24,9 @@ use App\Models\User;
 use App\Policies\AgeBracketPolicy;
 use App\Policies\AlertPolicy;
 use App\Policies\AllocationPolicy;
+use App\Policies\AttachmentPolicy;
 use App\Policies\AuditLogPolicy;
+use App\Policies\DisbursementPolicy;
 use App\Policies\FamilyPolicy;
 use App\Policies\GuardianPolicy;
 use App\Policies\OrphanPolicy;
@@ -64,5 +68,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(SponsorshipAllocation::class, AllocationPolicy::class);
         Gate::policy(SponsorBalanceDisposition::class, SponsorAccountPolicy::class);
         Gate::policy(SponsorAccountTransaction::class, SponsorAccountPolicy::class);
+        Gate::policy(Disbursement::class, DisbursementPolicy::class);
+        Gate::policy(Attachment::class, AttachmentPolicy::class);
     }
 }

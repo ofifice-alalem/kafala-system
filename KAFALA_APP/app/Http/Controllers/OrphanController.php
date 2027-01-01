@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Orphans\StoreOrphanRequest;
 use App\Http\Requests\Orphans\TerminateOrphanBenefitRequest;
 use App\Http\Requests\Orphans\UpdateOrphanRequest;
+use App\Models\Disbursement;
 use App\Models\Guardian;
 use App\Models\Orphan;
 use App\Models\Sponsorship;
 use App\Models\SponsorshipAllocation;
+use App\Services\DisbursementService;
 use App\Support\AuditLogger;
 use App\Support\CoverageTimelineBuilder;
 use Illuminate\Http\RedirectResponse;
@@ -120,6 +122,7 @@ class OrphanController extends Controller
         Request $request,
         Orphan $orphan,
         CoverageTimelineBuilder $timelineBuilder,
+        DisbursementService $disbursementService,
     ): Response {
         Gate::authorize('view', $orphan);
 
@@ -127,6 +130,8 @@ class OrphanController extends Controller
         $canViewSponsorships = $user?->can('viewAny', Sponsorship::class) ?? false;
         $canViewAllocations = $user?->can('viewAny', SponsorshipAllocation::class) ?? false;
         $canViewCoverageTimeline = $canViewSponsorships && $canViewAllocations;
+        $canViewDisbursements = $user?->can('viewAny', Disbursement::class) ?? false;
+        $entitlements = $canViewDisbursements ? $disbursementService->entitlements($orphan) : null;
 
         $relations = [
             'family:id,family_code,family_book_number,family_name,deceased_father_name,mother_name,mother_status,orphan_type,members_count,primary_phone,secondary_phone,area,address,status,notes',
@@ -218,7 +223,7 @@ class OrphanController extends Controller
                 'sponsorship_status' => $orphan->sponsorship_status,
                 'exception_notes' => $orphan->exception_notes,
                 'notes' => $orphan->notes,
-                'remaining_balance' => '0.00',
+                'remaining_balance' => $entitlements['available_restricted_balance'] ?? '0.00',
                 'family' => $familyPayload,
                 'current_guardian' => $orphan->currentGuardian ? [
                     'id' => $orphan->currentGuardian->id,
@@ -251,6 +256,8 @@ class OrphanController extends Controller
             'canViewSponsorships' => $canViewSponsorships,
             'canViewCoverageTimeline' => $canViewCoverageTimeline,
             'coverageTimelines' => $coverageTimelines,
+            'canViewDisbursements' => $canViewDisbursements,
+            'entitlements' => $entitlements,
         ]);
     }
 
