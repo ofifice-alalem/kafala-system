@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AgeBracketController;
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AllocationController;
+use App\Http\Controllers\DisbursementController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\GuardianController;
@@ -209,6 +210,26 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/dispositions/{disposition}/cancel', [SponsorDispositionController::class, 'cancel'])
         ->middleware('permission:sponsor_accounts.dispose_pending')
         ->name('dispositions.cancel');
+
+    // Orphan Entitlements & Disbursements (Phase 04 S2 — non-destructive, no DELETE route)
+    Route::get('/orphans/{orphan}/entitlements', [DisbursementController::class, 'orphanEntitlements'])
+        ->middleware('permission:disbursements.view')
+        ->whereNumber('orphan')
+        ->name('orphans.entitlements');
+    Route::get('/disbursements', [DisbursementController::class, 'index'])
+        ->middleware('permission:disbursements.view')
+        ->name('disbursements.index');
+    Route::post('/disbursements', [DisbursementController::class, 'store'])
+        ->middleware('permission:disbursements.create')
+        ->name('disbursements.store');
+    Route::get('/disbursements/{disbursement}', [DisbursementController::class, 'show'])
+        ->middleware('permission:disbursements.view')
+        ->whereNumber('disbursement')
+        ->name('disbursements.show');
+    Route::post('/disbursements/{disbursement}/reverse', [DisbursementController::class, 'reverse'])
+        ->middleware('permission:disbursements.reverse')
+        ->whereNumber('disbursement')
+        ->name('disbursements.reverse');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users
