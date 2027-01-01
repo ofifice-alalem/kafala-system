@@ -45,7 +45,7 @@
 
 - **Backend / Server:** Laravel (Inertia.js controllers, session auth, policy-based RBAC, transactional integrity, migrations, FormRequest validation, BCMath exact decimal arithmetic)
 - **Frontend / UI:** React + TypeScript via **Inertia.js** consuming the company **MIRAGE `DESIGN_SYSTEM/PACKAGES/REACT/`** package
-- **Database / Storage:** MySQL / MariaDB (InnoDB, transactional, exact `DECIMAL(12,2)` money columns, foreign-key constraints) + private local/object storage for scanned receipt attachments
+- **Database / Storage:** MySQL / MariaDB (InnoDB, transactional, exact `DECIMAL(12,2)` money columns, foreign-key constraints) + private local storage for orphan profile files (no disbursement receipt attachments)
 - **Integration Style:** Unified monolith (**Laravel + Inertia.js + React**)
 - **Use `API_CONTRACT.md`?:** `NO` (`NOT APPLICABLE` — Inertia props replace a decoupled REST API)
 
