@@ -21,7 +21,7 @@ class CompleteFirstBillingMonthRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'start_billing_year' => ['required', 'integer', 'min:2000'],
+            'start_billing_year' => ['required', 'integer', 'min:2000', 'max:9999'],
             'start_billing_month' => ['required', 'integer', 'between:1,12'],
         ];
     }

@@ -5,14 +5,13 @@ import type {
     SponsorshipStatus,
 } from '@/types/sponsorships';
 
-export type OrphanSponsorshipStatusValue = 'sponsored' | 'unsponsored' | 'paused' | 'ended';
+export type OrphanSponsorshipStatusValue = 'sponsored' | 'unsponsored' | 'ended';
 
 export const ORPHAN_SPONSORSHIP_STATUS_META: Record<
     OrphanSponsorshipStatusValue,
     { label: string; tone: 'active' | 'warning' | 'error' | 'info' }
 > = {
     sponsored: { label: 'مكفول', tone: 'active' },
-    paused: { label: 'موقوفة مؤقتاً', tone: 'warning' },
     ended: { label: 'منتهية', tone: 'error' },
     unsponsored: { label: 'غير مكفول', tone: 'info' },
 };
@@ -22,9 +21,18 @@ export const SPONSORSHIP_STATUS_META: Record<
     { label: string; tone: 'active' | 'warning' | 'error' }
 > = {
     active: { label: 'نشطة', tone: 'active' },
-    paused: { label: 'موقوفة', tone: 'warning' },
     ended: { label: 'منتهية', tone: 'error' },
 };
+
+export const LEGACY_FIRST_BILLING_MONTH_LABEL = 'غير محدد (سجل قديم — يتطلب استكمالاً)';
+
+export function formatFirstBillingMonth(year: number | null, month: number | null): string {
+    if (year === null || month === null) {
+        return LEGACY_FIRST_BILLING_MONTH_LABEL;
+    }
+
+    return `${year}-${String(month).padStart(2, '0')}`;
+}
 
 export const PHASE_03_TIMELINE_NOTICE =
     'تتبع الدفعات الشهرية الفعلية (مدفوع / جزئي / مفقود) سيُفعَّل في المرحلة 03. يعرض هذا الخط الزمني هيكل عقود الكفالة المسجَّلة حالياً فقط ولا يمثل مبالغ محصَّلة أو مدفوعة.';

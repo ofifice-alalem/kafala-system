@@ -67,6 +67,8 @@ const baseSponsor: SponsorDetail = {
             duration_label: null,
             start_date: '2026-01-01',
             end_date: null,
+            start_billing_year: 2026,
+            start_billing_month: 1,
             status: 'active',
             end_reason: null,
             notes: 'ملاحظة العقد',

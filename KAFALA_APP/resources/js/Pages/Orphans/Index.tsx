@@ -176,7 +176,6 @@ export default function OrphansIndex({ orphans, filters }: OrphansIndexProps) {
                                 { value: '', label: 'الكل' },
                                 { value: 'sponsored', label: 'مكفول' },
                                 { value: 'unsponsored', label: 'غير مكفول' },
-                                { value: 'paused', label: 'موقوف' },
                                 { value: 'ended', label: 'منتهٍ' },
                             ]}
                         />

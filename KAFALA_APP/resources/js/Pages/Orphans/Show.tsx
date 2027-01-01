@@ -21,6 +21,7 @@ import {
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
 import {
+    LEGACY_FIRST_BILLING_MONTH_LABEL,
     ORPHAN_SPONSORSHIP_STATUS_META,
     PHASE_03_TIMELINE_NOTICE,
     SPONSORSHIP_STATUS_META,
@@ -28,6 +29,7 @@ import {
     extractSponsorshipYears,
     filterSponsorshipsByYear,
     formatContractValueSummary,
+    formatFirstBillingMonth,
     selectPrimaryOrphanSponsorship,
     sortSponsorshipsChronologically,
 } from '@/lib/sponsorship-timeline';
@@ -448,12 +450,27 @@ export default function OrphanShow({
                                                           { key: 'rate', header: 'قيمة العقد', render: (r) => <span className="font-numeral font-semibold" dir="ltr">{r.rate_total ?? '—'}</span> },
                                                           {
                                                               key: 'period',
-                                                              header: 'الفترة',
+                                                              header: 'فترة العقد',
                                                               render: (r) => (
                                                                   <span className="font-numeral text-xs" dir="ltr">
                                                                       {r.start_date ?? '—'} → {r.end_date ?? 'مفتوح'}
                                                                   </span>
                                                               ),
+                                                          },
+                                                          {
+                                                              key: 'first_billing_month',
+                                                              header: 'أول شهر فوترة',
+                                                              render: (r) => {
+                                                                  if (r.start_billing_year === null || r.start_billing_month === null) {
+                                                                      return <StatusBadge tone="warning" label={LEGACY_FIRST_BILLING_MONTH_LABEL} />;
+                                                                  }
+
+                                                                  return (
+                                                                      <span className="font-numeral text-xs font-semibold" dir="ltr">
+                                                                          {formatFirstBillingMonth(r.start_billing_year, r.start_billing_month)}
+                                                                      </span>
+                                                                  );
+                                                              },
                                                           },
                                                           {
                                                               key: 'status',

@@ -20,10 +20,12 @@ import {
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
 import {
+    LEGACY_FIRST_BILLING_MONTH_LABEL,
     PHASE_03_TIMELINE_NOTICE,
     SPONSORSHIP_STATUS_META,
     buildSponsorTimelineRows,
     extractSponsorshipYears,
+    formatFirstBillingMonth,
     sortSponsorshipsChronologically,
 } from '@/lib/sponsorship-timeline';
 import type { SharedPageProps } from '@/types';
@@ -129,12 +131,27 @@ export default function SponsorsShow({ sponsor, canViewSponsorships }: SponsorsS
         { key: 'rate', header: 'قيمة العقد', render: (row) => <span className="font-numeral font-semibold" dir="ltr">{row.rate_total ?? '—'}</span> },
         {
             key: 'period',
-            header: 'الفترة',
+            header: 'فترة العقد',
             render: (row) => (
                 <span className="font-numeral text-xs" dir="ltr">
                     {row.start_date ?? '—'} → {row.end_date ?? 'مفتوح'}
                 </span>
             ),
+        },
+        {
+            key: 'first_billing_month',
+            header: 'أول شهر فوترة',
+            render: (row) => {
+                if (row.start_billing_year === null || row.start_billing_month === null) {
+                    return <StatusBadge tone="warning" label={LEGACY_FIRST_BILLING_MONTH_LABEL} />;
+                }
+
+                return (
+                    <span className="font-numeral text-xs font-semibold" dir="ltr">
+                        {formatFirstBillingMonth(row.start_billing_year, row.start_billing_month)}
+                    </span>
+                );
+            },
         },
         {
             key: 'status',

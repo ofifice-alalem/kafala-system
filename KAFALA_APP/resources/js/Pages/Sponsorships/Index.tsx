@@ -1,10 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Pause, Play, Plus, Search, Square } from 'lucide-react';
+import { CalendarPlus, Plus, Search, Square } from 'lucide-react';
 import {
     Button,
     Card,
-    Checkbox,
     DataTable,
     DatePicker,
     Dialog,
@@ -19,6 +18,11 @@ import {
     type Column,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
+import {
+    LEGACY_FIRST_BILLING_MONTH_LABEL,
+    SPONSORSHIP_STATUS_META,
+    formatFirstBillingMonth,
+} from '@/lib/sponsorship-timeline';
 import type { SharedPageProps } from '@/types';
 import type { Paginated } from '@/types/families-orphans';
 import type { SponsorshipListItem, SponsorshipOptions, SponsorshipType } from '@/types/sponsorships';
@@ -33,6 +37,11 @@ interface SponsorshipsIndexProps {
     };
 }
 
+const MONTH_OPTIONS = Array.from({ length: 12 }, (_, idx) => ({
+    value: String(idx + 1),
+    label: String(idx + 1).padStart(2, '0'),
+}));
+
 export default function SponsorshipsIndex({ sponsorships, options, filters }: SponsorshipsIndexProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const permissions = auth.user?.permissions ?? [];
@@ -40,7 +49,6 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
 
     const canCreate = hasPerm('sponsorships.create');
     const canUpdate = hasPerm('sponsorships.update');
-    const canOverride = hasPerm('sponsorships.override');
     const canViewOrphans = hasPerm('orphans.view');
     const canViewSponsors = hasPerm('sponsors.view');
 
@@ -49,8 +57,12 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
     const [typeFilter, setTypeFilter] = useState(filters.sponsorship_type ?? '');
 
     const [createOpen, setCreateOpen] = useState(false);
-    const [pauseTarget, setPauseTarget] = useState<SponsorshipListItem | null>(null);
+    const [completeTarget, setCompleteTarget] = useState<SponsorshipListItem | null>(null);
     const [endTarget, setEndTarget] = useState<SponsorshipListItem | null>(null);
+
+    const today = new Date();
+    const defaultYear = String(today.getFullYear());
+    const defaultMonth = String(today.getMonth() + 1);
 
     const createForm = useForm({
         orphan_id: options.orphans[0] ? String(options.orphans[0].id) : '',
@@ -59,15 +71,20 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
         sponsorship_rate_id: '',
         sponsorship_type: 'private' as SponsorshipType,
         duration_label: '',
-        start_date: new Date().toISOString().slice(0, 10),
+        start_date: today.toISOString().slice(0, 10),
         end_date: '',
-        override_overlap: false,
+        start_billing_year: defaultYear,
+        start_billing_month: defaultMonth,
         notes: '',
     });
 
-    const pauseForm = useForm({ reason: '' });
+    const completeForm = useForm({
+        start_billing_year: defaultYear,
+        start_billing_month: defaultMonth,
+    });
+
     const endForm = useForm({
-        end_date: new Date().toISOString().slice(0, 10),
+        end_date: today.toISOString().slice(0, 10),
         end_reason: '',
     });
 
@@ -75,6 +92,11 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
         const bracketId = Number(createForm.data.age_bracket_id);
         return options.approvedRates.filter((r) => r.age_bracket_id === bracketId);
     }, [options.approvedRates, createForm.data.age_bracket_id]);
+
+    const selectedOrphan = useMemo(() => {
+        const id = Number(createForm.data.orphan_id);
+        return options.orphans.find((o) => o.id === id) ?? null;
+    }, [options.orphans, createForm.data.orphan_id]);
 
     const handleSearch = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -96,7 +118,8 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
             duration_label: data.duration_label || null,
             start_date: data.start_date,
             end_date: data.end_date || null,
-            ...(canOverride && data.override_overlap ? { override_overlap: true } : {}),
+            start_billing_year: Number(data.start_billing_year),
+            start_billing_month: Number(data.start_billing_month),
             notes: data.notes || null,
         }));
 
@@ -109,20 +132,31 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
         });
     };
 
-    const handlePause = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        if (!pauseTarget) return;
-        pauseForm.post(`/sponsorships/${pauseTarget.id}/pause`, {
-            preserveScroll: true,
-            onSuccess: () => {
-                setPauseTarget(null);
-                pauseForm.reset();
-            },
+    const openCompleteModal = (row: SponsorshipListItem) => {
+        setCompleteTarget(row);
+        completeForm.clearErrors();
+        completeForm.setData({
+            start_billing_year: defaultYear,
+            start_billing_month: defaultMonth,
         });
     };
 
-    const handleResume = (row: SponsorshipListItem) => {
-        router.post(`/sponsorships/${row.id}/resume`, {}, { preserveScroll: true });
+    const handleCompleteFirstBillingMonth = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!completeTarget) return;
+
+        completeForm.transform((data) => ({
+            start_billing_year: Number(data.start_billing_year),
+            start_billing_month: Number(data.start_billing_month),
+        }));
+
+        completeForm.patch(`/sponsorships/${completeTarget.id}/first-billing-month`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setCompleteTarget(null);
+                completeForm.reset();
+            },
+        });
     };
 
     const handleEnd = (event: FormEvent<HTMLFormElement>) => {
@@ -182,7 +216,7 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
         { key: 'rate', header: 'القيمة', render: (row) => <span className="font-numeral font-bold" dir="ltr">{row.rate_total ?? '—'}</span> },
         {
             key: 'period',
-            header: 'الفترة',
+            header: 'فترة العقد',
             render: (row) => (
                 <span className="font-numeral text-xs" dir="ltr">
                     {row.start_date ?? '—'} → {row.end_date ?? 'مفتوح'}
@@ -190,40 +224,52 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
             ),
         },
         {
+            key: 'first_billing_month',
+            header: 'أول شهر فوترة',
+            render: (row) => {
+                const isLegacyNull = row.start_billing_year === null || row.start_billing_month === null;
+                if (isLegacyNull) {
+                    return <StatusBadge tone="warning" label={LEGACY_FIRST_BILLING_MONTH_LABEL} />;
+                }
+
+                return (
+                    <span className="font-numeral text-xs font-semibold" dir="ltr">
+                        {formatFirstBillingMonth(row.start_billing_year, row.start_billing_month)}
+                    </span>
+                );
+            },
+        },
+        {
             key: 'status',
             header: 'الحالة',
-            render: (row) => (
-                <StatusBadge
-                    tone={row.status === 'active' ? 'active' : row.status === 'paused' ? 'warning' : 'error'}
-                    label={row.status === 'active' ? 'نشطة' : row.status === 'paused' ? 'موقوفة' : 'منتهية'}
-                />
-            ),
+            render: (row) => {
+                const meta = SPONSORSHIP_STATUS_META[row.status];
+                return <StatusBadge tone={meta.tone} label={meta.label} />;
+            },
         },
         {
             key: 'actions',
             header: 'إجراءات',
-            render: (row) => (
-                <div className="flex flex-wrap gap-1.5">
-                    {canUpdate && row.status === 'active' && (
-                        <Button type="button" variant="outline" size="sm" onClick={() => setPauseTarget(row)}>
-                            <Pause className="h-3.5 w-3.5" />
-                            إيقاف
-                        </Button>
-                    )}
-                    {canUpdate && row.status === 'paused' && (
-                        <Button type="button" variant="outline" size="sm" onClick={() => handleResume(row)}>
-                            <Play className="h-3.5 w-3.5" />
-                            استئناف
-                        </Button>
-                    )}
-                    {canUpdate && row.status !== 'ended' && (
-                        <Button type="button" variant="destructive" size="sm" onClick={() => setEndTarget(row)}>
-                            <Square className="h-3.5 w-3.5" />
-                            إنهاء
-                        </Button>
-                    )}
-                </div>
-            ),
+            render: (row) => {
+                const isLegacyNull = row.start_billing_year === null && row.start_billing_month === null;
+
+                return (
+                    <div className="flex flex-wrap gap-1.5">
+                        {canUpdate && isLegacyNull && (
+                            <Button type="button" variant="outline" size="sm" onClick={() => openCompleteModal(row)}>
+                                <CalendarPlus className="h-3.5 w-3.5" />
+                                استكمال أول شهر فوترة
+                            </Button>
+                        )}
+                        {canUpdate && row.status !== 'ended' && (
+                            <Button type="button" variant="destructive" size="sm" onClick={() => setEndTarget(row)}>
+                                <Square className="h-3.5 w-3.5" />
+                                إنهاء
+                            </Button>
+                        )}
+                    </div>
+                );
+            },
         },
     ];
 
@@ -232,7 +278,7 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
             <Head title="الكفالات" />
             <PageHeader
                 title="عقود الكفالة"
-                subtitle="إدارة دورة حياة الكفالة مع حماية التداخل وحفظ التاريخ الكامل."
+                subtitle="كافل نشط واحد فقط لكل يتيم، مع فصل تاريخ بدء العقد عن أول شهر فوترة."
                 breadcrumb="الرئيسية / الكفالات"
                 action={
                     canCreate ? (
@@ -261,7 +307,6 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
                         options={[
                             { value: '', label: 'جميع الحالات' },
                             { value: 'active', label: 'نشطة' },
-                            { value: 'paused', label: 'موقوفة' },
                             { value: 'ended', label: 'منتهية' },
                         ]}
                     />
@@ -360,41 +405,78 @@ export default function SponsorshipsIndex({ sponsorships, options, filters }: Sp
                         <FormField label="وصف المدة (اختياري)" error={createForm.errors.duration_label}>
                             <Input value={createForm.data.duration_label} onChange={(e) => createForm.setData('duration_label', e.target.value)} placeholder="سنة / مستمرة..." />
                         </FormField>
-                        <FormField label="تاريخ البداية" required error={createForm.errors.start_date}>
+                        <FormField label="تاريخ بدء العقد" required error={createForm.errors.start_date}>
                             <DatePicker value={createForm.data.start_date} onChange={(val) => createForm.setData('start_date', val)} />
                         </FormField>
                         <FormField label="تاريخ النهاية (اختياري)" error={createForm.errors.end_date}>
                             <DatePicker value={createForm.data.end_date} onChange={(val) => createForm.setData('end_date', val)} />
                         </FormField>
+                        <FormField label="سنة أول فوترة" required error={createForm.errors.start_billing_year}>
+                            <Input
+                                type="number"
+                                min={2000}
+                                max={9999}
+                                value={createForm.data.start_billing_year}
+                                onChange={(e) => createForm.setData('start_billing_year', e.target.value)}
+                                dir="ltr"
+                            />
+                        </FormField>
+                        <FormField label="شهر أول فوترة" required error={createForm.errors.start_billing_month}>
+                            <Select
+                                value={createForm.data.start_billing_month}
+                                onChange={(e) => createForm.setData('start_billing_month', e.target.value)}
+                                options={MONTH_OPTIONS}
+                            />
+                        </FormField>
                     </div>
-                    {canOverride && (
-                        <Checkbox
-                            checked={createForm.data.override_overlap}
-                            onChange={(checked) => createForm.setData('override_overlap', checked)}
-                            label="تجاوز تداخل كفالة نشطة (يتطلب ذكر السبب في الملاحظات)"
-                        />
+                    {selectedOrphan?.benefit_start_date && (
+                        <p className="text-xs text-muted-foreground">
+                            الحد الأدنى لأول شهر فوترة هو شهر بداية استفادة اليتيم:{' '}
+                            <span className="font-numeral font-semibold" dir="ltr">{selectedOrphan.benefit_start_date}</span>
+                        </p>
                     )}
-                    <FormField label="ملاحظات / سبب التجاوز" error={createForm.errors.notes}>
+                    <FormField label="ملاحظات" error={createForm.errors.notes}>
                         <Textarea value={createForm.data.notes} onChange={(e) => createForm.setData('notes', e.target.value)} rows={2} />
                     </FormField>
                 </form>
             </Dialog>
 
             <Dialog
-                open={pauseTarget !== null}
-                onClose={() => setPauseTarget(null)}
-                title="إيقاف الكفالة مؤقتاً"
+                open={completeTarget !== null}
+                onClose={() => setCompleteTarget(null)}
+                title="استكمال أول شهر فوترة (سجل قديم)"
                 footer={
                     <div className="grid grid-cols-2 gap-3 w-full">
-                        <Button type="button" variant="outline" onClick={() => setPauseTarget(null)}>إلغاء</Button>
-                        <Button type="submit" form="pause-sponsorship-form" variant="primary" disabled={pauseForm.processing}>تأكيد الإيقاف</Button>
+                        <Button type="button" variant="outline" onClick={() => setCompleteTarget(null)}>إلغاء</Button>
+                        <Button type="submit" form="complete-billing-month-form" variant="primary" disabled={completeForm.processing}>
+                            {completeForm.processing ? 'جارٍ الحفظ...' : 'تأكيد الاستكمال'}
+                        </Button>
                     </div>
                 }
             >
-                <form id="pause-sponsorship-form" onSubmit={handlePause} className="space-y-4">
-                    <FormField label="سبب الإيقاف" required error={pauseForm.errors.reason}>
-                        <Textarea value={pauseForm.data.reason} onChange={(e) => pauseForm.setData('reason', e.target.value)} rows={3} />
-                    </FormField>
+                <form id="complete-billing-month-form" onSubmit={handleCompleteFirstBillingMonth} className="space-y-4">
+                    <p className="text-xs text-muted-foreground">
+                        هذا الإجراء يُنفَّذ مرة واحدة فقط ولا يمكن تعديله لاحقاً.
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <FormField label="سنة أول فوترة" required error={completeForm.errors.start_billing_year}>
+                            <Input
+                                type="number"
+                                min={2000}
+                                max={9999}
+                                value={completeForm.data.start_billing_year}
+                                onChange={(e) => completeForm.setData('start_billing_year', e.target.value)}
+                                dir="ltr"
+                            />
+                        </FormField>
+                        <FormField label="شهر أول فوترة" required error={completeForm.errors.start_billing_month}>
+                            <Select
+                                value={completeForm.data.start_billing_month}
+                                onChange={(e) => completeForm.setData('start_billing_month', e.target.value)}
+                                options={MONTH_OPTIONS}
+                            />
+                        </FormField>
+                    </div>
                 </form>
             </Dialog>
 

@@ -148,12 +148,14 @@ class Phase02IntegrationTest extends TestCase
             'gender' => 'male',
             'birth_date' => '2014-06-01',
             'benefit_status' => 'active',
+            'benefit_start_date' => '2025-01-01',
         ]);
         $orphan2 = Orphan::factory()->create([
             'full_name' => 'ليلى سالم',
             'gender' => 'female',
             'birth_date' => '2017-01-01',
             'benefit_status' => 'active',
+            'benefit_start_date' => '2025-01-01',
         ]);
 
         // 4. S3: One sponsor sponsors two orphans simultaneously
@@ -164,6 +166,8 @@ class Phase02IntegrationTest extends TestCase
             'sponsorship_rate_id' => $rate->id,
             'sponsorship_type' => 'private',
             'start_date' => '2025-02-01',
+            'start_billing_year' => 2025,
+            'start_billing_month' => 2,
             'notes' => 'كفالة أولى',
         ])->assertRedirect();
 
@@ -174,15 +178,18 @@ class Phase02IntegrationTest extends TestCase
             'sponsorship_rate_id' => $rate->id,
             'sponsorship_type' => 'general',
             'start_date' => '2025-03-01',
+            'start_billing_year' => 2025,
+            'start_billing_month' => 3,
         ])->assertRedirect();
 
         $sp2 = Sponsorship::where('orphan_id', $orphan2->id)->firstOrFail();
 
-        // Pause then verify orphan2 status = paused
-        $this->actingAs($approver)->post("/sponsorships/{$sp2->id}/pause", [
-            'reason' => 'سفر الكفيل مؤقتاً',
+        // End orphan2 sponsorship and verify derived status = ended
+        $this->actingAs($approver)->post("/sponsorships/{$sp2->id}/end", [
+            'end_date' => '2025-09-01',
+            'end_reason' => 'إنهاء الكفالة بطلب الكفيل',
         ])->assertRedirect();
-        $this->assertSame('paused', $orphan2->fresh()->sponsorship_status);
+        $this->assertSame('ended', $orphan2->fresh()->sponsorship_status);
 
         // 5. S5: Verify authorized Sponsor & Orphan detail payloads (dynamic age + exact decimals)
         $this->actingAs($approver)

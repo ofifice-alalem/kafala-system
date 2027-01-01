@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+    LEGACY_FIRST_BILLING_MONTH_LABEL,
     buildNeutralMonthlyItems,
     buildSponsorTimelineRows,
     extractSponsorshipYears,
     filterSponsorshipsByYear,
     formatContractValueSummary,
+    formatFirstBillingMonth,
     selectPrimaryOrphanSponsorship,
     sortSponsorshipsChronologically,
 } from './sponsorship-timeline';
@@ -23,6 +25,8 @@ const sponsorRows: SponsorSponsorshipRow[] = [
         duration_label: null,
         start_date: '2024-03-01',
         end_date: '2024-12-31',
+        start_billing_year: 2024,
+        start_billing_month: 3,
         status: 'ended',
         end_reason: 'انتهاء الفترة',
         notes: null,
@@ -39,6 +43,8 @@ const sponsorRows: SponsorSponsorshipRow[] = [
         duration_label: null,
         start_date: '2025-05-01',
         end_date: null,
+        start_billing_year: 2025,
+        start_billing_month: 5,
         status: 'active',
         end_reason: null,
         notes: 'ملاحظة',
@@ -55,9 +61,11 @@ const sponsorRows: SponsorSponsorshipRow[] = [
         duration_label: null,
         start_date: '2025-05-01',
         end_date: null,
-        status: 'paused',
-        end_reason: null,
-        notes: 'إيقاف مؤقت',
+        start_billing_year: 2025,
+        start_billing_month: 5,
+        status: 'ended',
+        end_reason: 'انتهاء الكفالة',
+        notes: 'ملاحظة',
     },
 ];
 
@@ -90,7 +98,7 @@ describe('sponsorship-timeline helpers', () => {
         expect(rows[0].orphanName).toBe('عمر');
         expect(rows[0].age).toContain('ORP-0012');
         expect(rows[0].age).toContain('العمر غير متوفر');
-        expect(rows[0].age).toContain('موقوفة');
+        expect(rows[0].age).toContain('منتهية');
         expect(rows[1].age).toContain('11 سنة');
         expect(rows[1].age).toContain('نشطة');
     });
@@ -108,6 +116,8 @@ describe('sponsorship-timeline helpers', () => {
                 duration_label: null,
                 start_date: '2026-01-01',
                 end_date: '2026-02-01',
+                start_billing_year: 2026,
+                start_billing_month: 1,
                 status: 'ended',
                 end_reason: 'إنهاء',
                 notes: null,
@@ -123,6 +133,8 @@ describe('sponsorship-timeline helpers', () => {
                 duration_label: null,
                 start_date: '2025-01-01',
                 end_date: null,
+                start_billing_year: 2025,
+                start_billing_month: 1,
                 status: 'active',
                 end_reason: null,
                 notes: null,
@@ -133,5 +145,7 @@ describe('sponsorship-timeline helpers', () => {
         expect(selectPrimaryOrphanSponsorship([])).toBeNull();
         expect(formatContractValueSummary('150.75')).toBe('قيمة العقد: 150.75');
         expect(formatContractValueSummary(null)).toBe('قيمة العقد: —');
+        expect(formatFirstBillingMonth(2026, 2)).toBe('2026-02');
+        expect(formatFirstBillingMonth(null, null)).toBe(LEGACY_FIRST_BILLING_MONTH_LABEL);
     });
 });

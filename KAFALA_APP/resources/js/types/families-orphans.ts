@@ -34,7 +34,7 @@ export interface OrphanSummaryItem {
     age: number | null;
     birth_order: number | null;
     benefit_status: 'active' | 'paused' | 'terminated';
-    sponsorship_status: 'sponsored' | 'unsponsored' | 'paused' | 'ended';
+    sponsorship_status: 'sponsored' | 'unsponsored' | 'ended';
 }
 
 export interface FamilyDetail {
@@ -85,7 +85,7 @@ export interface OrphanListItem {
     age: number | null;
     birth_order: number | null;
     benefit_status: 'active' | 'paused' | 'terminated';
-    sponsorship_status: 'sponsored' | 'unsponsored' | 'paused' | 'ended';
+    sponsorship_status: 'sponsored' | 'unsponsored' | 'ended';
     family: {
         id: number;
         family_code: string;
@@ -121,7 +121,7 @@ export interface OrphanDetail {
     benefit_start_date: string | null;
     benefit_end_date: string | null;
     benefit_end_reason: string | null;
-    sponsorship_status: 'sponsored' | 'unsponsored' | 'paused' | 'ended';
+    sponsorship_status: 'sponsored' | 'unsponsored' | 'ended';
     exception_notes: string | null;
     notes: string | null;
     remaining_balance: string;

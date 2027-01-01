@@ -28,7 +28,7 @@ class StoreSponsorshipRequest extends FormRequest
             'legacy_serial' => ['nullable', 'integer', 'min:1'],
             'start_date' => ['required', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
-            'start_billing_year' => ['required', 'integer', 'min:2000'],
+            'start_billing_year' => ['required', 'integer', 'min:2000', 'max:9999'],
             'start_billing_month' => ['required', 'integer', 'between:1,12'],
             'notes' => ['nullable', 'string'],
             'created_by' => ['prohibited'],

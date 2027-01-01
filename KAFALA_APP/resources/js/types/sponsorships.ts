@@ -1,5 +1,5 @@
 export type SponsorshipType = 'private' | 'general';
-export type SponsorshipStatus = 'active' | 'paused' | 'ended';
+export type SponsorshipStatus = 'active' | 'ended';
 
 export interface SponsorshipListItem {
     id: number;
@@ -23,6 +23,8 @@ export interface SponsorshipListItem {
     duration_label: string | null;
     start_date: string | null;
     end_date: string | null;
+    start_billing_year: number | null;
+    start_billing_month: number | null;
     status: SponsorshipStatus;
     end_reason: string | null;
     overlap_override_by: number | null;
@@ -41,6 +43,8 @@ export interface OrphanSponsorshipRow {
     duration_label: string | null;
     start_date: string | null;
     end_date: string | null;
+    start_billing_year: number | null;
+    start_billing_month: number | null;
     status: SponsorshipStatus;
     end_reason: string | null;
     notes: string | null;
@@ -58,6 +62,8 @@ export interface SponsorSponsorshipRow {
     duration_label: string | null;
     start_date: string | null;
     end_date: string | null;
+    start_billing_year: number | null;
+    start_billing_month: number | null;
     status: SponsorshipStatus;
     end_reason: string | null;
     notes: string | null;
@@ -70,6 +76,7 @@ export interface SponsorshipOptions {
         full_name: string;
         gender: 'male' | 'female';
         age: number | null;
+        benefit_start_date: string | null;
     }>;
     sponsors: Array<{
         id: number;

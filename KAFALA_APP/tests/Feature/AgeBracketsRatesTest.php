@@ -251,10 +251,16 @@ class AgeBracketsRatesTest extends TestCase
         $this->actingAs($admin)->post('/roles', [
             'code' => 'phase2_custom',
             'name' => 'دور مرحلة 2',
-            'permissions' => ['age_brackets.view', 'rates.view', 'rates.approve', 'sponsorships.override'],
+            'permissions' => ['age_brackets.view', 'rates.view', 'rates.approve'],
         ])->assertRedirect();
 
         $this->assertDatabaseHas('roles', ['code' => 'phase2_custom']);
+
+        $this->actingAs($admin)->post('/roles', [
+            'code' => 'override_forbidden',
+            'name' => 'دور تجاوز مرفوض',
+            'permissions' => ['sponsorships.override'],
+        ])->assertSessionHasErrors(['permissions.0']);
 
         $this->actingAs($admin)->post('/roles', [
             'code' => 'bad_role',
