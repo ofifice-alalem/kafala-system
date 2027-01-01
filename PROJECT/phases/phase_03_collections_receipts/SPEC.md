@@ -1,7 +1,7 @@
 # SPEC.md — Phase 03: Sponsor Accounts, Deposits, Explicit Allocations, Reversals & Treasury
 
 - **Phase:** `phase_03_collections_receipts`
-- **Status:** `APPROVED` *(Owner-approved `2027-01-01` following independent `REVIEW = PASS` on commit `53c769d`; `AMENDMENT-2027-01` prerequisite **MET**; ready for `S1` analysis/execution)*
+- **Status:** `DONE` *(Closed & verified `2027-01-01`: `S1`–`S6` + `AMENDMENT-2027-02` [`AM2-S1`–`AM2-S3`], `AC1`–`AC7`, `AM2-AC1`–`AM2-AC6`; independent `REVIEW = PASS WITH MINOR NOTES`, `0 Critical / 0 Major / 1 Minor [m-2 accepted v1 limitation]`, commit `872d748`)*
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -73,7 +73,7 @@
 
 ---
 
-## 5. Redesigned Execution Slices (`S1`–`S6` — **NONE STARTED**)
+## 5. Redesigned Execution Slices (`S1`–`S6` — **ALL COMPLETED & VERIFIED**)
 
 ### Dependency Graph
 ```text
@@ -177,7 +177,7 @@ Phase 02 AMENDMENT-2027-01 (DONE)
   - **Acceptance Criteria:** Matches `AC6`.
   - **Risks / Safeguards:** `sponsors` + disposition row locks prevent concurrent double-refund/double-donation/double-release.
 
-- [ ] **S6 — UI, Printable Receipts, Financial Timelines & Integration Verification**
+- [x] **S6 — UI, Printable Receipts, Financial Timelines & Integration Verification** *(DONE — VERIFIED: commits `a03b52f`, `d3c9bd2`, `872d748`; independent `REVIEW = PASS WITH MINOR NOTES`, `0 Critical / 0 Major / 1 Minor [m-2 accepted v1 limitation]`, `121/121` PHPUnit / `1596 assertions`, `0` TS errors, `15/15` / `39/39` Vitest, `npm run build` passed, `NO_RAW_HEX`, `0` Phase 03 `DELETE` routes)*
   - **Objective:** Deliver MIRAGE-compliant Inertia React screens for sponsor accounts, deposits, printable deposit receipts, allocations, reversals, and dispositions, bind live timelines, and verify full integration across Phases 00–03 and Phase 04 compatibility.
   - **Scope:**
     - React pages/dialogs: sponsor account panel (`ledger_balance`, `pending_reserved`, `available_to_spend` + append-only ledger table), deposits list/form, printable deposit receipt (`@media print`), allocation builder (last covered month, uncovered months, historical rate preview), allocations list/details, reversal dialogs (mandatory reason, Unallocate-First guidance), residual balance disposition UI (`refund` / `donation` / `pending` + execute/cancel).
@@ -195,13 +195,13 @@ Phase 02 AMENDMENT-2027-01 (DONE)
 
 ## 6. Acceptance Criteria
 
-- [ ] **AC1 (R1):** Sponsor deposit `520.00` creates 1 deposit receipt, credits sponsor ledger `+520.00`, adds `+520.00` cash inflow in `sponsor_unallocated` (`is_internal_transfer=false`, `transfer_group_id=NULL`), generates unique server receipt number, and creates zero orphan entitlements.
-- [ ] **AC2 (R2/R6):** Explicit allocation of `320.00` across A (`100`), B (`100`), C (`120`) leaves `available_to_spend = 200.00`, creates 3 `receipt_items` with exact rate snapshots and exclusive `allocation_id` parent, posts balanced internal treasury transfers sharing one `transfer_group_id` (`SUM(in)=SUM(out)`, total actual cash remains `520.00`), and never auto-allocates the remaining `200.00`.
-- [ ] **AC3 (R3/R4 — `D1`, `D2`, `D3`, `M-3`):** Missed months create zero debt and zero orphan entitlement; target billing month must be `>= sponsorship.start_billing_year/month` and `>= benefit_start_date` month (not restricted by `sponsorships.start_date`); previously allocated months cannot be re-allocated; terminated orphans retain eligibility for uncovered historical months `<= benefit_end_date` month while months after `benefit_end_date` are rejected (`422`); future billing months are rejected server-side (`422`, via `BusinessTimezone`) while advance deposits stay in `sponsor_unallocated`; creating an active sponsorship immediately sets `orphans.sponsorship_status = 'sponsored'` even when its first billing month is in the future; ended sponsorships reject new allocations; cross-sponsor orphan selection fails server-side.
-- [ ] **AC4 (R5 — `D4`, `R-MAJ-4`, `M-1`):** Rate Jan–May `100.00` / Jun+ `120.00` allocated in July for Apr–Jul totals exactly `440.00` using BCMath (zero float); age and rate are independently evaluated on **`YYYY-MM-01`** for **each** billing month using the preserved inclusive bracket rule (`min_age_years <= age <= max_age_years`) across non-overlapping configured brackets (an orphan turning 6 on `2027-04-15` uses the `0–5` bracket & April rate for April `2027-04-01` and the `6–12` bracket & May rate for May `2027-05-01`—never reusing the initial contract snapshot across threshold crossings, and rejecting ambiguous multi-bracket matches with `422`).
-- [ ] **AC5 (R7):** Direct reversal of an allocated or `pending`-reserved deposit returns `409`; allocation reversal with any disbursed Phase 04 line returns `409`; full allocation reversal (`allocations.reverse`, linking `reversed_transfer_group_id`) followed by full deposit reversal (`receipts.reverse`) succeeds, prevents duplicates via DB `UNIQUE`, frees covered months, and never produces a negative balance.
-- [ ] **AC6 (R8 — `NM-1`):** Ending a sponsorship never silently forfeits or donates residual funds; `pending` (`disposition_type = 'pending'`) reserves its full amount (`available_to_spend = ledger_balance - pending_reserved`) and blocks double-spending until cancelled (released once, zero movement) or executed—updating `disposition_type` to `'refund'` (with `payment_method_id` + cash `out`) or `'donation'` (with `evidence_note` + internal transfer) and consuming the reservation once while preserving allocated orphan entitlements; failed execution keeps the reservation intact.
-- [ ] **AC7 (R9/Security):** All 11 permissions enforced server-side (zero role hardcoding), document number retries handle only unique-key collisions, all sensitive events logged in `audit_logs`, and Phase 04 `disbursement_items.receipt_item_id` FK remains fully intact.
+- [x] **AC1 (R1):** Sponsor deposit `520.00` creates 1 deposit receipt, credits sponsor ledger `+520.00`, adds `+520.00` cash inflow in `sponsor_unallocated` (`is_internal_transfer=false`, `transfer_group_id=NULL`), generates unique server receipt number, and creates zero orphan entitlements.
+- [x] **AC2 (R2/R6):** Explicit allocation of `320.00` across A (`100`), B (`100`), C (`120`) leaves `available_to_spend = 200.00`, creates 3 `receipt_items` with exact rate snapshots and exclusive `allocation_id` parent, posts balanced internal treasury transfers sharing one `transfer_group_id` (`SUM(in)=SUM(out)`, total actual cash remains `520.00`), and never auto-allocates the remaining `200.00`.
+- [x] **AC3 (R3/R4 — `D1`, `D2` [historical; superseded by `AMENDMENT-2027-02`], `D3`, `M-3`):** Missed months create zero debt and zero orphan entitlement; target billing month must be `>= sponsorship.start_billing_year/month` and `>= benefit_start_date` month (not restricted by `sponsorships.start_date`); previously allocated months cannot be re-allocated as `base`; terminated orphans retain eligibility for uncovered historical months `<= benefit_end_date` month while months after `benefit_end_date` are rejected (`422`); future billing months are governed by `AMENDMENT-2027-02` (`AM2-D1`); creating an active sponsorship immediately sets `orphans.sponsorship_status = 'sponsored'` even when its first billing month is in the future; ended sponsorships reject new allocations; cross-sponsor orphan selection fails server-side.
+- [x] **AC4 (R5 — `D4`, `R-MAJ-4`, `M-1`):** Rate Jan–May `100.00` / Jun+ `120.00` allocated in July for Apr–Jul totals exactly `440.00` using BCMath (zero float); age and rate are independently evaluated on **`YYYY-MM-01`** for **each** billing month using the preserved inclusive bracket rule (`min_age_years <= age <= max_age_years`) across non-overlapping configured brackets (an orphan turning 6 on `2027-04-15` uses the `0–5` bracket & April rate for April `2027-04-01` and the `6–12` bracket & May rate for May `2027-05-01`—never reusing the initial contract snapshot across threshold crossings, and rejecting ambiguous multi-bracket matches with `422`).
+- [x] **AC5 (R7):** Direct reversal of an allocated or `pending`-reserved deposit returns `409`; allocation reversal with any disbursed Phase 04 line returns `409`; full allocation reversal (`allocations.reverse`, linking `reversed_transfer_group_id`) followed by full deposit reversal (`receipts.reverse`) succeeds, prevents duplicates via DB `UNIQUE`, frees covered months, and never produces a negative balance.
+- [x] **AC6 (R8 — `NM-1`):** Ending a sponsorship never silently forfeits or donates residual funds; `pending` (`disposition_type = 'pending'`) reserves its full amount (`available_to_spend = ledger_balance - pending_reserved`) and blocks double-spending until cancelled (released once, zero movement) or executed—updating `disposition_type` to `'refund'` (with `payment_method_id` + cash `out`) or `'donation'` (with `evidence_note` + internal transfer) and consuming the reservation once while preserving allocated orphan entitlements; failed execution keeps the reservation intact.
+- [x] **AC7 (R9/Security):** All 11 permissions enforced server-side (zero role hardcoding), document number retries handle only unique-key collisions, all sensitive events logged in `audit_logs`, and Phase 04 `disbursement_items.receipt_item_id` FK remains fully intact.
 
 ## 7. Completion Conditions
 
@@ -209,14 +209,14 @@ Phase may be marked `DONE` only when `AMENDMENT-2027-01` (Phase 02 prerequisite)
 
 ## 8. Verification Log
 
-- **Checks run:** Documentation-only pre-approval independent `REVIEW` on commit `53c769d` (`2027-01-01`, no application code or migrations executed).
-- **Verdict:** `APPROVED` *(Final specification review: **`PASS`**, `0 Critical / 0 Major / 0 Minor`, commit `53c769d`; project-owner approval recorded `2027-01-01`)*
-- **Notes / Open items:** All 4 `M-4` policy decisions (`D1`–`D4`) are finalized, Phase 02 `AMENDMENT-2027-01` (`27e02ff`, `eb7c2f6`, `ff631b8`, closeout `24161bf`) is **DONE — VERIFIED**, and pre-approval review findings (`M-1`–`M-3`, `m-1`–`m-3`) are resolved. **`S1`** (`313af5c` + `ba852b5`), **`S2`** (`40aca01`), **`S3`** (`682e270`), **`S4`** (`08d4e36`), and **`S5`** (`e32f27b`) are closed with independent `REVIEW = PASS` (`0 Critical / 0 Major / 0 Minor`). `S6` not yet started.
+- **Checks run:** Independent post-correction `REVIEW` on commit `872d748` (`2027-01-01`): `php artisan test` (`121/121 passed`, `1596 assertions`), `npm run typecheck` (`0` errors), `npm test` (`15/15` files, `39/39` passed), `npm run build` (`app-FO9QcBU6.js`), `NO_RAW_HEX`, `0` Phase 03 `DELETE` routes, MariaDB `[7] Ran` (`2027_01_03_000001_amend_receipt_items_for_top_up`).
+- **Verdict:** `DONE` *(Final closeout `REVIEW = PASS WITH MINOR NOTES`: `0 Critical / 0 Major / 1 Minor [m-2 accepted v1 limitation]`, commit `872d748`)*
+- **Notes / Open items:** Phase 02 `AMENDMENT-2027-01` (`24161bf`), **`S1`** (`313af5c` + `ba852b5`), **`S2`** (`40aca01`), **`S3`** (`682e270`), **`S4`** (`08d4e36`), **`S5`** (`e32f27b`), **`S6`** (`a03b52f`, `d3c9bd2`, `872d748`), and **`AMENDMENT-2027-02`** (`a13e2b0`–`4a9dbf9`, `872d748`) are **DONE & VERIFIED**. Accepted v1 minor note **`m-2`**: `Allocations/Create.tsx` submits selected `base` and `top_up` items as sequential individually atomic requests. Phase 04 prerequisite (`phase_03_collections_receipts = DONE`) is now **MET**.
 
 
 ## 9. Post-Approval Amendment — `AMENDMENT-2027-02` (Future-Month Allocation & Price-Change Shortfall)
 
-- **Status:** `DRAFT` *(documentation only; owner decisions recorded `2027-01-01`; pending independent `REVIEW`; **no implementation started**)*.
+- **Status:** `DONE` *(Implemented & independently reviewed `2027-01-01`: commits `a13e2b0`–`4a9dbf9`, `872d748`; `REVIEW = PASS WITH MINOR NOTES`, `0 Critical / 0 Major / 1 Minor [m-2 accepted v1 limitation]`)*.
 - **Effect on history:** `S1`–`S5` closeouts and the `S6` record above remain unchanged. Where §2/§3/§5/§6 state `D2` (future months rejected), that text is the **historical record** and is **superseded by this section**. Phase 03 cannot be marked `DONE` until the amendment slices below are implemented and independently verified.
 
 ### 9.1 Owner-Approved Decisions (FINAL — do not reopen)
@@ -248,20 +248,20 @@ Phase may be marked `DONE` only when `AMENDMENT-2027-01` (Phase 02 prerequisite)
 - SQLite `3.43.2` rebuild follows the `P2-CORR-1` safe pattern (explicit column list, generated column recreated, Phase 04 FK `disbursement_items.receipt_item_id` preserved, `PRAGMA foreign_key_check`). Exact MariaDB generated-column alteration is to be confirmed in REVIEW before execution.
 - `down()` aborts safely if any `line_kind = 'top_up'` row exists.
 
-### 9.4 Amendment Slices (all unchecked — **NONE STARTED**)
+### 9.4 Amendment Slices (all completed & verified)
 
-- [ ] **AM2-S1 — Forward Schema:** migration + model/factory updates + schema tests (both engines, rollback guard, Phase 04 FK intact).
-- [ ] **AM2-S2 — Services:** remove the `D2` future-month rejection in `BillingMonthEligibilityService`/`SponsorshipAllocationService`; add coverage-state computation, top-up posting, top-up reversal guard; update the `S3` tests that assert future-month rejection; new tests for `AM2-D1`–`AM2-D3` (`100→130`, `100→80`, frozen past months, multi-top-up, concurrency, reversal order).
-- [ ] **AM2-S3 — UI:** allocation builder shows a **12-month annual timeline with year navigation** including future months and already-paid months (same amounts after save/reload), shortfall/surplus markers and top-up action; Sponsor/Orphan timelines show `covered` / `shortfall` / `future-paid`; zero debt wording; Vitest + integration tests.
+- [x] **AM2-S1 — Forward Schema:** migration + model/factory updates + schema tests (both engines, rollback guard, Phase 04 FK intact). *(MariaDB `[7] Ran` using `BEFORE INSERT/UPDATE` triggers for error `1901`; explicit `down()` guard test in `Amendment202702Test.php`)*
+- [x] **AM2-S2 — Services:** remove the `D2` future-month rejection in `BillingMonthEligibilityService`/`SponsorshipAllocationService`; add coverage-state computation, top-up posting, top-up reversal guard; update the `S3` tests that assert future-month rejection; new tests for `AM2-D1`–`AM2-D3` (`100→130`, `100→80`, frozen past months, multi-top-up, concurrency, reversal order).
+- [x] **AM2-S3 — UI:** allocation builder shows a **12-month annual timeline with year navigation** including future months and already-paid months (same amounts after save/reload), shortfall/surplus markers and top-up action; Sponsor/Orphan timelines show `covered` / `shortfall` / `future-paid` (via unified `CoverageTimelineBuilder` reusing `annualCoverageForYear()`); zero debt wording; Vitest + integration tests. *(Accepted v1 minor note `m-2`: `Allocations/Create.tsx` submits selected `base` and `top_up` items as sequential individually atomic requests.)*
 
 ### 9.5 Acceptance Criteria (amendment)
 
-- [ ] **AM2-AC1:** Future months (no cap) can be allocated; past/paid months remain displayed with their exact paid amounts after save and reload.
-- [ ] **AM2-AC2:** Paying Feb–May at `100`, then raising the rate to `130` from April marks April/May `shortfall` (`30.00` each) and not covered; sponsor balance/ledger unaffected; no debt record exists.
-- [ ] **AM2-AC3:** Top-up of `30.00` completes a shortfall month atomically with a balanced treasury transfer; over-top-up and top-up on a covered month are rejected `422`.
-- [ ] **AM2-AC4:** Lowering the rate to `80` keeps the month `covered`, shows surplus `20.00`, and creates no refund/ledger/treasury movement.
-- [ ] **AM2-AC5:** Months before the current business month are never re-evaluated for shortfall.
-- [ ] **AM2-AC6:** Reversal order (top-up before its base) is enforced; disbursed lines still block reversal; all `S1`–`S6` regression tests stay green.
+- [x] **AM2-AC1:** Future months (no cap) can be allocated; past/paid months remain displayed with their exact paid amounts after save and reload.
+- [x] **AM2-AC2:** Paying Feb–May at `100`, then raising the rate to `130` from April marks April/May `shortfall` (`30.00` each) and not covered; sponsor balance/ledger unaffected; no debt record exists.
+- [x] **AM2-AC3:** Top-up of `30.00` completes a shortfall month atomically with a balanced treasury transfer; over-top-up and top-up on a covered month are rejected `422`.
+- [x] **AM2-AC4:** Lowering the rate to `80` keeps the month `covered`, shows surplus `20.00`, and creates no refund/ledger/treasury movement.
+- [x] **AM2-AC5:** Months before the current business month are never re-evaluated for shortfall.
+- [x] **AM2-AC6:** Reversal order (top-up before its base) is enforced; disbursed lines still block reversal; all `S1`–`S6` regression tests stay green.
 
 ### 9.6 Open Items
 
@@ -270,7 +270,7 @@ Phase may be marked `DONE` only when `AMENDMENT-2027-01` (Phase 02 prerequisite)
 
 ## 9. Post-Approval Amendment — `AMENDMENT-2027-02` (Future-Month Allocation & Price-Change Shortfall)
 
-- **Status:** `DRAFT` *(documentation only; owner decisions recorded `2027-01-01`; pending independent `REVIEW`; **no implementation started**)*.
+- **Status:** `DONE` *(Implemented & independently reviewed `2027-01-01`: commits `a13e2b0`–`4a9dbf9`, `872d748`; `REVIEW = PASS WITH MINOR NOTES`, `0 Critical / 0 Major / 1 Minor [m-2 accepted v1 limitation]`)*.
 - **Effect on history:** `S1`–`S5` closeouts and the `S6` record above remain unchanged. Where §2/§3/§5/§6 state `D2` (future months rejected), that text is the **historical record** and is **superseded by this section**. Phase 03 cannot be marked `DONE` until the amendment slices below are implemented and independently verified.
 
 ### 9.1 Owner-Approved Decisions (FINAL — do not reopen)
@@ -302,20 +302,20 @@ Phase may be marked `DONE` only when `AMENDMENT-2027-01` (Phase 02 prerequisite)
 - SQLite `3.43.2` rebuild follows the `P2-CORR-1` safe pattern (explicit column list, generated column recreated, Phase 04 FK `disbursement_items.receipt_item_id` preserved, `PRAGMA foreign_key_check`). Exact MariaDB generated-column alteration is to be confirmed in REVIEW before execution.
 - `down()` aborts safely if any `line_kind = 'top_up'` row exists.
 
-### 9.4 Amendment Slices (all unchecked — **NONE STARTED**)
+### 9.4 Amendment Slices (all completed & verified)
 
-- [ ] **AM2-S1 — Forward Schema:** migration + model/factory updates + schema tests (both engines, rollback guard, Phase 04 FK intact).
-- [ ] **AM2-S2 — Services:** remove the `D2` future-month rejection in `BillingMonthEligibilityService`/`SponsorshipAllocationService`; add coverage-state computation, top-up posting, top-up reversal guard; update the `S3` tests that assert future-month rejection; new tests for `AM2-D1`–`AM2-D3` (`100→130`, `100→80`, frozen past months, multi-top-up, concurrency, reversal order).
-- [ ] **AM2-S3 — UI:** allocation builder shows a **12-month annual timeline with year navigation** including future months and already-paid months (same amounts after save/reload), shortfall/surplus markers and top-up action; Sponsor/Orphan timelines show `covered` / `shortfall` / `future-paid`; zero debt wording; Vitest + integration tests.
+- [x] **AM2-S1 — Forward Schema:** migration + model/factory updates + schema tests (both engines, rollback guard, Phase 04 FK intact). *(MariaDB `[7] Ran` using `BEFORE INSERT/UPDATE` triggers for error `1901`; explicit `down()` guard test in `Amendment202702Test.php`)*
+- [x] **AM2-S2 — Services:** remove the `D2` future-month rejection in `BillingMonthEligibilityService`/`SponsorshipAllocationService`; add coverage-state computation, top-up posting, top-up reversal guard; update the `S3` tests that assert future-month rejection; new tests for `AM2-D1`–`AM2-D3` (`100→130`, `100→80`, frozen past months, multi-top-up, concurrency, reversal order).
+- [x] **AM2-S3 — UI:** allocation builder shows a **12-month annual timeline with year navigation** including future months and already-paid months (same amounts after save/reload), shortfall/surplus markers and top-up action; Sponsor/Orphan timelines show `covered` / `shortfall` / `future-paid` (via unified `CoverageTimelineBuilder` reusing `annualCoverageForYear()`); zero debt wording; Vitest + integration tests. *(Accepted v1 minor note `m-2`: `Allocations/Create.tsx` submits selected `base` and `top_up` items as sequential individually atomic requests.)*
 
 ### 9.5 Acceptance Criteria (amendment)
 
-- [ ] **AM2-AC1:** Future months (no cap) can be allocated; past/paid months remain displayed with their exact paid amounts after save and reload.
-- [ ] **AM2-AC2:** Paying Feb–May at `100`, then raising the rate to `130` from April marks April/May `shortfall` (`30.00` each) and not covered; sponsor balance/ledger unaffected; no debt record exists.
-- [ ] **AM2-AC3:** Top-up of `30.00` completes a shortfall month atomically with a balanced treasury transfer; over-top-up and top-up on a covered month are rejected `422`.
-- [ ] **AM2-AC4:** Lowering the rate to `80` keeps the month `covered`, shows surplus `20.00`, and creates no refund/ledger/treasury movement.
-- [ ] **AM2-AC5:** Months before the current business month are never re-evaluated for shortfall.
-- [ ] **AM2-AC6:** Reversal order (top-up before its base) is enforced; disbursed lines still block reversal; all `S1`–`S6` regression tests stay green.
+- [x] **AM2-AC1:** Future months (no cap) can be allocated; past/paid months remain displayed with their exact paid amounts after save and reload.
+- [x] **AM2-AC2:** Paying Feb–May at `100`, then raising the rate to `130` from April marks April/May `shortfall` (`30.00` each) and not covered; sponsor balance/ledger unaffected; no debt record exists.
+- [x] **AM2-AC3:** Top-up of `30.00` completes a shortfall month atomically with a balanced treasury transfer; over-top-up and top-up on a covered month are rejected `422`.
+- [x] **AM2-AC4:** Lowering the rate to `80` keeps the month `covered`, shows surplus `20.00`, and creates no refund/ledger/treasury movement.
+- [x] **AM2-AC5:** Months before the current business month are never re-evaluated for shortfall.
+- [x] **AM2-AC6:** Reversal order (top-up before its base) is enforced; disbursed lines still block reversal; all `S1`–`S6` regression tests stay green.
 
 ### 9.6 Open Items
 
