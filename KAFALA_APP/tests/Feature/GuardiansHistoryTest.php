@@ -195,4 +195,30 @@ class GuardiansHistoryTest extends TestCase
 
         $this->actingAs($cashier)->get("/orphans/{$orphan->id}/guardians")->assertForbidden();
     }
+
+    public function test_orphan_show_includes_guardian_address_and_notes_for_lossless_edit(): void
+    {
+        $registrar = $this->userWithRole('orphan_registrar');
+        $orphan = Orphan::factory()->create();
+        $guardian = Guardian::factory()->create([
+            'orphan_id' => $orphan->id,
+            'full_name' => 'العم سالم',
+            'relationship' => 'uncle',
+            'address' => 'طرابلس - الأندلس',
+            'notes' => 'وصي معتمد بالمحكمة',
+            'is_current' => true,
+            'effective_from' => '2026-01-01',
+        ]);
+
+        $this->actingAs($registrar)
+            ->get("/orphans/{$orphan->id}")
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->component('Orphans/Show')
+                ->where('orphan.current_guardian.address', 'طرابلس - الأندلس')
+                ->where('orphan.current_guardian.notes', 'وصي معتمد بالمحكمة')
+                ->where('orphan.guardians.0.address', 'طرابلس - الأندلس')
+                ->where('orphan.guardians.0.notes', 'وصي معتمد بالمحكمة')
+            );
+    }
 }

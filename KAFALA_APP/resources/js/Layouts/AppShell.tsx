@@ -37,6 +37,7 @@ import {
     getInitialAccentId,
     getInitialDark,
     getInitialVisualTheme,
+    onThemeChange,
 } from '@/lib/theme';
 import type { SharedPageProps } from '@/types';
 
@@ -167,6 +168,12 @@ export const AppShell: React.FC<AppShellProps> = ({
         applyVisualTheme(getInitialVisualTheme());
         applyAccentById(getInitialAccentId(), dark);
     }, [dark]);
+
+    useEffect(() => {
+        return onThemeChange((nextDark) => {
+            setDark((prev) => (prev === nextDark ? prev : nextDark));
+        });
+    }, []);
 
     const dismissToast = useCallback((id: string) => {
         const timer = timersRef.current.get(id);

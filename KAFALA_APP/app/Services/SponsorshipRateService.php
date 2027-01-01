@@ -217,6 +217,6 @@ class SponsorshipRateService
 
     private function normalizeDecimal(mixed $value): string
     {
-        return number_format((float) $value, 2, '.', '');
+        return bcadd(trim((string) $value), '0', 2);
     }
 }

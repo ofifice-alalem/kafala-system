@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Head, useForm } from '@inertiajs/react';
 import { Pencil, Plus } from 'lucide-react';
 import {
@@ -23,6 +23,7 @@ import {
     getInitialAccentId,
     getInitialDark,
     getInitialVisualTheme,
+    onThemeChange,
     type VisualTheme,
 } from '@/lib/theme';
 import { AppShell } from '@/Layouts/AppShell';
@@ -53,6 +54,12 @@ export default function SettingsIndex({ settings, paymentMethods }: SettingsInde
     const [visualTheme, setVisualTheme] = useState<VisualTheme>(() => getInitialVisualTheme());
     const [accentId, setAccentId] = useState<string>(() => getInitialAccentId());
     const [isDark, setIsDark] = useState<boolean>(() => getInitialDark());
+
+    useEffect(() => {
+        return onThemeChange((nextDark) => {
+            setIsDark((prev) => (prev === nextDark ? prev : nextDark));
+        });
+    }, []);
 
     const handleSelectVisualTheme = (next: VisualTheme) => {
         setVisualTheme(next);
@@ -329,10 +336,20 @@ export default function SettingsIndex({ settings, paymentMethods }: SettingsInde
                 <form id="setting-form" onSubmit={handleSettingSubmit} className="space-y-4">
                     {editingSetting?.key === 'currency' ? (
                         <div className="grid grid-cols-2 gap-4">
-                            <FormField label="رمز العملة (ISO)" htmlFor="curr-code" required>
+                            <FormField
+                                label="رمز العملة (ISO)"
+                                htmlFor="curr-code"
+                                required
+                                error={(settingForm.errors as Record<string, string | undefined>)['value.code']}
+                            >
                                 <Input id="curr-code" value={settingForm.data.code} onChange={(e) => settingForm.setData('code', e.target.value)} />
                             </FormField>
-                            <FormField label="الرمز" htmlFor="curr-symbol" required>
+                            <FormField
+                                label="الرمز"
+                                htmlFor="curr-symbol"
+                                required
+                                error={(settingForm.errors as Record<string, string | undefined>)['value.symbol']}
+                            >
                                 <Input id="curr-symbol" value={settingForm.data.symbol} onChange={(e) => settingForm.setData('symbol', e.target.value)} />
                             </FormField>
                         </div>

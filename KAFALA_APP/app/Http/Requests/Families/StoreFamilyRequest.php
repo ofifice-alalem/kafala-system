@@ -52,7 +52,7 @@ class StoreFamilyRequest extends FormRequest
             'children.*.national_id' => ['nullable', 'string', 'max:60'],
             'children.*.is_foreign' => ['nullable', 'boolean'],
             'children.*.gender' => ['required', Rule::in(['male', 'female'])],
-            'children.*.birth_date' => ['required', 'date'],
+            'children.*.birth_date' => ['required', 'date', 'before_or_equal:today'],
             'children.*.orphan_type' => ['prohibited'],
             'children.*.birth_order' => ['nullable', 'integer', 'min:1', 'max:255'],
             'children.*.benefit_start_date' => ['required', 'date'],

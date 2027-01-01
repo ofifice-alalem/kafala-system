@@ -34,11 +34,11 @@ class AuditLogger
         ?array $oldValues = null,
         ?array $newValues = null,
         ?string $reason = null,
-        ?int $userId = null,
-        ?string $ipAddress = null,
+        int|null|false $userId = false,
+        string|null|false $ipAddress = false,
     ): AuditLog {
-        $resolvedUserId = func_num_args() >= 7 ? $userId : Auth::id();
-        $resolvedIp = func_num_args() >= 8 ? $ipAddress : (app()->runningInConsole() ? null : request()?->ip());
+        $resolvedUserId = $userId === false ? Auth::id() : $userId;
+        $resolvedIp = $ipAddress === false ? (app()->runningInConsole() ? null : request()?->ip()) : $ipAddress;
 
         return AuditLog::create([
             'user_id' => $resolvedUserId,

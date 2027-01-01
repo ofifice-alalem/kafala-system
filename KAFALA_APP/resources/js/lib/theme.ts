@@ -3,6 +3,7 @@ import { ACCENT_PRESETS, applyAccentPreset, type AccentPreset } from '@/Componen
 export const THEME_STORAGE_KEY = 'kafala_theme';
 export const VISUAL_THEME_STORAGE_KEY = 'kafala_visual_theme';
 export const ACCENT_STORAGE_KEY = 'kafala_accent';
+const THEME_CHANGE_EVENT = 'kafala:theme-change';
 
 export type ThemeMode = 'light' | 'dark';
 export type VisualTheme = 'modern' | 'legacy';
@@ -118,5 +119,23 @@ export function applyTheme(isDark: boolean): void {
         } catch {
             // Ignore storage errors (private browsing / restricted environments).
         }
+        window.dispatchEvent(new CustomEvent<{ isDark: boolean }>(THEME_CHANGE_EVENT, { detail: { isDark } }));
     }
+}
+
+export function onThemeChange(listener: (isDark: boolean) => void): () => void {
+    if (typeof window === 'undefined') {
+        return () => {};
+    }
+
+    const handler = (event: Event) => {
+        const customEvent = event as CustomEvent<{ isDark: boolean }>;
+        if (typeof customEvent.detail?.isDark === 'boolean') {
+            listener(customEvent.detail.isDark);
+        }
+    };
+
+    window.addEventListener(THEME_CHANGE_EVENT, handler);
+
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, handler);
 }

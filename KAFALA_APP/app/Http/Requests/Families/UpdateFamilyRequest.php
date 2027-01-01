@@ -44,7 +44,7 @@ class UpdateFamilyRequest extends FormRequest
             'secondary_phone' => ['nullable', 'string', 'max:30'],
             'area' => ['nullable', 'string', 'max:120'],
             'address' => ['nullable', 'string'],
-            'status' => ['nullable', Rule::in(['active', 'benefit_ended'])],
+            'status' => ['sometimes', 'required', Rule::in(['active', 'benefit_ended'])],
             'benefit_ended_at' => ['nullable', 'date'],
             'benefit_end_reason' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],

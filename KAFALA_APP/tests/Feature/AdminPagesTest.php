@@ -289,4 +289,43 @@ class AdminPagesTest extends TestCase
         $this->post('/payment-methods', ['name' => 'شيك', 'is_active' => true])->assertForbidden();
         $this->patch("/payment-methods/{$method->id}", ['name' => 'شيك', 'is_active' => false])->assertForbidden();
     }
+
+    public function test_system_admin_role_cannot_remove_wildcard_permission(): void
+    {
+        $admin = $this->createAdmin();
+        $adminRole = $admin->role;
+        $this->actingAs($admin);
+
+        $this->patch("/roles/{$adminRole->id}", [
+            'name' => $adminRole->name,
+            'description' => $adminRole->description,
+            'permissions' => ['view'],
+        ])->assertSessionHasErrors('permissions');
+
+        $this->assertContains('*', $adminRole->fresh()->permissions);
+    }
+
+    public function test_audit_logger_resolves_authenticated_user_with_named_arguments(): void
+    {
+        $admin = $this->createAdmin();
+        $this->actingAs($admin);
+
+        $log = \App\Support\AuditLogger::log(
+            action: 'named.arg.test',
+            entityType: 'system',
+            ipAddress: '127.0.0.1',
+        );
+
+        $this->assertSame($admin->id, $log->user_id);
+        $this->assertSame('127.0.0.1', $log->ip_address);
+
+        $systemLog = \App\Support\AuditLogger::log(
+            action: 'system.null.user',
+            entityType: 'system',
+            userId: null,
+            ipAddress: null,
+        );
+
+        $this->assertNull($systemLog->user_id);
+    }
 }

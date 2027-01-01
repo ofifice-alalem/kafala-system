@@ -44,9 +44,9 @@ class UpdateSponsorshipRateRequest extends FormRequest
                 return;
             }
 
-            $total = number_format((float) $this->input('total_amount'), 2, '.', '');
-            $orphan = number_format((float) $this->input('orphan_share'), 2, '.', '');
-            $association = number_format((float) $this->input('association_share'), 2, '.', '');
+            $total = bcadd(trim((string) $this->input('total_amount')), '0', 2);
+            $orphan = bcadd(trim((string) $this->input('orphan_share')), '0', 2);
+            $association = bcadd(trim((string) $this->input('association_share')), '0', 2);
 
             if (bccomp(bcadd($orphan, $association, 2), $total, 2) !== 0) {
                 $validator->errors()->add(

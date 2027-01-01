@@ -285,4 +285,34 @@ class FamiliesCrudTest extends TestCase
         $this->actingAs($cashier)->get('/families')->assertForbidden();
         $this->actingAs($cashier)->get("/families/{$family->id}")->assertForbidden();
     }
+
+    public function test_family_update_rejects_null_status_and_store_rejects_future_child_birth_date(): void
+    {
+        $registrar = $this->userWithRole('orphan_registrar');
+        $family = Family::factory()->create(['status' => 'active']);
+
+        $this->actingAs($registrar)
+            ->patch("/families/{$family->id}", [
+                'family_name' => $family->family_name,
+                'status' => null,
+            ])
+            ->assertSessionHasErrors('status');
+
+        $this->assertSame('active', $family->fresh()->status);
+
+        $this->actingAs($registrar)
+            ->post('/families', [
+                'family_name' => 'أسرة اختبار تاريخ',
+                'orphan_type' => 'father_deceased',
+                'children' => [
+                    [
+                        'full_name' => 'طفل مستقبلي',
+                        'gender' => 'male',
+                        'birth_date' => now()->addYear()->format('Y-m-d'),
+                        'benefit_start_date' => now()->format('Y-m-d'),
+                    ],
+                ],
+            ])
+            ->assertSessionHasErrors('children.0.birth_date');
+    }
 }

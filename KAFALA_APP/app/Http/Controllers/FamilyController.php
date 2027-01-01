@@ -225,10 +225,13 @@ class FamilyController extends Controller
             'secondary_phone',
             'area',
             'address',
-            'status',
             'benefit_ended_at',
             'benefit_end_reason',
         ]);
+
+        if (isset($validated['status'])) {
+            $updateData['status'] = $validated['status'];
+        }
 
         if (array_key_exists('orphan_type', $validated)) {
             $updateData['orphan_type'] = $validated['orphan_type'];

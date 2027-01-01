@@ -624,6 +624,12 @@ export default function OrphanShow({
                     <FormField label="الرقم الوطني" error={editGuardianForm.errors.national_id}>
                         <Input value={editGuardianForm.data.national_id} onChange={(e) => editGuardianForm.setData('national_id', e.target.value)} />
                     </FormField>
+                    <FormField label="العنوان" error={editGuardianForm.errors.address}>
+                        <Input value={editGuardianForm.data.address} onChange={(e) => editGuardianForm.setData('address', e.target.value)} />
+                    </FormField>
+                    <FormField label="ملاحظات" error={editGuardianForm.errors.notes}>
+                        <Textarea value={editGuardianForm.data.notes} onChange={(e) => editGuardianForm.setData('notes', e.target.value)} rows={2} />
+                    </FormField>
                 </form>
             </Dialog>
         </AppShell>

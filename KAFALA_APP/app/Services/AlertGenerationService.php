@@ -7,6 +7,7 @@ use App\Models\Alert;
 use App\Models\Sponsorship;
 use App\Support\AuditLogger;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -41,6 +42,12 @@ class AlertGenerationService
             })
             ->orderBy('id')
             ->get();
+
+        $activeBrackets = AgeBracket::query()
+            ->where('is_active', true)
+            ->orderBy('min_age_years')
+            ->orderBy('id')
+            ->get(['id', 'name', 'min_age_years', 'max_age_years', 'gender_scope', 'is_active']);
 
         foreach ($sponsorships as $sponsorship) {
             $orphan = $sponsorship->orphan;
@@ -90,7 +97,7 @@ class AlertGenerationService
             }
 
             $currentRate = $sponsorship->rate?->total_amount ?? '—';
-            $nextBracket = $this->findNextBracket($bracket, $orphan->gender);
+            $nextBracket = $this->findNextBracket($bracket, $orphan->gender, $activeBrackets);
 
             if ($alertType === 'sponsorship_end') {
                 $title = "اقتراب بلوغ الحد الأقصى للكفالة: {$orphan->full_name}";
@@ -175,19 +182,19 @@ class AlertGenerationService
         return false;
     }
 
-    private function findNextBracket(AgeBracket $current, string $gender): ?AgeBracket
+    /**
+     * @param  Collection<int, AgeBracket>  $activeBrackets
+     */
+    private function findNextBracket(AgeBracket $current, string $gender, Collection $activeBrackets): ?AgeBracket
     {
         if ($current->max_age_years === null) {
             return null;
         }
 
-        return AgeBracket::query()
-            ->where('is_active', true)
-            ->where('min_age_years', '>=', $current->max_age_years)
-            ->whereKeyNot($current->id)
-            ->where(fn ($q) => $q->where('gender_scope', 'all')->orWhere('gender_scope', $gender))
-            ->orderBy('min_age_years')
-            ->orderBy('id')
-            ->first();
+        return $activeBrackets->first(
+            fn (AgeBracket $candidate) => $candidate->id !== $current->id
+                && $candidate->min_age_years >= $current->max_age_years
+                && ($candidate->gender_scope === 'all' || $candidate->gender_scope === $gender)
+        );
     }
 }
