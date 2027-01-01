@@ -1,7 +1,7 @@
 # SPEC.md — Phase 04: Orphan Entitlements & Disbursements
 
 - **Phase:** `phase_04_entitlements_disbursements`
-- **Status:** `APPROVED` *(Owner-approved `2027-01-01` following independent `REVIEW = PASS` on commit `8c58b7e`; `phase_03_collections_receipts` prerequisite `DONE` at `1f1e4ed`; owner-approved simplification `2027-01-01` removing disbursement attachments from Phase 04 scope)*
+- **Status:** `DONE` *(Closed `2027-01-01` after independent verification of `S1`–`S4` and `AC1`–`AC6`; owner-approved simplification `2027-01-01` removed disbursement attachments; `0 Critical / 0 Major / 2 Minor` notes recorded)*
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -43,17 +43,17 @@ All domain invariants remain defined in `PROJECT/BUSINESS_RULES.md` and `PROJECT
 - [x] **S3 — On-Demand Printable Receipt** *(depends on S2; DONE — VERIFIED: commit `ef4a4d7`, independent `REVIEW = PASS`, `0 Critical / 0 Major / 0 Minor`, `Phase04S3Test` `3/3 passed` / `91 assertions`, `Print.test.tsx` `2/2 passed`, full PHPUnit `131/131 passed` / `1793 assertions`, Vitest `16/16` files / `41/41` tests, `typecheck`/`build`/`NO_RAW_HEX=OK`)*
   - `GET /disbursements/{disbursement}/print` (`DisbursementController::print`, guarded by `disbursements.print`) and `Disbursements/Print.tsx` (generated on demand with numeric amounts only, association/orphan/guardian/period/officer details, and a blank signature/thumbprint box; no attached documents or images, and no orphan profile stamp/thumbprint image).
   - Focused feature and Vitest tests covering printable receipt authorization, payload, and rendering (zero attachment routes, controllers, or tests).
-- [ ] **S4 — Minimal UI & Integration Verification** *(depends on S3)*
+- [x] **S4 — Minimal UI & Integration Verification** *(depends on S3; DONE — VERIFIED: commit `f532e4f`, independent `REVIEW = PASS WITH MINOR NOTES`, `0 Critical / 0 Major / 2 Minor [m-1: tighten paymentMethods query guard in OrphanController::show() to require canViewDisbursements && canCreateDisbursement; m-2: sync disburseForm guardian_id after in-page guardian replacement in Orphans/Show.tsx]`, `Phase04DisbursementsTest` `2/2 passed` / `121 assertions`, full PHPUnit `133/133 passed` / `1914 assertions`, Vitest `17/17` files / `43/43` tests, `typecheck`/`build`/`NO_RAW_HEX=OK`)*
   - `Disbursements/{Index,Show}.tsx` and permission-gated entitlements/disbursement panel in `Orphans/Show.tsx` reusing `MIRAGE` primitives (`ConnectedKpiBar`, `DataTable`, `Dialog`, `Pagination`, `EmptyState`, `Alert`), without disbursement attachment upload/download UI.
   - `Phase04DisbursementsTest`, Vitest coverage, and full regression checks across Phases 00–03.
 
 ## 5. Acceptance Criteria
 
-- [ ] **AC1:** Explicitly allocating 3 months at `145.00` orphan share (including `base`/`top_up`) shows Allocated=`435.00`, Disbursed=`0.00`, Restricted=`435.00`. After disbursing `290.00` (FIFO), Restricted=`145.00`, and reversing the parent Phase 03 allocation returns `409`. Unallocated sponsor funds and uncovered months are never disbursable.
-- [ ] **AC2:** Requesting payout exceeding available restricted balance (e.g., `200.00` when `145.00` available) returns `422` and leaves treasury untouched; concurrent payouts cannot over-disburse.
-- [ ] **AC3:** Payout to a non-current guardian is rejected (`403`/`422`) without `disbursements.approve_exception` and mandatory `exception_note`.
-- [ ] **AC4:** Disbursement posts `out` strictly in `fund_bucket = 'orphan_restricted'` (`is_internal_transfer = false`), isolated from `association_general`.
-- [ ] **AC5:** Reversing a disbursement preserves the original, prevents double reversal, restores available restricted balance via compensating `in` (`disbursement_reversal`) in `orphan_restricted`, and logs `audit_logs`.
+- [x] **AC1:** Explicitly allocating 3 months at `145.00` orphan share (including `base`/`top_up`) shows Allocated=`435.00`, Disbursed=`0.00`, Restricted=`435.00`. After disbursing `290.00` (FIFO), Restricted=`145.00`, and reversing the parent Phase 03 allocation returns `409`. Unallocated sponsor funds and uncovered months are never disbursable. *(Verified in `Phase04S2Test` `e0167ea` + partial FIFO across `base`/`top_up` in `Phase04DisbursementsTest` `f532e4f`)*
+- [x] **AC2:** Requesting payout exceeding available restricted balance (e.g., `200.00` when `145.00` available) returns `422` and leaves treasury untouched; concurrent payouts cannot over-disburse. *(Verified in `Phase04S2Test` `e0167ea`)*
+- [x] **AC3:** Payout to a non-current guardian is rejected (`403`/`422`) without `disbursements.approve_exception` and mandatory `exception_note`. *(Verified in `Phase04S2Test` `e0167ea`)*
+- [x] **AC4:** Disbursement posts `out` strictly in `fund_bucket = 'orphan_restricted'` (`is_internal_transfer = false`), isolated from `association_general`. *(Verified in `Phase04S2Test` `e0167ea` + `Phase04DisbursementsTest` `f532e4f`)*
+- [x] **AC5:** Reversing a disbursement preserves the original, prevents double reversal, restores available restricted balance via compensating `in` (`disbursement_reversal`) in `orphan_restricted`, and logs `audit_logs`. *(Verified in `Phase04S2Test` `e0167ea` + `Phase04DisbursementsTest` `f532e4f`)*
 - [x] **AC6:** On-demand printable disbursement receipt (`GET /disbursements/{disbursement}/print`, guarded by `disbursements.print`) renders numeric amounts only with association/orphan/guardian/period/officer details and a blank signature/thumbprint box, without attaching or displaying uploaded documents or the orphan's profile stamp/thumbprint image. *(Verified in `ef4a4d7`: `REVIEW = PASS`, `Phase04S3Test` `3/3` / `91 assertions`, `Print.test.tsx` `2/2`)*
 
 ## 6. Completion Conditions
@@ -62,6 +62,6 @@ Phase may be marked `DONE` only when `S1`–`S4` and `AC1`–`AC6` pass independ
 
 ## 7. Verification Log
 
-- **Checks run:** `<pending>`
-- **Verdict:** `<pending>`
-- **Notes / Open items:** `<pending>`
+- **Checks run:** `S1` (`f8becf6`, `REVIEW = PASS`, live MariaDB `up → down → up` `[8] Ran`) • `S2` (`e0167ea`, `REVIEW = PASS WITH MINOR NOTES`, `m-1` closed in `S4`) • `S3` (`ef4a4d7`, `REVIEW = PASS`, `0/0/0`) • `S4` (`f532e4f`, `REVIEW = PASS WITH MINOR NOTES`, `0/0/2`) • `php artisan test`: `133/133 passed` (`1914 assertions`) • `npm run typecheck`: passed • `npm test` (`vitest`): `17/17` files (`43/43` tests) • `npm run build`: passed • `NO_RAW_HEX=OK` • `0` Phase 04 `DELETE` routes • `0` attachment routes.
+- **Verdict:** `DONE — VERIFIED (PASS WITH MINOR NOTES: 0 Critical / 0 Major / 2 Minor)`
+- **Notes / Open items:** Non-blocking minor notes from `S4` review: `m-1` (`OrphanController::show()` queries `paymentMethods` on `canCreateDisbursement` even when `canViewDisbursements` is false) and `m-2` (`Orphans/Show.tsx` `disburseForm.data.guardian_id` keeps its initial mount value after an in-page guardian replacement until changed manually; backend `BR-04` validation remains fully enforced).
