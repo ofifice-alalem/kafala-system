@@ -94,7 +94,7 @@ class AgeBracketController extends Controller
                 ->whereNull('cancelled_at')
                 ->orderByDesc('id')
                 ->limit(200)
-                ->get(['id', 'age_bracket_id', 'total_amount', 'effective_from']);
+                ->get(['id', 'age_bracket_id', 'total_amount', 'effective_from', 'created_by', 'last_modified_by']);
 
             foreach ($pendingRows as $rate) {
                 if (! isset($pendingRatesByBracket[$rate->age_bracket_id])) {
@@ -102,6 +102,8 @@ class AgeBracketController extends Controller
                         'id' => $rate->id,
                         'total_amount' => $rate->total_amount,
                         'effective_from' => $rate->effective_from?->format('Y-m-d'),
+                        'created_by' => $rate->created_by,
+                        'last_modified_by' => $rate->last_modified_by,
                     ];
                 }
             }
@@ -129,6 +131,7 @@ class AgeBracketController extends Controller
             'femaleTrack' => $femaleRows->map($formatBracket)->values()->all(),
             'activeDeductionTotal' => ExpenseCategory::activeSponsorshipDeductionTotal(),
             'canManageRates' => $request->user()?->hasPermission('rates.manage') ?? false,
+            'canApproveRates' => $request->user()?->hasPermission('rates.approve') ?? false,
             'filters' => [
                 'search' => $search,
                 'gender_scope' => $genderScope,
@@ -257,7 +260,7 @@ class AgeBracketController extends Controller
         );
     }
 
-    public function saveTrack(SaveAgeBracketTrackRequest $request, string $gender): RedirectResponse
+    public function saveTrack(SaveAgeBracketTrackRequest $request, string $gender, SponsorshipRateService $rateService): RedirectResponse
     {
         if (! in_array($gender, ['male', 'female'], true)) {
             throw ValidationException::withMessages([
@@ -268,7 +271,15 @@ class AgeBracketController extends Controller
         $segments = array_values($request->validated('segments'));
         $lastIndex = count($segments) - 1;
 
-        DB::transaction(function () use ($segments, $lastIndex, $gender, $request): void {
+        $hasAnyRate = collect($segments)->contains(
+            fn (array $s) => isset($s['rate_total_amount']) && $s['rate_total_amount'] !== null && $s['rate_total_amount'] !== ''
+        );
+
+        if ($hasAnyRate) {
+            Gate::authorize('create', SponsorshipRate::class);
+        }
+
+        DB::transaction(function () use ($segments, $lastIndex, $gender, $request, $rateService): void {
             $existing = AgeBracket::query()
                 ->where('gender_scope', $gender)
                 ->lockForUpdate()
@@ -401,11 +412,14 @@ class AgeBracketController extends Controller
 
                 $id = isset($segment['id']) && $segment['id'] !== null ? (int) $segment['id'] : null;
 
+                $targetBracket = null;
+
                 if ($id !== null) {
                     /** @var AgeBracket $model */
                     $model = $existing->get($id);
                     $oldValues = $model->only(array_keys($payload));
                     $model->fill($payload)->save();
+                    $targetBracket = $model;
 
                     if ($oldValues !== $model->only(array_keys($payload))) {
                         AuditLogger::log(
@@ -420,6 +434,7 @@ class AgeBracketController extends Controller
                     }
                 } else {
                     $created = AgeBracket::create($payload);
+                    $targetBracket = $created;
 
                     AuditLogger::log(
                         action: 'age_bracket.created',
@@ -429,6 +444,21 @@ class AgeBracketController extends Controller
                         newValues: $created->only(array_keys($payload)),
                         userId: $request->user()?->id,
                         ipAddress: $request->ip(),
+                    );
+                }
+
+                $rateTotalRaw = $segment['rate_total_amount'] ?? null;
+                if ($rateTotalRaw !== null && $rateTotalRaw !== '') {
+                    $effectiveFrom = ! empty($segment['rate_effective_from'])
+                        ? (string) $segment['rate_effective_from']
+                        : BusinessTimezone::now()->format('Y-m-d');
+
+                    $this->createRateDraftForBracket(
+                        bracket: $targetBracket,
+                        totalRaw: $rateTotalRaw,
+                        effectiveFrom: $effectiveFrom,
+                        rateService: $rateService,
+                        request: $request,
                     );
                 }
             }

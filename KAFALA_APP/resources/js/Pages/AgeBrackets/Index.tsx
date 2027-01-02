@@ -46,6 +46,7 @@ interface AgeBracketsIndexProps {
     femaleTrack?: AgeBracketItem[];
     activeDeductionTotal?: string;
     canManageRates?: boolean;
+    canApproveRates?: boolean;
     filters: {
         search: string;
         gender_scope: string;
@@ -64,6 +65,7 @@ export default function AgeBracketsIndex({
     femaleTrack = [],
     activeDeductionTotal = '0.00',
     canManageRates = false,
+    canApproveRates = false,
     filters,
 }: AgeBracketsIndexProps) {
     const { auth } = usePage<SharedPageProps>().props;
@@ -249,7 +251,10 @@ export default function AgeBracketsIndex({
                     title="خط الذكور"
                     initialBrackets={maleTrack}
                     canManage={canManage}
-                    onOpenSavedBracket={openEdit}
+                    activeDeductionTotal={activeDeductionTotal}
+                    canManageRates={canManageRates}
+                    canApproveRates={canApproveRates}
+                    currentUserId={auth.user?.id ?? null}
                 />
 
                 <AgeBracketTrackEditor
@@ -257,7 +262,10 @@ export default function AgeBracketsIndex({
                     title="خط الإناث"
                     initialBrackets={femaleTrack}
                     canManage={canManage}
-                    onOpenSavedBracket={openEdit}
+                    activeDeductionTotal={activeDeductionTotal}
+                    canManageRates={canManageRates}
+                    canApproveRates={canApproveRates}
+                    currentUserId={auth.user?.id ?? null}
                 />
 
                 <Card className="theme-card p-5 space-y-5">

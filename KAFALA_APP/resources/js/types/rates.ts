@@ -19,6 +19,8 @@ export interface AgeBracketItem {
         id: number;
         total_amount: string;
         effective_from: string | null;
+        created_by?: number | null;
+        last_modified_by?: number | null;
     } | null;
 }
 

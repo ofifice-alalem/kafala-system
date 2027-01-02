@@ -26,6 +26,8 @@ class SaveAgeBracketTrackRequest extends FormRequest
             'segments.*.alert_months_before' => ['nullable', 'integer', 'min:0', 'max:36'],
             'segments.*.ends_sponsorship_at_max' => ['nullable', 'boolean'],
             'segments.*.is_fallback' => ['required', 'boolean'],
+            'segments.*.rate_total_amount' => ['nullable', 'numeric', 'gt:0'],
+            'segments.*.rate_effective_from' => ['nullable', 'date'],
         ];
     }
 }

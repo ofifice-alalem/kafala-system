@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import {
+    ArrowLeft,
+    ArrowRight,
+    Check,
     Lock,
     Minus,
     Plus,
@@ -10,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
     Button,
+    DatePicker,
     Dialog,
     FormField,
     Input,
@@ -30,6 +34,8 @@ export interface TrackSegmentDraft {
     is_fallback: boolean;
     current_rate?: AgeBracketItem['current_rate'];
     pending_rate?: AgeBracketItem['pending_rate'];
+    draft_rate_total?: string;
+    draft_rate_effective_from?: string;
 }
 
 interface AgeBracketTrackEditorProps {
@@ -37,7 +43,49 @@ interface AgeBracketTrackEditorProps {
     title: string;
     initialBrackets: AgeBracketItem[];
     canManage: boolean;
-    onOpenSavedBracket?: (bracket: AgeBracketItem) => void;
+    activeDeductionTotal?: string;
+    canManageRates?: boolean;
+    canApproveRates?: boolean;
+    currentUserId?: number | null;
+}
+
+function toCents(val: string): bigint {
+    const trimmed = val.trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return 0n;
+    const [w, f = ''] = trimmed.split('.');
+    return BigInt(w) * 100n + BigInt(f.padEnd(2, '0').slice(0, 2));
+}
+
+function fromCents(cents: bigint): string {
+    const neg = cents < 0n;
+    const abs = neg ? -cents : cents;
+    const w = abs / 100n;
+    const f = (abs % 100n).toString().padStart(2, '0');
+    return `${neg ? '-' : ''}${w.toString()}.${f}`;
+}
+
+function LuxuryPrice({ amount, tone }: { amount: string; tone: 'active' | 'warning' }) {
+    const formatted = formatDecimal(amount);
+    const [whole, frac] = formatted.split('.');
+    const wholeClass = tone === 'warning' ? 'text-status-warning' : 'text-foreground';
+    const fracClass = tone === 'warning' ? 'text-status-warning/75' : 'text-muted-foreground';
+
+    return (
+        <span dir="ltr" className="inline-flex items-baseline font-numeral tabular-nums leading-none tracking-tight">
+            <span className={`text-2xl font-bold ${wholeClass}`}>{whole}</span>
+            {frac !== undefined && (
+                <span className={`text-sm font-semibold ${fracClass}`}>.{frac}</span>
+            )}
+        </span>
+    );
+}
+
+function stripGenderSuffix(name: string): string {
+    return name
+        .replace(/\s*\(\s*(ذكور|إناث)\s*\)\s*/g, ' ')
+        .replace(/\s+(ذكور|إناث)\s*$/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
 }
 
 function buildInitialDraft(gender: 'male' | 'female', items: AgeBracketItem[]): TrackSegmentDraft[] {
@@ -54,6 +102,8 @@ function buildInitialDraft(gender: 'male' | 'female', items: AgeBracketItem[]): 
                 is_fallback: true,
                 current_rate: null,
                 pending_rate: null,
+                draft_rate_total: '',
+                draft_rate_effective_from: '',
             },
         ];
     }
@@ -79,6 +129,8 @@ function buildInitialDraft(gender: 'male' | 'female', items: AgeBracketItem[]): 
         is_fallback: Boolean(b.is_fallback),
         current_rate: b.current_rate ?? null,
         pending_rate: b.pending_rate ?? null,
+        draft_rate_total: '',
+        draft_rate_effective_from: '',
     }));
 }
 
@@ -92,6 +144,8 @@ function snapshotKey(segments: TrackSegmentDraft[]): string {
             alert: s.alert_months_before,
             ends: s.ends_sponsorship_at_max,
             fallback: s.is_fallback,
+            rateTotal: (s.draft_rate_total ?? '').trim(),
+            rateFrom: s.draft_rate_effective_from ?? '',
         })),
     );
 }
@@ -107,12 +161,16 @@ export function AgeBracketTrackEditor({
     title,
     initialBrackets,
     canManage,
-    onOpenSavedBracket,
+    activeDeductionTotal = '0.00',
+    canManageRates = false,
+    canApproveRates = false,
+    currentUserId = null,
 }: AgeBracketTrackEditorProps) {
     const [segments, setSegments] = useState<TrackSegmentDraft[]>(() => buildInitialDraft(gender, initialBrackets));
     const [saving, setSaving] = useState(false);
+    const [approvingRateId, setApprovingRateId] = useState<number | null>(null);
+    const [splitMenuIndex, setSplitMenuIndex] = useState<number | null>(null);
 
-    // Smooth continuous drag state (decoupled from scale recomputation to prevent jitter)
     const [dragState, setDragState] = useState<{
         dividerIndex: number;
         visualAge: number;
@@ -124,6 +182,8 @@ export function AgeBracketTrackEditor({
     const [draftName, setDraftName] = useState('');
     const [draftAlertMonths, setDraftAlertMonths] = useState('3');
     const [draftEndsAtMax, setDraftEndsAtMax] = useState(false);
+    const [draftRateTotal, setDraftRateTotal] = useState('');
+    const [draftRateEffectiveFrom, setDraftRateEffectiveFrom] = useState('');
 
     const trackRef = useRef<HTMLDivElement | null>(null);
     const rafRef = useRef<number | null>(null);
@@ -144,6 +204,7 @@ export function AgeBracketTrackEditor({
 
     useEffect(() => {
         setSegments(buildInitialDraft(gender, initialBrackets));
+        setSplitMenuIndex(null);
     }, [serverSnapshot]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const isDirty = snapshotKey(segments) !== serverSnapshot;
@@ -169,25 +230,6 @@ export function AgeBracketTrackEditor({
             return dragState.visualAge;
         }
         return seg.min_age_years;
-    };
-
-    const getDisplayRangeLabel = (idx: number, seg: TrackSegmentDraft): string => {
-        let minVal = seg.min_age_years;
-        let maxVal = seg.max_age_years;
-
-        if (dragState) {
-            if (dragState.dividerIndex === idx) {
-                maxVal = dragState.snappedAge;
-            }
-            if (dragState.dividerIndex === idx - 1) {
-                minVal = dragState.snappedAge + 1;
-            }
-        }
-
-        if (seg.is_fallback || maxVal === null) {
-            return `${minVal}+ سنة`;
-        }
-        return `${minVal} – ${maxVal} سنة`;
     };
 
     const shiftBoundary = (dividerIndex: number, targetLeftMax: number) => {
@@ -227,7 +269,7 @@ export function AgeBracketTrackEditor({
                 const rect = trackEl.getBoundingClientRect();
                 if (rect.width <= 0) return;
 
-                // RTL: moving left (negative deltaX) increases age; moving right decreases age.
+                // RTL: dragging left (negative deltaX) increases age; dragging right decreases age.
                 const deltaPx = meta.startX - e.clientX;
                 const rawAge = meta.initialAge + (deltaPx / rect.width) * meta.lockedScaleMax;
                 const clampedVisual = Math.max(
@@ -282,6 +324,8 @@ export function AgeBracketTrackEditor({
         if (!left || !right || left.max_age_years === null) return;
 
         e.preventDefault();
+        setSplitMenuIndex(null);
+
         const minAllowed = left.min_age_years;
         const maxAllowed = right.is_fallback || right.max_age_years === null
             ? 100
@@ -305,19 +349,59 @@ export function AgeBracketTrackEditor({
         });
     };
 
-    const insertBeforeFallback = (insertIndex: number) => {
+    /**
+     * Split on the RIGHT side of boundary `dividerIndex`:
+     * The new bracket sits inside `segments[dividerIndex]`, so the boundary age (e.g. 9)
+     * becomes the new bracket's UPPER bound (e.g. 0–4, [5–9], 10+).
+     */
+    const insertFromRight = (dividerIndex: number) => {
         if (!canManage) return;
+        setSplitMenuIndex(null);
         setSegments((prev) => {
-            const target = prev[insertIndex];
-            if (!target) return prev;
+            const rightSeg = prev[dividerIndex];
+            if (!rightSeg || rightSeg.is_fallback || rightSeg.max_age_years === null) return prev;
+            if (rightSeg.max_age_years <= rightSeg.min_age_years) return prev;
 
-            const newKey = `new-${gender}-${counterRef.current++}`;
+            const mid = Math.floor((rightSeg.min_age_years + rightSeg.max_age_years) / 2);
+            const updatedRight: TrackSegmentDraft = {
+                ...rightSeg,
+                max_age_years: mid,
+            };
+            const newSeg: TrackSegmentDraft = {
+                localKey: `new-${gender}-${counterRef.current++}`,
+                id: null,
+                name: 'فئة جديدة',
+                min_age_years: mid + 1,
+                max_age_years: rightSeg.max_age_years,
+                alert_months_before: 3,
+                ends_sponsorship_at_max: false,
+                is_fallback: false,
+                draft_rate_total: '',
+                draft_rate_effective_from: '',
+            };
+            const next = [...prev];
+            next.splice(dividerIndex, 1, updatedRight, newSeg);
+            return next;
+        });
+    };
 
-            if (target.is_fallback) {
-                const start = target.min_age_years;
+    /**
+     * Split on the LEFT side of boundary `dividerIndex`:
+     * The new bracket starts immediately after boundary `segments[dividerIndex].max_age_years`
+     * (e.g. after 9 -> [10–14], 15+), pushing the left neighbor forward.
+     */
+    const insertFromLeft = (dividerIndex: number) => {
+        if (!canManage) return;
+        setSplitMenuIndex(null);
+        setSegments((prev) => {
+            const leftNeighbor = prev[dividerIndex + 1];
+            if (!leftNeighbor) return prev;
+
+            if (leftNeighbor.is_fallback) {
+                const start = leftNeighbor.min_age_years;
                 const splitEnd = Math.min(100, start + 5);
                 const newSeg: TrackSegmentDraft = {
-                    localKey: newKey,
+                    localKey: `new-${gender}-${counterRef.current++}`,
                     id: null,
                     name: 'فئة جديدة',
                     min_age_years: start,
@@ -325,39 +409,75 @@ export function AgeBracketTrackEditor({
                     alert_months_before: 3,
                     ends_sponsorship_at_max: false,
                     is_fallback: false,
+                    draft_rate_total: '',
+                    draft_rate_effective_from: '',
                 };
                 const updatedFallback: TrackSegmentDraft = {
-                    ...target,
+                    ...leftNeighbor,
                     min_age_years: splitEnd + 1,
                     max_age_years: null,
                 };
                 const next = [...prev];
-                next.splice(insertIndex, 1, newSeg, updatedFallback);
+                next.splice(dividerIndex + 1, 1, newSeg, updatedFallback);
                 return next;
             }
 
-            if (target.max_age_years === null || target.max_age_years <= target.min_age_years) {
+            if (leftNeighbor.max_age_years === null || leftNeighbor.max_age_years <= leftNeighbor.min_age_years) {
                 return prev;
             }
 
-            const mid = Math.floor((target.min_age_years + target.max_age_years) / 2);
-            const updatedCurrent: TrackSegmentDraft = {
-                ...target,
-                max_age_years: mid,
-            };
-            const insertedSeg: TrackSegmentDraft = {
-                localKey: newKey,
+            const mid = Math.floor((leftNeighbor.min_age_years + leftNeighbor.max_age_years) / 2);
+            const newSeg: TrackSegmentDraft = {
+                localKey: `new-${gender}-${counterRef.current++}`,
                 id: null,
                 name: 'فئة جديدة',
-                min_age_years: mid + 1,
-                max_age_years: target.max_age_years,
+                min_age_years: leftNeighbor.min_age_years,
+                max_age_years: mid,
                 alert_months_before: 3,
                 ends_sponsorship_at_max: false,
                 is_fallback: false,
+                draft_rate_total: '',
+                draft_rate_effective_from: '',
+            };
+            const updatedNeighbor: TrackSegmentDraft = {
+                ...leftNeighbor,
+                min_age_years: mid + 1,
             };
             const next = [...prev];
-            next.splice(insertIndex, 1, updatedCurrent, insertedSeg);
+            next.splice(dividerIndex + 1, 1, newSeg, updatedNeighbor);
             return next;
+        });
+    };
+
+    const insertBeforeFallback = () => {
+        const lastDivider = segments.length - 2;
+        if (lastDivider >= 0) {
+            insertFromLeft(lastDivider);
+            return;
+        }
+        // Only fallback exists (0 -> ∞)
+        setSegments((prev) => {
+            const fb = prev[0];
+            if (!fb) return prev;
+            return [
+                {
+                    localKey: `new-${gender}-${counterRef.current++}`,
+                    id: null,
+                    name: 'فئة جديدة',
+                    min_age_years: 0,
+                    max_age_years: 5,
+                    alert_months_before: 3,
+                    ends_sponsorship_at_max: false,
+                    is_fallback: false,
+                    draft_rate_total: '',
+                    draft_rate_effective_from: '',
+                },
+                {
+                    ...fb,
+                    min_age_years: 6,
+                    max_age_years: null,
+                },
+            ];
         });
     };
 
@@ -386,21 +506,15 @@ export function AgeBracketTrackEditor({
         setDraftDialogIndex(null);
     };
 
-    const handleSegmentClick = (seg: TrackSegmentDraft, idx: number) => {
+    const openSegmentDialog = (seg: TrackSegmentDraft, idx: number) => {
         if (!canManage) return;
-
-        if (!isDirty && seg.id !== null && onOpenSavedBracket) {
-            const found = initialBrackets.find((b) => b.id === seg.id);
-            if (found) {
-                onOpenSavedBracket(found);
-                return;
-            }
-        }
-
+        setSplitMenuIndex(null);
         setDraftDialogIndex(idx);
         setDraftName(seg.name);
         setDraftAlertMonths(String(seg.alert_months_before));
         setDraftEndsAtMax(seg.ends_sponsorship_at_max);
+        setDraftRateTotal(seg.draft_rate_total ?? '');
+        setDraftRateEffectiveFrom(seg.draft_rate_effective_from || new Date().toISOString().slice(0, 10));
     };
 
     const saveDraftDialog = () => {
@@ -416,6 +530,8 @@ export function AgeBracketTrackEditor({
                           name: trimmedName,
                           alert_months_before: Math.max(0, Math.min(36, Number(draftAlertMonths) || 0)),
                           ends_sponsorship_at_max: draftEndsAtMax,
+                          draft_rate_total: draftRateTotal.trim(),
+                          draft_rate_effective_from: draftRateTotal.trim() !== '' ? draftRateEffectiveFrom : '',
                       }
                     : seg,
             ),
@@ -428,15 +544,22 @@ export function AgeBracketTrackEditor({
         router.post(
             `/age-brackets/tracks/${gender}`,
             {
-                segments: segments.map((s) => ({
-                    id: s.id,
-                    name: s.name.trim(),
-                    min_age_years: s.min_age_years,
-                    max_age_years: s.is_fallback ? null : s.max_age_years,
-                    alert_months_before: s.alert_months_before,
-                    ends_sponsorship_at_max: s.ends_sponsorship_at_max,
-                    is_fallback: s.is_fallback,
-                })),
+                segments: segments.map((s) => {
+                    const payload: Record<string, string | number | boolean | null> = {
+                        id: s.id,
+                        name: s.name.trim(),
+                        min_age_years: s.min_age_years,
+                        max_age_years: s.is_fallback ? null : s.max_age_years,
+                        alert_months_before: s.alert_months_before,
+                        ends_sponsorship_at_max: s.ends_sponsorship_at_max,
+                        is_fallback: s.is_fallback,
+                    };
+                    if (canManageRates && (s.draft_rate_total ?? '').trim() !== '') {
+                        payload.rate_total_amount = (s.draft_rate_total ?? '').trim();
+                        payload.rate_effective_from = s.draft_rate_effective_from || new Date().toISOString().slice(0, 10);
+                    }
+                    return payload;
+                }),
             },
             {
                 preserveScroll: true,
@@ -446,8 +569,29 @@ export function AgeBracketTrackEditor({
     };
 
     const handleReset = () => {
+        setSplitMenuIndex(null);
         setSegments(buildInitialDraft(gender, initialBrackets));
     };
+
+    const handleApprovePendingRate = (rateId: number) => {
+        setApprovingRateId(rateId);
+        router.post(
+            `/sponsorship-rates/${rateId}/approve`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setApprovingRateId(null),
+            },
+        );
+    };
+
+    const canApprovePending = (seg: TrackSegmentDraft): boolean => {
+        const pending = seg.pending_rate;
+        if (!pending || !canApproveRates || currentUserId === null) return false;
+        return pending.created_by !== currentUserId && pending.last_modified_by !== currentUserId;
+    };
+
+    const hasApprovablePending = segments.some((s) => canApprovePending(s));
 
     const rulerTicks = useMemo(() => {
         const step = activeScaleMax <= 30 ? 3 : 5;
@@ -458,6 +602,10 @@ export function AgeBracketTrackEditor({
         return ticks;
     }, [activeScaleMax]);
 
+    const deductionCents = toCents(activeDeductionTotal);
+    const rateTotalCents = toCents(draftRateTotal);
+    const computedOrphanCents = rateTotalCents - deductionCents;
+
     const activeDraftSeg = draftDialogIndex !== null ? segments[draftDialogIndex] : null;
     const nodeTone = gender === 'male'
         ? {
@@ -465,6 +613,7 @@ export function AgeBracketTrackEditor({
               tint: 'bg-primary/15',
               bar: 'bg-primary',
               stem: 'bg-primary/45',
+              topBorder: 'border-t-primary',
               activeGlow: 'ring-4 ring-primary/20',
           }
         : {
@@ -472,13 +621,14 @@ export function AgeBracketTrackEditor({
               tint: 'bg-status-warning/15',
               bar: 'bg-status-warning',
               stem: 'bg-status-warning/45',
+              topBorder: 'border-t-status-warning',
               activeGlow: 'ring-4 ring-status-warning/20',
           };
 
     const easeClass = isDragging ? 'transition-none' : 'transition-all duration-200 ease-out';
 
     return (
-        <section className="theme-card overflow-hidden">
+        <section className="theme-card overflow-visible">
             {/* Editorial Timeline Header */}
             <div className="px-6 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -490,18 +640,13 @@ export function AgeBracketTrackEditor({
                         {isDirty && <StatusBadge tone="warning" label="تغييرات غير محفوظة" />}
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                        مسار متصل من اليمين (0) إلى اليسار (∞) — انقر على أي فئة لتعديل بياناتها أو اسحب الدائرة لتغيير الحد
+                        اسحب أي دائرة لتعديل الحد، أو استخدم زر الإضافة أسفل الدائرة للفتح من اليمين أو اليسار
                     </p>
                 </div>
 
                 {canManage && (
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => insertBeforeFallback(segments.length - 1)}
-                        >
+                        <Button type="button" variant="outline" size="sm" onClick={insertBeforeFallback}>
                             <Plus className="h-4 w-4" />
                             إضافة فئة
                         </Button>
@@ -527,82 +672,82 @@ export function AgeBracketTrackEditor({
 
             {/* Smooth Absolute-Positioned RTL Timeline */}
             <div className="overflow-x-auto">
-                <div className="px-10 py-8 min-w-[740px]" dir="rtl">
+                <div className="px-10 py-8 min-w-[760px]" dir="rtl">
                     <div ref={trackRef} className="relative select-none">
-                        {/* Segment Editorial Callouts (above axis) */}
-                        <div className="relative h-[88px] mb-1">
+                        {/* Open Editorial Labels above axis: optional Approve action + Name + Prominent Price */}
+                        <div className={`relative ${hasApprovablePending ? 'h-[118px]' : 'h-[88px]'} mb-1`}>
                             {segments.map((seg, idx) => {
                                 const startAge = getVisualStartAge(idx, seg);
                                 const endAge = seg.is_fallback
                                     ? activeScaleMax
                                     : getVisualBoundaryAge(idx, seg);
                                 const rightPct = toPct(startAge);
-                                const widthPct = Math.max(4, toPct(endAge) - rightPct);
-                                const canSplit = !seg.is_fallback && seg.max_age_years !== null && seg.max_age_years > seg.min_age_years;
+                                const widthPct = Math.max(8, toPct(endAge) - rightPct);
+                                const cleanName = stripGenderSuffix(seg.name) || seg.name;
+                                const queuedRate = (seg.draft_rate_total ?? '').trim();
+                                const showApprove = canApprovePending(seg) && seg.pending_rate;
 
                                 return (
                                     <div
                                         key={seg.localKey}
                                         style={{ right: `${rightPct}%`, width: `${widthPct}%` }}
-                                        className={`absolute bottom-0 flex flex-col items-center ${easeClass}`}
+                                        className={`absolute bottom-0 px-1 flex flex-col items-center ${easeClass}`}
                                     >
+                                        {showApprove && seg.pending_rate && (
+                                            <button
+                                                type="button"
+                                                disabled={approvingRateId === seg.pending_rate.id}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleApprovePendingRate(seg.pending_rate!.id);
+                                                }}
+                                                className="mb-1 inline-flex items-center gap-1 border border-status-active bg-status-active text-primary-foreground px-2.5 py-0.5 text-[11px] font-bold hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap cursor-pointer"
+                                            >
+                                                <Check className="h-3 w-3 stroke-[2.5]" />
+                                                {approvingRateId === seg.pending_rate.id ? 'جارٍ الاعتماد...' : 'اعتماد السعر'}
+                                            </button>
+                                        )}
+
                                         <button
                                             type="button"
-                                            onClick={() => handleSegmentClick(seg, idx)}
-                                            className={`group relative max-w-full px-3 py-1.5 text-center transition-colors ${
-                                                canManage ? 'hover:bg-secondary/25 cursor-pointer' : 'cursor-default'
+                                            onClick={() => openSegmentDialog(seg, idx)}
+                                            className={`flex flex-col items-center text-center px-2 py-1 transition-colors ${
+                                                canManage ? 'hover:bg-secondary/20 cursor-pointer' : 'cursor-default'
                                             }`}
                                         >
-                                            <p className="font-numeral text-[11px] font-semibold tracking-wide text-muted-foreground whitespace-nowrap">
-                                                {getDisplayRangeLabel(idx, seg)}
-                                            </p>
-                                            <p className="mt-0.5 inline-flex items-center justify-center gap-1.5 text-sm font-bold text-foreground whitespace-nowrap">
+                                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground whitespace-nowrap">
                                                 {seg.is_fallback && (
-                                                    <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                                    <Lock className="h-3 w-3 shrink-0 text-muted-foreground" />
                                                 )}
-                                                <span>{seg.name}</span>
-                                            </p>
-                                            <div className="mt-1 flex items-center justify-center gap-2 text-xs whitespace-nowrap">
-                                                {seg.current_rate ? (
-                                                    <span className="font-numeral font-bold text-status-active">
-                                                        {formatDecimal(seg.current_rate.total_amount)}
-                                                    </span>
-                                                ) : seg.is_fallback ? (
-                                                    <span className="text-[11px] text-muted-foreground">فئة عليا محمية</span>
+                                                <span>{cleanName}</span>
+                                            </span>
+
+                                            <div className="mt-1 flex items-baseline justify-center gap-1.5 whitespace-nowrap">
+                                                {queuedRate !== '' ? (
+                                                    <LuxuryPrice amount={queuedRate} tone="warning" />
+                                                ) : seg.current_rate ? (
+                                                    <LuxuryPrice amount={seg.current_rate.total_amount} tone="active" />
+                                                ) : seg.pending_rate ? (
+                                                    <LuxuryPrice amount={seg.pending_rate.total_amount} tone="warning" />
                                                 ) : (
-                                                    <span className="text-[11px] text-muted-foreground">
-                                                        {seg.id === null ? 'جديدة' : 'بدون تسعيرة'}
+                                                    <span className="font-numeral text-xl font-bold text-muted-foreground/45 leading-none">
+                                                        —
                                                     </span>
                                                 )}
-                                                {seg.pending_rate && (
-                                                    <>
-                                                        <span className="text-border">·</span>
-                                                        <span className="font-numeral text-[11px] font-semibold text-status-warning">
-                                                            مسودة {formatDecimal(seg.pending_rate.total_amount)}
-                                                        </span>
-                                                    </>
+                                                {seg.pending_rate && seg.current_rate && queuedRate === '' && (
+                                                    <span className="text-[10px] font-semibold text-status-warning">
+                                                        مسودة
+                                                    </span>
                                                 )}
                                             </div>
                                         </button>
 
-                                        {canManage && canSplit && (
-                                            <button
-                                                type="button"
-                                                aria-label={`تقسيم ${seg.name}`}
-                                                title={`تقسيم ${seg.name}`}
-                                                onClick={() => insertBeforeFallback(idx)}
-                                                className="mt-1 inline-flex h-5 w-5 items-center justify-center border border-border bg-background text-muted-foreground hover:text-foreground hover:border-primary opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity"
-                                            >
-                                                <Plus className="h-3 w-3" />
-                                            </button>
-                                        )}
-
-                                        {/* Quiet hairline stem connecting callout to axis */}
+                                        {/* Clean vertical hairline stem connecting directly to axis */}
                                         <span
                                             aria-hidden="true"
-                                            className={`mt-1 w-px h-4 ${
+                                            className={`w-[2px] h-5 ${
                                                 seg.is_fallback
-                                                    ? 'border-r border-dashed border-muted-foreground/50 bg-transparent'
+                                                    ? 'border-r-2 border-dashed border-muted-foreground/50 bg-transparent'
                                                     : nodeTone.stem
                                             }`}
                                         />
@@ -613,13 +758,11 @@ export function AgeBracketTrackEditor({
 
                         {/* Horizontal Timeline Axis */}
                         <div className="relative h-12">
-                            {/* Full base hairline */}
                             <span
                                 aria-hidden="true"
                                 className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-border"
                             />
 
-                            {/* Smooth segment bars */}
                             {segments.map((seg, idx) => {
                                 const startAge = getVisualStartAge(idx, seg);
                                 const endAge = seg.is_fallback
@@ -642,7 +785,7 @@ export function AgeBracketTrackEditor({
                                 );
                             })}
 
-                            {/* Start Node (0) on the far right */}
+                            {/* Start Node (0) on far right */}
                             <span
                                 aria-label="بداية المسار: 0"
                                 style={{ right: '0%' }}
@@ -652,7 +795,7 @@ export function AgeBracketTrackEditor({
                                 <span className="relative z-10 leading-none">0</span>
                             </span>
 
-                            {/* End Node (∞) on the far left */}
+                            {/* End Node (∞) on far left */}
                             <span
                                 aria-label="نهاية المسار: مستمر"
                                 style={{ right: '100%' }}
@@ -676,7 +819,7 @@ export function AgeBracketTrackEditor({
                                     >
                                         <button
                                             type="button"
-                                            aria-label={`سحب الحد الفاصل بعد ${seg.name}`}
+                                            aria-label={`سحب الحد الفاصل ${shownAge}`}
                                             title="اسحب يميناً أو يساراً لتعديل الحد الفاصل"
                                             onPointerDown={(e) => startDrag(idx, e)}
                                             className={`relative h-10 w-10 rounded-full border-2 bg-background overflow-hidden flex items-center justify-center font-numeral text-xs font-bold shadow-xs ${
@@ -695,38 +838,138 @@ export function AgeBracketTrackEditor({
                             })}
                         </div>
 
-                        {/* Precision - / + controls directly underneath movable nodes */}
+                        {/* Actual Age Range Labels directly BELOW each segment on the timeline */}
+                        <div className="relative h-7 mt-1.5">
+                            {segments.map((seg, idx) => {
+                                const startAge = getVisualStartAge(idx, seg);
+                                const endAge = seg.is_fallback
+                                    ? activeScaleMax
+                                    : getVisualBoundaryAge(idx, seg);
+                                const rightPct = toPct(startAge);
+                                const widthPct = Math.max(8, toPct(endAge) - rightPct);
+
+                                let minVal = seg.min_age_years;
+                                let maxVal = seg.max_age_years;
+                                if (dragState) {
+                                    if (dragState.dividerIndex === idx) {
+                                        maxVal = dragState.snappedAge;
+                                    }
+                                    if (dragState.dividerIndex === idx - 1) {
+                                        minVal = dragState.snappedAge + 1;
+                                    }
+                                }
+
+                                return (
+                                    <div
+                                        key={`range-${seg.localKey}`}
+                                        style={{ right: `${rightPct}%`, width: `${widthPct}%` }}
+                                        className={`absolute top-0 flex items-center justify-center ${easeClass}`}
+                                    >
+                                        {seg.is_fallback || maxVal === null ? (
+                                            <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                                                <span className="font-numeral text-sm font-bold text-foreground tabular-nums">
+                                                    {minVal}+
+                                                </span>
+                                                <span className="text-xs font-medium text-muted-foreground">
+                                                    سنة فأكثر
+                                                </span>
+                                            </span>
+                                        ) : (
+                                            <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+                                                <span className="text-xs font-medium text-muted-foreground">من</span>
+                                                <span className="font-numeral text-sm font-bold text-foreground tabular-nums">
+                                                    {minVal}
+                                                </span>
+                                                <span className="text-xs font-medium text-muted-foreground">إلى</span>
+                                                <span className="font-numeral text-sm font-bold text-foreground tabular-nums">
+                                                    {maxVal}
+                                                </span>
+                                                <span className="text-xs font-medium text-muted-foreground">
+                                                    {maxVal >= 3 && maxVal <= 10 ? 'سنوات' : 'سنة'}
+                                                </span>
+                                            </span>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        {/* Controls underneath each movable boundary node: (+1 / split menu / -1) */}
                         {canManage && (
-                            <div className="relative h-8 mt-2">
+                            <div className="relative h-9 mt-1">
                                 {segments.slice(0, -1).map((seg, idx) => {
                                     const visualAge = getVisualBoundaryAge(idx, seg);
                                     const rightPct = toPct(visualAge);
+                                    const rightSeg = segments[idx];
+                                    const leftNeighbor = segments[idx + 1];
+                                    const canSplitRight = !rightSeg.is_fallback && rightSeg.max_age_years !== null && rightSeg.max_age_years > rightSeg.min_age_years;
+                                    const canSplitLeft = Boolean(leftNeighbor && (leftNeighbor.is_fallback || (leftNeighbor.max_age_years !== null && leftNeighbor.max_age_years > leftNeighbor.min_age_years)));
+                                    const menuOpen = splitMenuIndex === idx;
 
                                     return (
                                         <div
                                             key={`ctrl-${seg.localKey}`}
                                             style={{ right: `${rightPct}%` }}
-                                            className={`absolute top-0 translate-x-1/2 z-20 flex items-center border border-border bg-background ${easeClass}`}
+                                            className={`absolute top-0 translate-x-1/2 z-40 flex flex-col items-center ${easeClass}`}
                                         >
-                                            <button
-                                                type="button"
-                                                aria-label={`زيادة الحد الأقصى لـ ${seg.name}`}
-                                                title="زيادة سنة"
-                                                onClick={() => shiftBoundary(idx, (seg.max_age_years ?? 0) + 1)}
-                                                className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/30 transition-colors"
-                                            >
-                                                <Plus className="h-3 w-3" />
-                                            </button>
-                                            <span className="h-4 w-px bg-border" />
-                                            <button
-                                                type="button"
-                                                aria-label={`إنقاص الحد الأقصى لـ ${seg.name}`}
-                                                title="إنقاص سنة"
-                                                onClick={() => shiftBoundary(idx, (seg.max_age_years ?? 0) - 1)}
-                                                className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/30 transition-colors"
-                                            >
-                                                <Minus className="h-3 w-3" />
-                                            </button>
+                                            <div className="flex items-center border border-border bg-background">
+                                                <button
+                                                    type="button"
+                                                    aria-label={`زيادة الحد الأقصى لـ ${stripGenderSuffix(seg.name)}`}
+                                                    title="زيادة سنة"
+                                                    onClick={() => shiftBoundary(idx, (seg.max_age_years ?? 0) + 1)}
+                                                    className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/30 transition-colors"
+                                                >
+                                                    <Plus className="h-3 w-3" />
+                                                </button>
+                                                <span className="h-4 w-px bg-border" />
+                                                <button
+                                                    type="button"
+                                                    aria-label={`إدراج فئة جديدة عند ${seg.max_age_years}`}
+                                                    title="فتح فئة جديدة من اليمين أو اليسار"
+                                                    onClick={() => setSplitMenuIndex(menuOpen ? null : idx)}
+                                                    className={`h-6 px-2 text-[10px] font-bold transition-colors ${
+                                                        menuOpen
+                                                            ? 'bg-primary text-primary-foreground'
+                                                            : 'text-foreground hover:bg-secondary/30'
+                                                    }`}
+                                                >
+                                                    تقسيم
+                                                </button>
+                                                <span className="h-4 w-px bg-border" />
+                                                <button
+                                                    type="button"
+                                                    aria-label={`إنقاص الحد الأقصى لـ ${stripGenderSuffix(seg.name)}`}
+                                                    title="إنقاص سنة"
+                                                    onClick={() => shiftBoundary(idx, (seg.max_age_years ?? 0) - 1)}
+                                                    className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/30 transition-colors"
+                                                >
+                                                    <Minus className="h-3 w-3" />
+                                                </button>
+                                            </div>
+
+                                            {menuOpen && (
+                                                <div className="mt-1.5 border border-border bg-background shadow-md min-w-[168px] py-1 z-50">
+                                                    <button
+                                                        type="button"
+                                                        disabled={!canSplitRight}
+                                                        onClick={() => insertFromRight(idx)}
+                                                        className="w-full px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary/30 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-between gap-2"
+                                                    >
+                                                        <span>فتح من اليمين</span>
+                                                        <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={!canSplitLeft}
+                                                        onClick={() => insertFromLeft(idx)}
+                                                        className="w-full px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary/30 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-between gap-2 border-t border-border/50"
+                                                    >
+                                                        <span>فتح من اليسار</span>
+                                                        <ArrowLeft className="h-3.5 w-3.5 text-muted-foreground" />
+                                                    </button>
+                                                </div>
+                                            )}
                                         </div>
                                     );
                                 })}
@@ -734,7 +977,7 @@ export function AgeBracketTrackEditor({
                         )}
 
                         {/* Quiet RTL Ruler */}
-                        <div className="relative h-5 mt-2 border-t border-border/60">
+                        <div className="relative h-5 mt-3 border-t border-border/60">
                             {rulerTicks.map((tick) => (
                                 <div
                                     key={tick}
@@ -755,7 +998,7 @@ export function AgeBracketTrackEditor({
             <Dialog
                 open={draftDialogIndex !== null}
                 onClose={() => setDraftDialogIndex(null)}
-                title={activeDraftSeg?.is_fallback ? 'تعديل الفئة العليا المحمية' : 'تعديل بيانات الشريحة'}
+                title={activeDraftSeg?.is_fallback ? 'تعديل الفئة العليا المحمية' : 'تعديل بيانات الفئة وتسعيرتها'}
                 footer={
                     <div className="flex items-center justify-between gap-3 w-full">
                         {activeDraftSeg && !activeDraftSeg.is_fallback ? (
@@ -816,6 +1059,68 @@ export function AgeBracketTrackEditor({
                                 />
                             </div>
                         </FormField>
+
+                        {canManageRates && (
+                            <div className="pt-4 border-t border-border space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs font-bold text-foreground">
+                                        {activeDraftSeg.current_rate ? 'إصدار تسعيرة جديدة (اختياري)' : 'تسعيرة الفئة (اختياري)'}
+                                    </p>
+                                    {activeDraftSeg.current_rate && (
+                                        <span className="text-[11px] text-muted-foreground">
+                                            الحالي:{' '}
+                                            <span dir="ltr" className="font-numeral font-bold text-foreground">
+                                                {formatDecimal(activeDraftSeg.current_rate.total_amount)}
+                                            </span>
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <FormField label="إجمالي الكفالة">
+                                        <Input
+                                            type="number"
+                                            step="0.01"
+                                            min={0.01}
+                                            dir="ltr"
+                                            className="font-numeral"
+                                            placeholder="0.00"
+                                            value={draftRateTotal}
+                                            onChange={(e) => setDraftRateTotal(e.target.value)}
+                                        />
+                                    </FormField>
+                                    <FormField label="تاريخ بدء السريان">
+                                        <DatePicker
+                                            value={draftRateEffectiveFrom}
+                                            onChange={setDraftRateEffectiveFrom}
+                                        />
+                                    </FormField>
+                                </div>
+                                {rateTotalCents > 0n && (
+                                    <div className="grid grid-cols-2 gap-3 p-3 border border-border bg-secondary/20 text-sm">
+                                        <div>
+                                            <p className="text-[11px] text-muted-foreground">حصة الجمعية</p>
+                                            <p dir="ltr" className="font-numeral font-bold text-foreground mt-0.5 text-right">
+                                                {formatDecimal(activeDeductionTotal)}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <p className="text-[11px] text-muted-foreground">صافي حصة اليتيم</p>
+                                            <p
+                                                dir="ltr"
+                                                className={`font-numeral font-bold mt-0.5 text-right ${
+                                                    computedOrphanCents < 0n ? 'text-status-error' : 'text-status-active'
+                                                }`}
+                                            >
+                                                {fromCents(computedOrphanCents)}
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+                                <p className="text-[11px] text-muted-foreground">
+                                    تُحفظ التسعيرة كمسودة بانتظار الاعتماد عند الضغط على «حفظ الخط».
+                                </p>
+                            </div>
+                        )}
                     </div>
                 )}
             </Dialog>
