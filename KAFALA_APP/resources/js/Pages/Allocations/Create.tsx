@@ -7,8 +7,8 @@ import {
     Card,
     EmptyState,
     FormField,
-    PageHeader,
     Select,
+    StatusBadge,
     Textarea,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
@@ -529,25 +529,38 @@ export default function AllocationsCreate({
     return (
         <AppShell title="إنشاء تخصيص جديد" activeNavId="allocations">
             <Head title="إنشاء تخصيص جديد" />
-            <PageHeader
-                title="إنشاء تخصيص جديد"
-                subtitle="اختر الكفيل ثم حدد الأشهر المؤهلة أو أشهر التكميل مباشرة من الخط الزمني الموحد ثم أكّد التخصيص مرة واحدة"
-                breadcrumb="الرئيسية / التخصيصات / جديد"
-                action={
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => router.visit('/allocations')}
-                    >
-                        <ArrowRight className="h-4 w-4" />
-                        العودة
-                    </Button>
-                }
-            />
+            <header className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-border mb-6">
+                <div className="space-y-1.5">
+                    <p className="text-xs text-muted-foreground">
+                        الرئيسية / التخصيصات / جديد
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <h1 className="text-2xl font-bold text-foreground tracking-tight">
+                            إنشاء تخصيص جديد
+                        </h1>
+                        {currentSponsor && (
+                            <span
+                                dir="ltr"
+                                className="font-numeral text-xs font-semibold tracking-wider text-muted-foreground border border-border bg-secondary/40 px-2.5 py-1 rounded-[var(--radius-badge)]"
+                            >
+                                {currentSponsor.sponsor_code}
+                            </span>
+                        )}
+                    </div>
+                </div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => router.visit('/allocations')}
+                >
+                    <ArrowRight className="h-4 w-4" />
+                    العودة
+                </Button>
+            </header>
 
             <form onSubmit={handleSubmit} className="space-y-5">
-                <Card className="theme-card p-5 space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                    <div className="lg:col-span-5 flex flex-col justify-center gap-4">
                         <FormField label="الكفيل" required>
                             <Select
                                 value={sponsorId}
@@ -559,79 +572,126 @@ export default function AllocationsCreate({
                             />
                         </FormField>
 
-                        {canViewSponsorAccount && currentSponsor?.balance && (
-                            <div className="grid grid-cols-3 gap-3 text-sm rounded-[var(--radius-control)] border border-border p-3">
-                                <div>
-                                    <p className="text-xs text-muted-foreground">رصيد الدفتر</p>
-                                    <p className="font-numeral font-bold tabular-nums mt-0.5" dir="ltr">
-                                        {currentSponsor.balance.ledger_balance}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">محجوز معلق</p>
-                                    <p className="font-numeral font-bold tabular-nums mt-0.5" dir="ltr">
-                                        {currentSponsor.balance.pending_reserved}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">المتاح بعد التحديد</p>
-                                    <p className="font-numeral font-bold text-primary tabular-nums mt-0.5" dir="ltr">
-                                        {remainingAvailableFormatted ?? currentSponsor.balance.available_to_spend}
-                                    </p>
-                                    {selectedTotalCents > 0n && (
-                                        <p className="text-[10px] text-muted-foreground font-numeral tabular-nums" dir="ltr">
-                                            الأصلي: {currentSponsor.balance.available_to_spend}
-                                        </p>
-                                    )}
-                                </div>
+                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-border/70">
+                            <span className="text-xs font-medium text-muted-foreground">سنة العرض</span>
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    aria-label="السنة السابقة"
+                                    onClick={() => setSelectedYear((y) => y - 1)}
+                                >
+                                    <ChevronRight className="h-4 w-4" />
+                                </Button>
+                                <span
+                                    className="font-numeral text-base font-bold tabular-nums min-w-[4rem] text-center"
+                                    dir="ltr"
+                                >
+                                    {selectedYear}
+                                </span>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    aria-label="السنة التالية"
+                                    onClick={() => setSelectedYear((y) => y + 1)}
+                                >
+                                    <ChevronLeft className="h-4 w-4" />
+                                </Button>
                             </div>
-                        )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                        <span className="text-xs text-muted-foreground">
-                            خط زمني واحد لكل يتيم — اسحب أفقياً أو استخدم أسهم التمرير، وتنقّل بين السنوات
-                        </span>
-                        <div className="flex items-center gap-2">
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                aria-label="السنة السابقة"
-                                onClick={() => setSelectedYear((y) => y - 1)}
-                            >
-                                <ChevronRight className="h-4 w-4" />
-                            </Button>
-                            <span
-                                className="font-numeral text-base font-bold tabular-nums min-w-[4rem] text-center"
-                                dir="ltr"
-                            >
-                                {selectedYear}
-                            </span>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                aria-label="السنة التالية"
-                                onClick={() => setSelectedYear((y) => y + 1)}
-                            >
-                                <ChevronLeft className="h-4 w-4" />
-                            </Button>
                         </div>
                     </div>
 
-                    {!canFetchEligibleMonths && (
-                        <Alert variant="warning" title="صلاحية عرض الأشهر غير متاحة">
-                            عرض الأشهر المؤهلة يتطلب صلاحية استعراض التخصيصات.
-                        </Alert>
-                    )}
+                    <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 border-t border-border/70 lg:border-t-0 lg:border-r divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-border/70">
+                        <div className="relative p-5 flex flex-col justify-between gap-3 overflow-hidden min-h-[128px]">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-semibold text-muted-foreground tracking-wide">
+                                    الرصيد المتاح
+                                </p>
+                                <span aria-hidden="true" className="font-numeral text-2xl leading-none text-foreground/10 select-none">
+                                    01
+                                </span>
+                            </div>
+                            <div className="space-y-1.5">
+                                <p
+                                    dir="ltr"
+                                    className="font-numeral text-4xl sm:text-[2.5rem] leading-none font-bold text-primary text-right tabular-nums"
+                                >
+                                    {canViewSponsorAccount && currentSponsor?.balance
+                                        ? (remainingAvailableFormatted ?? currentSponsor.balance.available_to_spend)
+                                        : '—'}
+                                </p>
+                                {canViewSponsorAccount && currentSponsor?.balance && selectedTotalCents > 0n && (
+                                    <p className="text-xs text-muted-foreground text-right">
+                                        الأصل:{' '}
+                                        <span dir="ltr" className="font-numeral font-semibold text-foreground/80">
+                                            {currentSponsor.balance.available_to_spend}
+                                        </span>
+                                    </p>
+                                )}
+                            </div>
+                        </div>
 
-                    {loadError && (
-                        <Alert variant="destructive" title="تعذّر تحميل الأشهر">
-                            {loadError}
-                        </Alert>
-                    )}
-                </Card>
+                        <div className="relative p-5 flex flex-col justify-between gap-3 overflow-hidden min-h-[128px]">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-semibold text-muted-foreground tracking-wide">
+                                    الأشهر المحددة
+                                </p>
+                                <span aria-hidden="true" className="font-numeral text-2xl leading-none text-foreground/10 select-none">
+                                    02
+                                </span>
+                            </div>
+                            <div className="space-y-2">
+                                <p
+                                    dir="ltr"
+                                    className="font-numeral text-4xl sm:text-[2.5rem] leading-none font-bold text-foreground text-right tabular-nums"
+                                >
+                                    {selectedItems.length}
+                                </p>
+                                {selectedItems.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        {baseCount > 0 && (
+                                            <StatusBadge tone="active" label={`جديد: ${baseCount}`} />
+                                        )}
+                                        {topUpCount > 0 && (
+                                            <StatusBadge tone="warning" label={`تكميل: ${topUpCount}`} />
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="relative p-5 flex flex-col justify-between gap-3 overflow-hidden min-h-[128px]">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-semibold text-muted-foreground tracking-wide">
+                                    الإجمالي التقديري
+                                </p>
+                                <span aria-hidden="true" className="font-numeral text-2xl leading-none text-foreground/10 select-none">
+                                    03
+                                </span>
+                            </div>
+                            <p
+                                dir="ltr"
+                                className="font-numeral text-4xl sm:text-[2.5rem] leading-none font-bold text-foreground text-right tabular-nums"
+                            >
+                                {estimatedTotal}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {!canFetchEligibleMonths && (
+                    <Alert variant="warning" title="صلاحية عرض الأشهر غير متاحة">
+                        عرض الأشهر المؤهلة يتطلب صلاحية استعراض التخصيصات.
+                    </Alert>
+                )}
+
+                {loadError && (
+                    <Alert variant="destructive" title="تعذّر تحميل الأشهر">
+                        {loadError}
+                    </Alert>
+                )}
 
                 {!currentSponsor || currentSponsor.active_sponsorships.length === 0 ? (
                     <Card className="theme-card p-6">
