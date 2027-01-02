@@ -573,6 +573,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 > - Add `CHECK (amount > 0)` and `CHECK (reversed_expense_id IS NULL OR reversed_expense_id <> id)` (MariaDB `CHECK` / SQLite `BEFORE INSERT` & `BEFORE UPDATE` triggers).
 > - Add reporting index `INDEX (billing_year, billing_month, expense_category_id, status)` for monthly/annual expense reports.
 > - **Explicitly NO unique constraint** on `(expense_category_id, billing_year, billing_month)` so repeated payments in the same category and month remain allowed (`BR-21`).
+> - **Reversal Row Convention:** Reversal rows are stored with `status = 'posted'`, `reversed_expense_id = original.id` (copying category, payment method, period, payment date, and amount from the original), while the original is marked `status = 'reversed'`. All expense report aggregations MUST filter `WHERE status = 'posted' AND reversed_expense_id IS NULL`.
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|
@@ -884,3 +885,4 @@ SQL/InnoDB cannot natively enforce cross-table balance checks or sponsor-ownersh
 3. Exact BCMath balance check via shared `SponsorAccountBalance` **after** acquiring locks: `available_to_spend >= requested_amount` (never negative sponsor balance, never double-spending `pending_reserved`).
 4. Cross-sponsor ownership check: `allocation.sponsor_id === sponsorship.sponsor_id === receipt_item.sponsor_id`.
 5. Phase 04 disbursement check: allocation reversal queries active `disbursement_items` joined to `receipt_items` where `allocation_id = original.id` and rejects with `409` if any exists.
+6. Phase 05 `association_general` balance guard: expense posting acquires `lockForUpdate()` on the dedicated `system_settings` anchor row (`treasury_association_general_lock`) inside `DB::transaction()` before computing `SUM(in) - SUM(out)` for `fund_bucket = 'association_general'`, rejecting (`422`) any expense where `amount > available balance` so concurrent expenses cannot produce a negative `association_general` balance.

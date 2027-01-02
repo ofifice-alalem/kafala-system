@@ -3,7 +3,7 @@
 ## Identity
 
 - **Name:** Orphan Sponsorship Management System (`منظومة كفالة الأيتام`)
-- **Status:** `IN_PROGRESS` (`phase_00`, `phase_01`, `phase_02` [+ `AMENDMENT-2027-01`], `phase_03` [+ `AMENDMENT-2027-02`], and `phase_04` `DONE`; `phase_05`–`phase_07` `DRAFT`)
+- **Status:** `IN_PROGRESS` (`phase_00`, `phase_01`, `phase_02` [+ `AMENDMENT-2027-01`], `phase_03` [+ `AMENDMENT-2027-02`], and `phase_04` `DONE`; `phase_05` `APPROVED`; `phase_06`–`phase_07` `DRAFT`)
 - **Summary:** A web-based charitable association system managing the complete orphan sponsorship lifecycle: families, independent orphan profiles, historical guardians, sponsors with independent unallocated financial accounts, sponsorship contracts (active/ended, strictly one active sponsor per orphan), effective-dated age-bracket rates, cash deposits & printable receipts, explicit allocations to orphan entitlements & full calendar billing months, disbursements to verified guardians, aggregate association expenses & three-bucket treasury ledger, in-kind aid disbursements, reporting, granular RBAC, and immutable audit logging.
 
 ## Roles / Users
@@ -55,10 +55,10 @@
 1. Final age brackets and monthly sponsorship amounts (configurable in admin UI).
 2. End-of-sponsorship policy for boys (age 18) vs. girls (marriage/employment/independence) and exceptions.
 3. Lead time for age-transition alerts (configurable per age bracket, default 3 months prior).
-4. Exact split between orphan net share and association categories (Phase 05 detailed breakdown).
+4. Exact split between orphan net share and association categories (optional future `sponsorship_rate_items` breakdown; not required by Phase 05 v1).
 5. ~~Approval threshold/role for budget-category overruns (Phase 05).~~ *(SUPERSEDED — excluded from Phase 05 v1 per Amendment `2027-01-02`.)*
 6. Required verification documents when disbursing to guardians (Phase 04).
-7. Policy for carrying forward or reallocating association surplus (Phase 05).
+7. Policy for carrying forward or reallocating association surplus (deferred beyond Phase 05 v1).
 8. Backup cadence and document retention periods.
 
 ## Links & Key References
