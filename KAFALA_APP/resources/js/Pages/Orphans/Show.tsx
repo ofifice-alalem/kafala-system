@@ -62,6 +62,18 @@ interface OrphanDisbursementRow {
     created_by_name: string | null;
 }
 
+interface OrphanInKindAidRow {
+    id: number;
+    aid_type_name: string | null;
+    aid_type_unit: string | null;
+    orphan_id: number | null;
+    orphan_name: string | null;
+    quantity: string;
+    disbursement_date: string | null;
+    creator_name: string | null;
+    notes: string | null;
+}
+
 interface OrphanShowProps {
     orphan: OrphanDetail;
     canViewFamilyNotes: boolean;
@@ -76,6 +88,8 @@ interface OrphanShowProps {
     entitlements?: OrphanEntitlements | null;
     disbursements?: OrphanDisbursementRow[];
     paymentMethods?: PaymentMethodOption[];
+    canViewInKindAid?: boolean;
+    inKindAid?: OrphanInKindAidRow[];
 }
 
 export default function OrphanShow({
@@ -92,6 +106,8 @@ export default function OrphanShow({
     entitlements = null,
     disbursements = [],
     paymentMethods = [],
+    canViewInKindAid = false,
+    inKindAid = [],
 }: OrphanShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const permissions = auth.user?.permissions ?? [];
@@ -803,6 +819,70 @@ export default function OrphanShow({
                                               )}
                                           </Card>
                                       </div>
+                                  ),
+                              },
+                          ]
+                        : []),
+                    ...(canViewInKindAid
+                        ? [
+                              {
+                                  id: 'in-kind-aid',
+                                  label: `المساعدات العينية (${inKindAid.length})`,
+                                  content: (
+                                      <Card className="theme-card p-5 space-y-4">
+                                          <h2 className="text-base font-bold text-foreground">
+                                              سجل المساعدات العينية
+                                          </h2>
+                                          {inKindAid.length === 0 ? (
+                                              <EmptyState
+                                                  title="لا توجد مساعدات عينية مسجّلة"
+                                                  description="لم يتم تسجيل مساعدات عينية لهذا اليتيم أو لأسرته بعد."
+                                              />
+                                          ) : (
+                                              <DataTable
+                                                  columns={[
+                                                      {
+                                                          key: 'date',
+                                                          header: 'تاريخ التسليم',
+                                                          render: (row: OrphanInKindAidRow) => (
+                                                              <span className="font-mono text-xs">
+                                                                  {row.disbursement_date ?? '—'}
+                                                              </span>
+                                                          ),
+                                                      },
+                                                      {
+                                                          key: 'type',
+                                                          header: 'الصنف',
+                                                          render: (row: OrphanInKindAidRow) =>
+                                                              row.aid_type_name ?? '—',
+                                                      },
+                                                      {
+                                                          key: 'quantity',
+                                                          header: 'الكمية',
+                                                          render: (row: OrphanInKindAidRow) => (
+                                                              <span className="font-mono font-semibold">
+                                                                  {row.quantity.replace(/\.?0+$/, '')}{' '}
+                                                                  {row.aid_type_unit ?? ''}
+                                                              </span>
+                                                          ),
+                                                      },
+                                                      {
+                                                          key: 'scope',
+                                                          header: 'النطاق',
+                                                          render: (row: OrphanInKindAidRow) =>
+                                                              row.orphan_id ? 'لليتيم مباشرة' : 'للأسرة كاملة',
+                                                      },
+                                                      {
+                                                          key: 'notes',
+                                                          header: 'ملاحظات',
+                                                          render: (row: OrphanInKindAidRow) => row.notes || '—',
+                                                      },
+                                                  ]}
+                                                  data={inKindAid}
+                                                  rowKey={(row) => String(row.id)}
+                                              />
+                                          )}
+                                      </Card>
                                   ),
                               },
                           ]

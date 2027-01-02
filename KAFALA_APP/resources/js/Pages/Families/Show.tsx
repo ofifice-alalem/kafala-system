@@ -21,13 +21,32 @@ import { AppShell } from '@/Layouts/AppShell';
 import type { SharedPageProps } from '@/types';
 import type { FamilyDetail, OrphanSummaryItem } from '@/types/families-orphans';
 
+interface FamilyInKindAidItem {
+    id: number;
+    aid_type_name: string | null;
+    aid_type_unit: string | null;
+    orphan_name: string | null;
+    quantity: string;
+    disbursement_date: string | null;
+    creator_name: string | null;
+    notes: string | null;
+}
+
 interface FamilyShowProps {
     family: FamilyDetail;
     canViewNotes: boolean;
     canUpdateNotes: boolean;
+    canViewInKindAid?: boolean;
+    inKindAid?: FamilyInKindAidItem[];
 }
 
-export default function FamilyShow({ family, canViewNotes, canUpdateNotes }: FamilyShowProps) {
+export default function FamilyShow({
+    family,
+    canViewNotes,
+    canUpdateNotes,
+    canViewInKindAid = false,
+    inKindAid = [],
+}: FamilyShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const permissions = auth.user?.permissions ?? [];
     const hasPerm = (p: string) => permissions.includes('*') || permissions.includes(p);
@@ -211,6 +230,58 @@ export default function FamilyShow({ family, canViewNotes, canUpdateNotes }: Fam
                         <DataTable columns={orphanColumns} data={family.orphans} rowKey={(row) => String(row.id)} />
                     )}
                 </Card>
+
+                {canViewInKindAid && (
+                    <Card className="theme-card p-5 space-y-4">
+                        <h2 className="text-base font-bold text-foreground">
+                            سجل المساعدات العينية ({inKindAid.length})
+                        </h2>
+                        {inKindAid.length === 0 ? (
+                            <EmptyState
+                                title="لا توجد مساعدات عينية مسجّلة"
+                                description="لم يتم تسجيل أي مساعدات عينية لهذه الأسرة بعد."
+                            />
+                        ) : (
+                            <DataTable
+                                columns={[
+                                    {
+                                        key: 'date',
+                                        header: 'تاريخ التسليم',
+                                        render: (row: FamilyInKindAidItem) => (
+                                            <span className="font-mono text-xs">{row.disbursement_date ?? '—'}</span>
+                                        ),
+                                    },
+                                    {
+                                        key: 'type',
+                                        header: 'الصنف',
+                                        render: (row: FamilyInKindAidItem) => row.aid_type_name ?? '—',
+                                    },
+                                    {
+                                        key: 'quantity',
+                                        header: 'الكمية',
+                                        render: (row: FamilyInKindAidItem) => (
+                                            <span className="font-mono font-semibold">
+                                                {row.quantity.replace(/\.?0+$/, '')} {row.aid_type_unit ?? ''}
+                                            </span>
+                                        ),
+                                    },
+                                    {
+                                        key: 'orphan',
+                                        header: 'اليتيم',
+                                        render: (row: FamilyInKindAidItem) => row.orphan_name ?? 'للأسرة كاملة',
+                                    },
+                                    {
+                                        key: 'notes',
+                                        header: 'ملاحظات',
+                                        render: (row: FamilyInKindAidItem) => row.notes || '—',
+                                    },
+                                ]}
+                                data={inKindAid}
+                                rowKey={(row) => String(row.id)}
+                            />
+                        )}
+                    </Card>
+                )}
             </div>
 
             <Dialog

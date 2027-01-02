@@ -1,7 +1,7 @@
 # SPEC.md — Phase 06: In-Kind Aid Disbursements
 
 - **Phase:** `phase_06_in_kind_aid`
-- **Status:** `APPROVED`
+- **Status:** `IN_REVIEW`
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -56,7 +56,7 @@
 ## 7. Execution Slices *(check off sequentially as each passes verification)*
 
 - [x] **S1 — Forward Migration, Models, Policies, Seeders, Controllers & Tests:** Minimal forward migration (`CHECK quantity > 0` + indexes), `InKindAidType` & `InKindAidDisbursement` models/policies/requests/controllers, `RoleSeeder` (`aid_officer` + `aid.*`), bounded aid history props on family/orphan profiles, routes, and Feature tests.
-- [ ] **S2 — MIRAGE React UI & Full Verification:** Build `InKindAid/Types.tsx`, `InKindAid/Index.tsx`, aid history sections in `Families/Show.tsx` & `Orphans/Show.tsx`, sidebar nav links (`AppShell.tsx`), and run PHPUnit, MariaDB `up → down → up`, `tsc`, Vitest, `npm run build`, and `NO_RAW_HEX`.
+- [x] **S2 — MIRAGE React UI & Full Verification:** Build `InKindAid/Types.tsx`, `InKindAid/Index.tsx`, aid history sections in `Families/Show.tsx` & `Orphans/Show.tsx`, sidebar nav links (`AppShell.tsx`), and run PHPUnit, MariaDB `up → down → up`, `tsc`, Vitest, `npm run build`, and `NO_RAW_HEX`.
 
 ## 8. Acceptance Criteria
 

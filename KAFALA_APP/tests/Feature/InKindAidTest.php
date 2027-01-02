@@ -274,6 +274,70 @@ class InKindAidTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertSame('2.00', (string) $record->fresh()->quantity);
+
+        // Reassigning to a different ended family or inactive aid type is still rejected.
+        $inactiveType = InKindAidType::create(['name' => 'موقوف', 'unit' => 'قطعة', 'is_active' => false]);
+        $this->actingAs($this->aidOfficer)
+            ->patch("/in-kind-aid/{$record->id}", ['family_id' => $this->endedFamily->id])
+            ->assertSessionHasErrors('family_id');
+        $this->actingAs($this->aidOfficer)
+            ->patch("/in-kind-aid/{$record->id}", ['aid_type_id' => $inactiveType->id])
+            ->assertSessionHasErrors('aid_type_id');
+    }
+
+    public function test_family_and_orphan_profiles_expose_aid_history_only_with_aid_view_permission(): void
+    {
+        $type = InKindAidType::create(['name' => 'حقيبة مدرسية', 'unit' => 'حقيبة', 'is_active' => true]);
+        InKindAidDisbursement::create([
+            'aid_type_id' => $type->id,
+            'family_id' => $this->activeFamily->id,
+            'orphan_id' => $this->activeOrphan->id,
+            'quantity' => '1.00',
+            'disbursement_date' => '2027-01-15',
+            'created_by' => $this->aidOfficer->id,
+        ]);
+
+        // User with families.view + orphans.view + aid.view sees inKindAid.
+        $auditorRole = Role::where('code', 'management_auditor')->firstOrFail();
+        $auditor = User::factory()->create(['role_id' => $auditorRole->id, 'is_active' => true]);
+
+        $this->actingAs($auditor)
+            ->get("/families/{$this->activeFamily->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canViewInKindAid', true)
+                ->has('inKindAid', 1)
+                ->where('inKindAid.0.aid_type_name', 'حقيبة مدرسية')
+            );
+
+        $this->actingAs($auditor)
+            ->get("/orphans/{$this->activeOrphan->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canViewInKindAid', true)
+                ->has('inKindAid', 1)
+                ->where('inKindAid.0.aid_type_name', 'حقيبة مدرسية')
+            );
+
+        // User with families.view + orphans.view WITHOUT aid.view does NOT receive aid history.
+        $registrarRole = Role::where('code', 'orphan_registrar')->firstOrFail();
+        $registrar = User::factory()->create(['role_id' => $registrarRole->id, 'is_active' => true]);
+
+        $this->actingAs($registrar)
+            ->get("/families/{$this->activeFamily->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canViewInKindAid', false)
+                ->has('inKindAid', 0)
+            );
+
+        $this->actingAs($registrar)
+            ->get("/orphans/{$this->activeOrphan->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canViewInKindAid', false)
+                ->has('inKindAid', 0)
+            );
     }
 
     public function test_rbac_no_delete_routes_and_db_quantity_constraint(): void
