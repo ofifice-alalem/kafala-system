@@ -18,6 +18,7 @@ import {
     type Column,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
+import { formatDecimal } from '@/lib/format';
 import type { SharedPageProps } from '@/types';
 import type { FamilyDetail, OrphanSummaryItem } from '@/types/families-orphans';
 
@@ -261,7 +262,7 @@ export default function FamilyShow({
                                         header: 'الكمية',
                                         render: (row: FamilyInKindAidItem) => (
                                             <span className="font-mono font-semibold">
-                                                {row.quantity.replace(/\.?0+$/, '')} {row.aid_type_unit ?? ''}
+                                                {formatDecimal(row.quantity)} {row.aid_type_unit ?? ''}
                                             </span>
                                         ),
                                     },

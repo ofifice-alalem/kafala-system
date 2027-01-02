@@ -15,6 +15,7 @@ import {
     type Column,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
+import { formatDecimal } from '@/lib/format';
 import type { SharedPageProps } from '@/types';
 import type { PaginatedData } from '@/types/collections';
 
@@ -63,11 +64,6 @@ interface InKindAidIndexProps {
     };
 }
 
-function formatQty(value: string): string {
-    const raw = (value ?? '0').trim();
-    return raw.includes('.') ? raw.replace(/\.?0+$/, '') : raw;
-}
-
 export default function InKindAidIndexPage({
     disbursements,
     aidTypes,
@@ -113,7 +109,7 @@ export default function InKindAidIndexPage({
     const openEdit = (row: AidDisbursementRow) => {
         setEditing(row);
         editForm.setData({
-            quantity: formatQty(row.quantity),
+            quantity: formatDecimal(row.quantity),
             disbursement_date: row.disbursement_date?.slice(0, 10) ?? today,
             notes: row.notes ?? '',
         });
@@ -190,7 +186,7 @@ export default function InKindAidIndexPage({
             header: 'الكمية',
             render: (row) => (
                 <span className="font-mono font-semibold">
-                    {formatQty(row.quantity)} {row.aid_type?.unit ?? ''}
+                    {formatDecimal(row.quantity)} {row.aid_type?.unit ?? ''}
                 </span>
             ),
         },

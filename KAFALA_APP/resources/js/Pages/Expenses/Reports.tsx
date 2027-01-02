@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Card, EmptyState, FormField, PageHeader, Select, StatCard } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
+import { formatDecimal } from '@/lib/format';
 
 interface ReportRow {
     category_id: number;
@@ -38,15 +39,6 @@ const MONTH_NAMES = [
     'ديسمبر',
 ];
 
-function formatAmount(value: string | undefined, dashOnZero = true): string {
-    const raw = (value ?? '0').trim();
-    const num = raw.includes('.') ? raw.replace(/\.?0+$/, '') : raw;
-    if (num === '' || num === '0' || num === '-0') {
-        return dashOnZero ? '--' : '0';
-    }
-    return num;
-}
-
 export default function ExpenseReportsPage({
     year,
     availableYears,
@@ -81,7 +73,7 @@ export default function ExpenseReportsPage({
                 />
 
                 <div className="grid gap-4 md:grid-cols-2">
-                    <StatCard label={`إجمالي مصروفات ${year}`} value={formatAmount(grandTotal, false)} />
+                    <StatCard label={`إجمالي مصروفات ${year}`} value={formatDecimal(grandTotal, false)} />
                     <StatCard label="عدد السندات المعتمدة" value={String(grandCount)} />
                 </div>
 
@@ -116,11 +108,11 @@ export default function ExpenseReportsPage({
                                             </td>
                                             {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
                                                 <td key={m} className="py-2 px-2 font-mono text-xs whitespace-nowrap">
-                                                    {formatAmount(row.months[m])}
+                                                    {formatDecimal(row.months[m], true)}
                                                 </td>
                                             ))}
                                             <td className="py-2 px-3 font-mono font-semibold whitespace-nowrap">
-                                                {formatAmount(row.annual_total)}
+                                                {formatDecimal(row.annual_total, true)}
                                                 {row.annual_count > 0 && (
                                                     <span className="text-xs text-muted-foreground mr-1">
                                                         ({row.annual_count})
@@ -135,10 +127,10 @@ export default function ExpenseReportsPage({
                                         <td className="py-2 px-3">إجمالي الشهر</td>
                                         {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
                                             <td key={m} className="py-2 px-2 font-mono text-xs whitespace-nowrap">
-                                                {formatAmount(monthlyTotals[m])}
+                                                {formatDecimal(monthlyTotals[m], true)}
                                             </td>
                                         ))}
-                                        <td className="py-2 px-3 font-mono whitespace-nowrap">{formatAmount(grandTotal)}</td>
+                                        <td className="py-2 px-3 font-mono whitespace-nowrap">{formatDecimal(grandTotal, true)}</td>
                                     </tr>
                                 </tfoot>
                             </table>

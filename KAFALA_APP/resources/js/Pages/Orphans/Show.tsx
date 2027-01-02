@@ -21,6 +21,7 @@ import {
     type Column,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
+import { formatDecimal } from '@/lib/format';
 import {
     LEGACY_FIRST_BILLING_MONTH_LABEL,
     ORPHAN_SPONSORSHIP_STATUS_META,
@@ -861,7 +862,7 @@ export default function OrphanShow({
                                                           header: 'الكمية',
                                                           render: (row: OrphanInKindAidRow) => (
                                                               <span className="font-mono font-semibold">
-                                                                  {row.quantity.replace(/\.?0+$/, '')}{' '}
+                                                                  {formatDecimal(row.quantity)}{' '}
                                                                   {row.aid_type_unit ?? ''}
                                                               </span>
                                                           ),
