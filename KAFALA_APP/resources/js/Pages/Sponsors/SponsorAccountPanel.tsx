@@ -12,6 +12,7 @@ import {
     Input,
     Select,
     StatusBadge,
+    Tabs,
     Textarea,
     type Column,
 } from '@/Components/Mirage';
@@ -19,13 +20,11 @@ import type {
     PaymentMethodOption,
     SponsorAccountTransactionRow,
     SponsorBalanceDispositionRow,
-    SponsorBalanceSummary,
     SponsorReceiptSummaryRow,
 } from '@/types/collections';
 
 interface SponsorAccountPanelProps {
     sponsorId: number;
-    account: SponsorBalanceSummary;
     transactions: SponsorAccountTransactionRow[];
     dispositions: SponsorBalanceDispositionRow[];
     receipts: SponsorReceiptSummaryRow[];
@@ -65,7 +64,6 @@ const DISPOSITION_STATUS_META: Record<
 
 export function SponsorAccountPanel({
     sponsorId,
-    account,
     transactions,
     dispositions,
     receipts,
@@ -79,6 +77,9 @@ export function SponsorAccountPanel({
     canPrintReceipt,
 }: SponsorAccountPanelProps) {
     const [depositOpen, setDepositOpen] = useState(false);
+    const [activeAccountTab, setActiveAccountTab] = useState<string>(
+        canViewReceipts ? 'receipts' : 'dispositions',
+    );
     const [dispositionOpen, setDispositionOpen] = useState(false);
     const [executeTarget, setExecuteTarget] = useState<SponsorBalanceDispositionRow | null>(null);
     const [cancelTarget, setCancelTarget] = useState<SponsorBalanceDispositionRow | null>(null);
@@ -359,125 +360,115 @@ export function SponsorAccountPanel({
 
     return (
         <div className="space-y-4">
-            <Card className="theme-card p-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                        <Wallet className="h-5 w-5 text-primary" />
-                        <h2 className="text-base font-bold text-foreground">
-                            الحساب المالي المستقل للكفيل
-                        </h2>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        {canCreateReceipt && (
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="primary"
-                                onClick={() => setDepositOpen(true)}
-                            >
-                                <Plus className="h-4 w-4" />
-                                تسجيل إيداع
-                            </Button>
-                        )}
-                        {canCreateAllocation && (
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                onClick={() =>
-                                    router.visit(`/allocations/create?sponsor_id=${sponsorId}`)
-                                }
-                            >
-                                <ArrowLeftRight className="h-4 w-4" />
-                                تخصيص رصيد
-                            </Button>
-                        )}
-                        {allowedDispositionTypes.length > 0 && (
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setDispositionOpen(true)}
-                            >
-                                قرار رصيد متبقٍ
-                            </Button>
-                        )}
-                    </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                    <Wallet className="h-5 w-5 text-primary" />
+                    <h2 className="text-base font-bold text-foreground">
+                        الحساب المالي المستقل للكفيل
+                    </h2>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="rounded-[var(--radius-control)] border border-border p-4">
-                        <p className="text-xs text-muted-foreground">رصيد الدفتر (ledger_balance)</p>
-                        <p className="font-numeral text-xl font-bold tabular-nums mt-1" dir="ltr">
-                            {account.ledger_balance}
-                        </p>
-                    </div>
-                    <div className="rounded-[var(--radius-control)] border border-border p-4">
-                        <p className="text-xs text-muted-foreground">محجوز معلق (pending_reserved)</p>
-                        <p className="font-numeral text-xl font-bold tabular-nums mt-1" dir="ltr">
-                            {account.pending_reserved}
-                        </p>
-                    </div>
-                    <div className="rounded-[var(--radius-control)] border border-border p-4">
-                        <p className="text-xs text-muted-foreground">
-                            المتاح للإنفاق (available_to_spend)
-                        </p>
-                        <p
-                            className="font-numeral text-xl font-bold text-primary tabular-nums mt-1"
-                            dir="ltr"
+                <div className="flex flex-wrap gap-2">
+                    {canCreateReceipt && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            onClick={() => setDepositOpen(true)}
                         >
-                            {account.available_to_spend}
-                        </p>
-                    </div>
-                </div>
-            </Card>
-
-            {canViewReceipts && (
-                <Card className="theme-card p-6 space-y-4">
-                    <h3 className="text-sm font-bold text-foreground">
-                        أحدث إيصالات الإيداع ({receipts.length})
-                    </h3>
-                    {receipts.length === 0 ? (
-                        <EmptyState title="لا توجد إيصالات إيداع لهذا الكفيل" />
-                    ) : (
-                        <DataTable
-                            columns={receiptColumns}
-                            data={receipts}
-                            rowKey={(r) => String(r.id)}
-                        />
+                            <Plus className="h-4 w-4" />
+                            تسجيل إيداع
+                        </Button>
                     )}
-                </Card>
-            )}
+                    {canCreateAllocation && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                                router.visit(`/allocations/create?sponsor_id=${sponsorId}`)
+                            }
+                        >
+                            <ArrowLeftRight className="h-4 w-4" />
+                            تخصيص رصيد
+                        </Button>
+                    )}
+                    {allowedDispositionTypes.length > 0 && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setDispositionOpen(true)}
+                        >
+                            قرار رصيد متبقٍ
+                        </Button>
+                    )}
+                </div>
+            </div>
 
-            <Card className="theme-card p-6 space-y-4">
-                <h3 className="text-sm font-bold text-foreground">
-                    قرارات التصرف بالرصيد ({dispositions.length})
-                </h3>
-                {dispositions.length === 0 ? (
-                    <EmptyState title="لا توجد قرارات تصرف بالرصيد" />
-                ) : (
-                    <DataTable
-                        columns={dispositionColumns}
-                        data={dispositions}
-                        rowKey={(r) => String(r.id)}
-                    />
-                )}
-            </Card>
-
-            <Card className="theme-card p-6 space-y-4">
-                <h3 className="text-sm font-bold text-foreground">
-                    كشف حركات الحساب (إلحاق فقط — {transactions.length})
-                </h3>
-                {transactions.length === 0 ? (
-                    <EmptyState title="لا توجد حركات مالية في حساب الكفيل" />
-                ) : (
-                    <DataTable
-                        columns={txColumns}
-                        data={transactions}
-                        rowKey={(r) => String(r.id)}
-                    />
-                )}
-            </Card>
+            <Tabs
+                activeId={activeAccountTab}
+                onChange={setActiveAccountTab}
+                items={[
+                    ...(canViewReceipts
+                        ? [
+                              {
+                                  id: 'receipts',
+                                  label: 'أحدث إيصالات الإيداع',
+                                  count: receipts.length,
+                                  content: (
+                                      <Card className="theme-card p-5">
+                                          {receipts.length === 0 ? (
+                                              <EmptyState title="لا توجد إيصالات إيداع لهذا الكفيل" />
+                                          ) : (
+                                              <DataTable
+                                                  columns={receiptColumns}
+                                                  data={receipts}
+                                                  rowKey={(r) => String(r.id)}
+                                              />
+                                          )}
+                                      </Card>
+                                  ),
+                              },
+                          ]
+                        : []),
+                    {
+                        id: 'dispositions',
+                        label: 'قرارات التصرف بالرصيد',
+                        count: dispositions.length,
+                        content: (
+                            <Card className="theme-card p-5">
+                                {dispositions.length === 0 ? (
+                                    <EmptyState title="لا توجد قرارات تصرف بالرصيد" />
+                                ) : (
+                                    <DataTable
+                                        columns={dispositionColumns}
+                                        data={dispositions}
+                                        rowKey={(r) => String(r.id)}
+                                    />
+                                )}
+                            </Card>
+                        ),
+                    },
+                    {
+                        id: 'transactions',
+                        label: 'كشف حركات الحساب',
+                        count: transactions.length,
+                        content: (
+                            <Card className="theme-card p-5">
+                                {transactions.length === 0 ? (
+                                    <EmptyState title="لا توجد حركات مالية في حساب الكفيل" />
+                                ) : (
+                                    <DataTable
+                                        columns={txColumns}
+                                        data={transactions}
+                                        rowKey={(r) => String(r.id)}
+                                    />
+                                )}
+                            </Card>
+                        ),
+                    },
+                ]}
+            />
 
             <Dialog
                 open={depositOpen}

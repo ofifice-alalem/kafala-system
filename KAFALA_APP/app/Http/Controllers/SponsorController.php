@@ -14,6 +14,7 @@ use App\Models\SponsorshipAllocation;
 use App\Services\SponsorAccountBalance;
 use App\Support\AuditLogger;
 use App\Support\CoverageTimelineBuilder;
+use App\Support\DecimalHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -31,42 +32,83 @@ class SponsorController extends Controller
         $search = trim((string) $request->query('search', ''));
         $sponsorType = trim((string) $request->query('sponsor_type', ''));
         $status = trim((string) $request->query('status', ''));
+        $sort = trim((string) $request->query('sort', ''));
+        $canViewAccount = $request->user()?->can('viewAny', SponsorBalanceDisposition::class) ?? false;
 
-        $paginator = Sponsor::query()
-            ->when(in_array($sponsorType, ['individual', 'organization', 'group'], true), fn ($q) => $q->where('sponsor_type', $sponsorType))
-            ->when(in_array($status, ['active', 'inactive'], true), fn ($q) => $q->where('status', $status))
+        $query = Sponsor::query()
+            ->select('sponsors.*')
+            ->when(in_array($sponsorType, ['individual', 'organization', 'group'], true), fn ($q) => $q->where('sponsors.sponsor_type', $sponsorType))
+            ->when(in_array($status, ['active', 'inactive'], true), fn ($q) => $q->where('sponsors.status', $status))
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($sub) use ($search) {
-                    $sub->where('sponsor_code', 'like', "%{$search}%")
-                        ->orWhere('full_name', 'like', "%{$search}%")
-                        ->orWhere('national_id', 'like', "%{$search}%")
-                        ->orWhere('phone', 'like', "%{$search}%")
-                        ->orWhere('secondary_phone', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%");
+                    $sub->where('sponsors.sponsor_code', 'like', "%{$search}%")
+                        ->orWhere('sponsors.full_name', 'like', "%{$search}%")
+                        ->orWhere('sponsors.national_id', 'like', "%{$search}%")
+                        ->orWhere('sponsors.phone', 'like', "%{$search}%")
+                        ->orWhere('sponsors.secondary_phone', 'like', "%{$search}%")
+                        ->orWhere('sponsors.email', 'like', "%{$search}%");
                 });
-            })
-            ->orderByDesc('id')
-            ->paginate(30)
-            ->withQueryString();
+            });
 
-        $sponsors = $paginator->through(fn (Sponsor $sponsor) => [
-            'id' => $sponsor->id,
-            'sponsor_code' => $sponsor->sponsor_code,
-            'full_name' => $sponsor->full_name,
-            'sponsor_type' => $sponsor->sponsor_type,
-            'national_id' => $sponsor->national_id,
-            'phone' => $sponsor->phone,
-            'secondary_phone' => $sponsor->secondary_phone,
-            'email' => $sponsor->email,
-            'status' => $sponsor->status,
-        ]);
+        if ($canViewAccount) {
+            $ledgerSub = DB::table('sponsor_account_transactions')
+                ->selectRaw("
+                    sponsor_id,
+                    COALESCE(SUM(CASE WHEN direction = 'credit' THEN amount ELSE -amount END), 0) AS ledger_balance
+                ")
+                ->groupBy('sponsor_id');
+
+            $pendingSub = DB::table('sponsor_balance_dispositions')
+                ->where('status', 'pending')
+                ->selectRaw('sponsor_id, COALESCE(SUM(amount), 0) AS pending_reserved')
+                ->groupBy('sponsor_id');
+
+            $query->leftJoinSub($ledgerSub, 'sal', 'sal.sponsor_id', '=', 'sponsors.id')
+                ->leftJoinSub($pendingSub, 'sap', 'sap.sponsor_id', '=', 'sponsors.id')
+                ->selectRaw('(COALESCE(sal.ledger_balance, 0) - COALESCE(sap.pending_reserved, 0)) AS available_to_spend');
+        }
+
+        if ($canViewAccount && $sort === 'balance_desc') {
+            $query->orderByRaw('(COALESCE(sal.ledger_balance, 0) - COALESCE(sap.pending_reserved, 0)) DESC')
+                ->orderByDesc('sponsors.id');
+        } elseif ($canViewAccount && $sort === 'balance_asc') {
+            $query->orderByRaw('(COALESCE(sal.ledger_balance, 0) - COALESCE(sap.pending_reserved, 0)) ASC')
+                ->orderByDesc('sponsors.id');
+        } else {
+            $sort = '';
+            $query->orderByDesc('sponsors.id');
+        }
+
+        $paginator = $query->paginate(30)->withQueryString();
+
+        $sponsors = $paginator->through(function (Sponsor $sponsor) use ($canViewAccount) {
+            $row = [
+                'id' => $sponsor->id,
+                'sponsor_code' => $sponsor->sponsor_code,
+                'full_name' => $sponsor->full_name,
+                'sponsor_type' => $sponsor->sponsor_type,
+                'national_id' => $sponsor->national_id,
+                'phone' => $sponsor->phone,
+                'secondary_phone' => $sponsor->secondary_phone,
+                'email' => $sponsor->email,
+                'status' => $sponsor->status,
+            ];
+
+            if ($canViewAccount) {
+                $row['available_to_spend'] = DecimalHelper::normalize($sponsor->getAttribute('available_to_spend') ?? '0.00');
+            }
+
+            return $row;
+        });
 
         return Inertia::render('Sponsors/Index', [
             'sponsors' => $sponsors,
+            'canViewAccount' => $canViewAccount,
             'filters' => [
                 'search' => $search,
                 'sponsor_type' => $sponsorType,
                 'status' => $status,
+                'sort' => $sort,
             ],
         ]);
     }

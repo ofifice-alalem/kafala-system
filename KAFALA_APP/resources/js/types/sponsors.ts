@@ -13,6 +13,7 @@ export interface SponsorListItem {
     secondary_phone: string | null;
     email: string | null;
     status: SponsorStatus;
+    available_to_spend?: string;
 }
 
 export interface SponsorDetail extends SponsorListItem {

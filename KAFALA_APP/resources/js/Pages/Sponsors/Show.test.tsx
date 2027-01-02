@@ -86,15 +86,18 @@ describe('Sponsors Show page', () => {
         const user = userEvent.setup();
         render(<SponsorsShow sponsor={baseSponsor} canViewSponsorships={true} />);
 
-        expect(screen.getByText(/الخط الزمني للكفالات/)).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /الخط الزمني للكفالات/ })).toBeInTheDocument();
         expect(screen.getByText(/سيُفعَّل في المرحلة 03/)).toBeInTheDocument();
-        expect(screen.getByText('150.00')).toBeInTheDocument();
-        expect(screen.getByText('6-12')).toBeInTheDocument();
-        expect(screen.getByText('ملاحظة العقد')).toBeInTheDocument();
 
         // Switch to horizontal line view
         await user.click(screen.getByRole('button', { name: 'عرض أفقي' }));
         expect(screen.getByRole('button', { name: 'عرض أفقي' })).toBeInTheDocument();
+
+        // Switch to history tab and assert table cells & orphan link
+        await user.click(screen.getByRole('tab', { name: /السجل التاريخي للكفالات/ }));
+        expect(screen.getByText('150.00')).toBeInTheDocument();
+        expect(screen.getByText('6-12')).toBeInTheDocument();
+        expect(screen.getByText('ملاحظة العقد')).toBeInTheDocument();
 
         // Orphan link navigates when orphans.view is granted
         await user.click(screen.getByRole('button', { name: 'يوسف سالم' }));

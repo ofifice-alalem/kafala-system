@@ -17,16 +17,19 @@ import {
     type Column,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
+import { formatDecimal } from '@/lib/format';
 import type { SharedPageProps } from '@/types';
 import type { Paginated } from '@/types/families-orphans';
 import type { SponsorListItem, SponsorStatus, SponsorType } from '@/types/sponsors';
 
 interface SponsorsIndexProps {
     sponsors: Paginated<SponsorListItem>;
+    canViewAccount?: boolean;
     filters: {
         search: string;
         sponsor_type: string;
         status: string;
+        sort?: string;
     };
 }
 
@@ -36,7 +39,11 @@ const SPONSOR_TYPE_LABELS: Record<SponsorType, string> = {
     group: 'مجموعة',
 };
 
-export default function SponsorsIndex({ sponsors, filters }: SponsorsIndexProps) {
+export default function SponsorsIndex({
+    sponsors,
+    canViewAccount = false,
+    filters,
+}: SponsorsIndexProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const permissions = auth.user?.permissions ?? [];
     const canCreate = permissions.includes('*') || permissions.includes('sponsors.create');
@@ -44,6 +51,7 @@ export default function SponsorsIndex({ sponsors, filters }: SponsorsIndexProps)
     const [search, setSearch] = useState(filters.search ?? '');
     const [sponsorType, setSponsorType] = useState(filters.sponsor_type ?? '');
     const [status, setStatus] = useState(filters.status ?? '');
+    const [sort, setSort] = useState(filters.sort ?? '');
     const [createOpen, setCreateOpen] = useState(false);
 
     const form = useForm({
@@ -62,7 +70,7 @@ export default function SponsorsIndex({ sponsors, filters }: SponsorsIndexProps)
         event.preventDefault();
         router.get(
             '/sponsors',
-            { search, sponsor_type: sponsorType, status },
+            { search, sponsor_type: sponsorType, status, sort },
             { preserveState: true, replace: true },
         );
     };
@@ -106,6 +114,30 @@ export default function SponsorsIndex({ sponsors, filters }: SponsorsIndexProps)
         },
         { key: 'sponsor_type', header: 'النوع', render: (row) => SPONSOR_TYPE_LABELS[row.sponsor_type] },
         { key: 'phone', header: 'الهاتف', render: (row) => <span className="font-numeral" dir="ltr">{row.phone ?? '—'}</span> },
+        ...(canViewAccount
+            ? [
+                  {
+                      key: 'available_to_spend',
+                      header: 'الرصيد المتاح للتخصيص',
+                      render: (row: SponsorListItem) => {
+                          const val = row.available_to_spend ?? '0.00';
+                          const hasBalance = Number(val) > 0;
+                          return (
+                              <span
+                                  dir="ltr"
+                                  className={
+                                      hasBalance
+                                          ? 'font-numeral font-bold text-status-warning'
+                                          : 'font-numeral text-muted-foreground'
+                                  }
+                              >
+                                  {formatDecimal(val, true)}
+                              </span>
+                          );
+                      },
+                  },
+              ]
+            : []),
         {
             key: 'status',
             header: 'الحالة',
@@ -146,7 +178,12 @@ export default function SponsorsIndex({ sponsors, filters }: SponsorsIndexProps)
             />
 
             <Card className="theme-card p-5 space-y-5">
-                <form onSubmit={handleSearch} className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-center">
+                <form
+                    onSubmit={handleSearch}
+                    className={`grid grid-cols-1 gap-3 items-center ${
+                        canViewAccount ? 'sm:grid-cols-6' : 'sm:grid-cols-5'
+                    }`}
+                >
                     <div className="relative sm:col-span-2">
                         <Search className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
@@ -175,6 +212,18 @@ export default function SponsorsIndex({ sponsors, filters }: SponsorsIndexProps)
                             { value: 'inactive', label: 'غير نشط' },
                         ]}
                     />
+                    {canViewAccount && (
+                        <Select
+                            aria-label="الترتيب"
+                            value={sort}
+                            onChange={(e) => setSort(e.target.value)}
+                            options={[
+                                { value: '', label: 'الأحدث' },
+                                { value: 'balance_desc', label: 'الأعلى رصيداً' },
+                                { value: 'balance_asc', label: 'الأقل رصيداً' },
+                            ]}
+                        />
+                    )}
                     <Button type="submit" variant="secondary">بحث</Button>
                 </form>
 
@@ -193,7 +242,7 @@ export default function SponsorsIndex({ sponsors, filters }: SponsorsIndexProps)
                             onPageChange={(page) =>
                                 router.get(
                                     '/sponsors',
-                                    { search, sponsor_type: sponsorType, status, page },
+                                    { search, sponsor_type: sponsorType, status, sort, page },
                                     { preserveState: true },
                                 )
                             }
