@@ -22,7 +22,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
  5. sponsorship_rates               (amended in Phase 02 forward migration 2026_12_31_000002)
  6. expense_categories
  7. sponsorship_rate_items
- 8. expense_category_allocations
+ 8. expense_category_allocations    (UNUSED in Phase 05 v1 — Amendment 2027-01-02; base table retained)
  9. in_kind_aid_types
 10. families                        (amended in Phase 01 forward migration 2026_12_31_000001)
 11. orphans                         (forward amendment pending: remove 'paused' from sponsorship_status)
@@ -33,7 +33,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 16. receipt_items                   (Phase 03 forward amendment: nullable receipt_id, add allocation_id & sponsor_id)
 17. disbursements
 18. disbursement_items              (FK receipt_item_id -> receipt_items.id preserved for Phase 04)
-19. association_expenses
+19. association_expenses            (Phase 05 minimal forward migration: UNIQUE reversed_expense_id, CHECK constraints, reporting index)
 20. treasury_transactions           (Phase 03 forward amendment: 3 fund buckets, transfer/refund/donation types, is_internal_transfer, nullable payment_method_id)
 21. in_kind_aid_disbursements
 22. alerts                          (amended in Phase 02 forward migration 2026_12_31_000003)
@@ -216,9 +216,9 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 
 ---
 
-### 8. `expense_category_allocations`
+### 8. `expense_category_allocations` *(UNUSED in Phase 05 v1 — Amendment `2027-01-02`)*
 
-**Purpose:** Effective-dated planned monthly budget (`مخصص`) for each expense category. Planned budget is kept strictly separate from actual cash spent so variance, surplus, and overruns remain transparent without altering past months.
+**Purpose:** Base table migrated upfront in `phase_00` for planned monthly category budgets. **Excluded from Phase 05 v1** under the simplified actual-expense model: table is retained untouched in the database (historical migrations are never edited or dropped), with **no model, service, controller, or UI** in Phase 05 v1.
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|
@@ -566,26 +566,32 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 
 ### 19. `association_expenses`
 
-**Purpose:** Records actual association expense payments by category and financial month. Multiple partial payments aggregate cleanly under one category/month (including aggregate salaries—zero individual employee records).
+**Purpose:** Records **independent actual association expense payments** by reusable `expense_categories` and financial month (`billing_year`, `billing_month`). Repeated category and month combinations are explicitly allowed (each payment is an independent record—no partial-payment linking, no unique constraint on category+month). Preserves three distinct dates: expense period `(billing_year, billing_month)`, actual payment date (`payment_date`), and automatic recording timestamp (`created_at`). Aggregate salaries only—zero individual employee records.
+
+> **Phase 05 Minimal Forward Migration (reusing existing `000019` — do NOT recreate):**
+> - Add **`UNIQUE (reversed_expense_id)`** (`association_expenses_reversed_expense_id_unique`) preventing duplicate concurrent reversals (mirroring Phase 04 `disbursements`).
+> - Add `CHECK (amount > 0)` and `CHECK (reversed_expense_id IS NULL OR reversed_expense_id <> id)` (MariaDB `CHECK` / SQLite `BEFORE INSERT` & `BEFORE UPDATE` triggers).
+> - Add reporting index `INDEX (billing_year, billing_month, expense_category_id, status)` for monthly/annual expense reports.
+> - **Explicitly NO unique constraint** on `(expense_category_id, billing_year, billing_month)` so repeated payments in the same category and month remain allowed (`BR-21`).
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `BIGINT UNSIGNED` | PK, AUTO_INCREMENT | Unique expense ID |
-| `voucher_number` | `VARCHAR(50)` | UNIQUE, NOT NULL | Paper voucher reference |
-| `expense_category_id` | `BIGINT UNSIGNED` | FK → `expense_categories.id`, RESTRICT | Expense category |
+| `voucher_number` | `VARCHAR(50)` | UNIQUE, NOT NULL | Server-generated voucher number |
+| `expense_category_id` | `BIGINT UNSIGNED` | FK → `expense_categories.id`, RESTRICT | Reusable general expense category |
 | `payment_method_id` | `BIGINT UNSIGNED` | FK → `payment_methods.id`, RESTRICT | Payment method |
-| `billing_year` | `SMALLINT UNSIGNED` | NOT NULL | Financial period year |
-| `billing_month` | `TINYINT UNSIGNED` | NOT NULL | Financial period month (`1..12`) |
-| `payment_date` | `DATE` | NOT NULL | Actual payment date (independent of billing month) |
-| `amount` | `DECIMAL(12,2)` | NOT NULL | Paid amount |
-| `is_overrun` | `BOOLEAN` | DEFAULT `false` | Exceeded monthly allocation |
-| `overrun_approved_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT, NULLABLE | Overrun approver |
+| `billing_year` | `SMALLINT UNSIGNED` | NOT NULL | Financial period year (`BR-20`) |
+| `billing_month` | `TINYINT UNSIGNED` | NOT NULL, `CHECK 1..12` | Financial period month (`1..12`, `BR-20`) |
+| `payment_date` | `DATE` | NOT NULL | Actual payment date, independent of billing month & `created_at` (`BR-20`) |
+| `amount` | `DECIMAL(12,2)` | NOT NULL, `CHECK (> 0)` | Actual paid amount |
+| `is_overrun` | `BOOLEAN` | DEFAULT `false` | **UNUSED in Phase 05 v1** (remains default `false` — Amendment `2027-01-02`) |
+| `overrun_approved_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT, NULLABLE | **UNUSED in Phase 05 v1** (remains `NULL` — Amendment `2027-01-02`) |
 | `status` | `ENUM` | DEFAULT `'posted'` | `'posted'`, `'reversed'` |
-| `reversed_expense_id` | `BIGINT UNSIGNED` | FK → `association_expenses.id`, RESTRICT, NULLABLE | Original expense on reversal |
-| `reversal_reason` | `TEXT` | NULLABLE | Mandatory reversal reason |
+| `reversed_expense_id` | `BIGINT UNSIGNED` | FK → `association_expenses.id`, RESTRICT, NULLABLE, **`UNIQUE`** | Self-reference on reversal row pointing to original expense ID |
+| `reversal_reason` | `TEXT` | NULLABLE | Mandatory reason on reversal |
 | `created_by` | `BIGINT UNSIGNED` | FK → `users.id`, RESTRICT | Recording user |
-| `notes` | `TEXT` | NULLABLE | Notes |
-| `created_at` | `TIMESTAMP` | — | Created timestamp |
+| `notes` | `TEXT` | NULLABLE | Optional short description / notes |
+| `created_at` | `TIMESTAMP` | — | Automatic recording timestamp (`BR-20`) |
 
 **Relations:**
 - `association_expenses (N)` → `expense_categories (1)`, `payment_methods (1)`, `users (1)` (`created_by`, `overrun_approved_by`).
@@ -659,7 +665,7 @@ Relational transactional schema (MySQL / MariaDB InnoDB) for the Orphan Sponsors
 
 ### 22. `alerts`
 
-**Purpose:** Actionable system alerts for upcoming age-bracket transitions, sponsorship end rules, operational uncovered-month follow-ups (`overdue_payment` — strictly operational awareness, **never** sponsor debt or receivable per `BR-31`), and monthly budget overruns.
+**Purpose:** Actionable system alerts for upcoming age-bracket transitions, sponsorship end rules, and operational uncovered-month follow-ups (`overdue_payment` — strictly operational awareness, **never** sponsor debt or receivable per `BR-31`). *(Note: `budget_overrun` ENUM value is retained in schema for migration safety but unused in Phase 05 v1 per Amendment `2027-01-02`.)*
 
 | Field | Type | Constraints | Description |
 |---|---|---|---|

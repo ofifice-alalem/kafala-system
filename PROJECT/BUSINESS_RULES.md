@@ -4,6 +4,8 @@ Canonical source of truth for all business rules, including the **Formal Busines
 
 > **Amendment Note (`2027-01-01`):** Rules `BR-05`, `BR-06`, `BR-07`, `BR-12`–`BR-18`, `BR-27`, and `BR-31`–`BR-36` reflect the project owner's approved business model. Older assumptions (single-step receipt-to-orphan allocation, `paused`/`resumed` sponsorship states, `sponsorships.override` bypassing single-active-sponsor uniqueness, sponsor receivables/debts, and daily proration) are **superseded and prohibited**.
 
+> **Phase 05 Simplification Amendment (`2027-01-02`):** Phase 05 v1 is a **simple actual-expense recording system** (not a budgeting or financial-control system). Each actual payment is recorded as an independent `association_expenses` record; repeated category/month combinations are explicitly allowed without partial-payment linking (`BR-21` amended). Monthly/annual budgets, category allocations, spending limits, and budget-overrun approval workflows (`BR-22`, `BR-23`, `Workflow H`, and `Association Allocation`) are **excluded from Phase 05 v1** (retained below as traceable historical record).
+
 ---
 
 ## 1. Core Domain Concepts
@@ -24,7 +26,7 @@ Canonical source of truth for all business rules, including the **Formal Busines
 | **Uncovered Month (`شهر غير مغطى`)** | Operational indicator of a billing month under an active sponsorship (or gap between ended and new sponsorships) with **no** active allocation. Never a sponsor debt or orphan entitlement. |
 | **Last Covered Month (`آخر شهر مغطى فعلياً`)** | The latest `(billing_year, billing_month)` with an **active successful allocation** for the orphan—never the last deposit date, attempted allocation, or disbursement date. |
 | **Actual Treasury Cash (`النقد الفعلي في الخزينة`)** | Total physical/actual cash held across the three fund buckets (`sponsor_unallocated + orphan_restricted + association_general`). Internal transfers (`allocation_transfer`, `allocation_reversal`, `sponsor_donation`, `surplus_transfer`) have zero net effect on actual cash. |
-| **Association Allocation (`مخصص مصروفات`)** | Planned monthly budget per expense category (e.g., rent, aggregate salaries). Planned != actually spent. |
+| **Association Allocation (`مخصص مصروفات`)** | *(EXCLUDED from Phase 05 v1 — Amendment `2027-01-02`)* Previously planned monthly budget per expense category; not implemented in Phase 05 v1. |
 
 ---
 
@@ -100,16 +102,16 @@ Canonical source of truth for all business rules, including the **Formal Busines
 
 ### Association Expenses & Aggregate Salaries
 - **BR-19:** The system does **not** manage individual employee records or individual payroll. Salaries are recorded strictly as **aggregate payments** under the salaries expense category per financial month (`billing_year`, `billing_month`).
-- **BR-20:** Separate `financial_period` (`billing_year`, `billing_month`) from `actual_payment_date` on every expense payment.
-- **BR-21:** Multiple partial expense payments may be recorded under the same category and financial month; actual spend equals their sum (excluding reversed entries).
-- **BR-22:** When actual spending exceeds a category's monthly allocation, display the exact overrun clearly and require appropriate authorization/approval—never silently increase the allocation.
-- **BR-23:** Monthly allocation changes are effective-dated and never alter historical month calculations.
+- **BR-20 (Three Distinct Expense Dates):** Preserve three separate values on every association expense record: (1) the financial period (`billing_year`, `billing_month`) to which the expense belongs, (2) the actual payment date (`payment_date`), and (3) the automatic recording timestamp (`created_at`). Historical reporting must never confuse the expense period with the payment date or recording timestamp.
+- **BR-21 (Independent Actual Expense Records & Available Balance Guard — Amended `2027-01-02`):** Every actual association payment is recorded as an **independent** expense record with an automatically server-generated `voucher_number` under a reusable general `expense_category` and financial month `(billing_year, billing_month)`. Repeated category and month combinations are explicitly allowed without linking records together as partial payments. An expense may be posted **only** if `amount <= available association_general balance` (deficits in `association_general` are rejected). Monthly and annual totals aggregate all active (`status = 'posted'`, non-reversed) records.
+- **BR-22 *(EXCLUDED from Phase 05 v1 — Amendment `2027-01-02`; retained as historical record)*:** ~~When actual spending exceeds a category's monthly allocation, display the exact overrun clearly and require appropriate authorization/approval—never silently increase the allocation.~~ *(No monthly budgets, category limits, or overrun workflows exist in Phase 05 v1.)*
+- **BR-23 *(EXCLUDED from Phase 05 v1 — Amendment `2027-01-02`; retained as historical record)*:** ~~Monthly allocation changes are effective-dated and never alter historical month calculations.~~ *(No monthly category allocations exist in Phase 05 v1; effective-dating remains active for `sponsorship_rates` under `BR-09`.)*
 
 ### In-Kind Aid
 - **BR-24:** In v1, in-kind aid tracks **disbursements only** (recipient family or orphan, aid type, quantity, date, staff member, notes). No warehouse stock tracking is required.
 
 ### Audit & Security
-- **BR-25:** Every sensitive action (profile creation/update, guardian change, sponsorship creation/ending, rate/allocation change, deposit/reversal, allocation/reversal, balance disposition, expense posting, aid disbursement, role/permission change, report export) must write an immutable `audit_logs` entry capturing actor, action, target, reason, and relevant financial context.
+- **BR-25:** Every sensitive action (profile creation/update, guardian change, sponsorship creation/ending, rate change, deposit/reversal, allocation/reversal, balance disposition, expense category change, expense posting/reversal, aid disbursement, role/permission change, report export) must write an immutable `audit_logs` entry capturing actor, action, target, reason, and relevant financial context.
 - **BR-26:** Enforce role-based, permission-only access control on the server side for every route, service operation, and resource (never rely on UI hiding alone).
 
 ### Operational Gaps, Guardians, Exceptions & Treasury Adjustments
@@ -132,7 +134,7 @@ Canonical source of truth for all business rules, including the **Formal Busines
 | `sponsor_balance_dispositions.status` | `pending` | Execute pending decision | `executed` | `sponsor_accounts.refund` / `sponsor_accounts.donate` | Explicit decision updates `disposition_type` (`pending` → `refund` requiring `payment_method_id`, OR `pending` → `donation` requiring `evidence_note`); `sponsors` & disposition locks; consumes reservation exactly once (immutable in v1; failure leaves reservation intact) |
 | `sponsor_balance_dispositions.status` | `pending` | Cancel pending decision | `cancelled` | `sponsor_accounts.dispose_pending` | Mandatory reason; releases reservation exactly once; zero financial movement |
 | `disbursements.status` | `posted` | Reverse / cancel | `reversed` | Authorized approver | Compensating reversal & treasury entry; reason required |
-| `association_expenses.status` | `posted` | Reverse / cancel | `reversed` | Authorized approver | Compensating reversal & treasury entry; reason required |
+| `association_expenses.status` | `posted` | Reverse / cancel | `reversed` | `expenses.reverse` | Compensating reversal row (`UNIQUE reversed_expense_id`) & `association_general` treasury entry (`expense_reversal`); mandatory reason & `audit_logs`; no second-user approval required |
 
 *(Note: Sponsorship `paused` and `resumed` transitions are **removed and prohibited** per `BR-06`.)*
 
@@ -213,12 +215,10 @@ Canonical source of truth for all business rules, including the **Formal Busines
    - **OR Explicit Donation `200.00`:** `debit` ledger `200.00` (`donation`) + internal transfer `out` `200.00` `sponsor_unallocated` & `in` `200.00` `association_general` (`is_internal_transfer = true`).
    - **OR Pending `200.00` (`NM-1`):** `disposition_type = 'pending'`, `status = 'pending'`, reserves `200.00` (`pending_reserved = 200.00`, `available_to_spend = 0.00`), zero ledger/treasury movement; blocks allocations, refunds, donations, and deposit reversals against those `200.00`. When executed later, `disposition_type` transitions to `'refund'` (requires `payment_method_id` + cash `out`) or `'donation'` (requires `evidence_note` + internal transfer), consuming the reservation once; failure leaves it intact; cancellation releases it once with zero financial movement.
 
-### Workflow G — Aggregate Association Expenses & Surplus (Phase 05)
-1. Total `association_general` inflows (from allocations + explicit sponsor donations) = `20,000.00`.
-2. Partial salary payments `3,000.00` + `7,000.00` = `10,000.00` (zero individual employee records) + rent `7,000.00` = `17,000.00`.
-3. Association surplus = `20,000.00 - 17,000.00 = 3,000.00`. Both `orphan_restricted` and `sponsor_unallocated` balances are **strictly excluded**.
+### Workflow G — Actual Association Expenses & Treasury Separation (Phase 05)
+1. Total `association_general` inflows (from sponsorship allocations + explicit sponsor donations) = `20,000.00`.
+2. Association records independent actual expenses for the financial month: two aggregate salary expense records (`3,000.00` and `7,000.00`, zero individual employee records) + rent (`7,000.00`) = `17,000.00` total actual expenses.
+3. Association general net balance = `20,000.00 - 17,000.00 = 3,000.00`. Both `orphan_restricted` and `sponsor_unallocated` balances are **strictly excluded**.
 
-### Workflow H — Monthly Budget Overrun (Phase 05)
-1. Category `aggregate_salaries` allocation = `10,000.00`; actual spend = `9,000.00`.
-2. Officer records `2,500.00` (total `11,500.00`, overrun **`-1,500.00`**).
-3. System flags `is_overrun = true`, never auto-raises allocation, requires `overrun_approved_by`, creates `budget_overrun` alert, and displays `-1,500.00` deficit in reports.
+### Workflow H — Monthly Budget Overrun *(EXCLUDED from Phase 05 v1 — Amendment `2027-01-02`)*
+*Superseded and excluded from Phase 05 v1. No monthly category budgets, spending limits, overrun approvals, or `budget_overrun` alerts are implemented in Phase 05 v1.*

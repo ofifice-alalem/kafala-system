@@ -15,7 +15,7 @@
 | Sponsorship Coordinator | `sponsorship_coordinator` | Sponsorship creation (explicit first billing month), ending, uncovered-gap visibility, age alerts |
 | Collection / Cashier Officer | `cashier` | Sponsor cash deposits, receipt printing, explicit allocations, and reversals (if granted permissions) |
 | Disbursement Officer | `disbursement_officer` | Orphan payouts to verified current guardians, signature/thumbprint receipts |
-| Expenses Officer | `expenses_officer` | Expense categories, monthly allocations, aggregate expense payments |
+| Expenses Officer | `expenses_officer` | General expense categories, actual association expense recording & monthly/annual expense reports |
 | In-Kind Aid Officer | `aid_officer` | In-kind aid disbursement records (no warehouse stock in v1) |
 | Management & Auditor | `management_auditor` | Dashboards, reports, read-only review, approvals/corrections per policy |
 
@@ -30,12 +30,13 @@
 - Explicit sponsor residual balance dispositions after sponsorship termination: **refund**, **explicit donation to association**, or **pending** (zero silent forfeiture or automatic donation).
 - Separate tracking of **sponsor unallocated balance**, **allocated orphan entitlement** (disbursed vs. undistributed), and **actual treasury cash** across three buckets (`sponsor_unallocated`, `orphan_restricted`, `association_general`).
 - Disbursements strictly to the verified current guardian (or authorized exception with mandatory note) with on-demand printable receipt containing numeric amounts and a blank signature/thumbprint box (no disbursement attachments; orphan stamp/thumbprint image remains exclusively in the orphan profile).
-- Association expense categories, monthly allocations, and aggregate expense payments (**including aggregate salaries with zero individual employee payroll**).
+- General reusable expense categories, independent actual association expense recording (preserving financial period, actual payment date, and recording timestamp; aggregate salaries with zero individual employee payroll), and simple monthly/annual expense reports.
 - In-kind aid **disbursements only** (no warehouse inventory management in v1).
 - Dashboards, reports, printing, PDF/Excel export, granular permission-based RBAC, immutable audit logs, and backup awareness.
 
 ### Out of Scope (v1)
 - Individual employee HR records or per-employee payroll management.
+- Association monthly/annual budgets, category spending allocations/limits, budget overrun approval workflows, and partial-payment expense linking (excluded from Phase 05 v1 — Amendment `2027-01-02`).
 - Warehouse inventory tracking for in-kind donations.
 - Third-party payer accounts or workflows (physical delivery by another person is recorded under the registered sponsor).
 - Sponsorship pause/resume workflows, sponsor receivables/debt accounting, automatic monthly entitlement generation, automatic allocation of residual deposits, partial allocation reversals, and partial deposit reversals.
@@ -55,7 +56,7 @@
 2. End-of-sponsorship policy for boys (age 18) vs. girls (marriage/employment/independence) and exceptions.
 3. Lead time for age-transition alerts (configurable per age bracket, default 3 months prior).
 4. Exact split between orphan net share and association categories (Phase 05 detailed breakdown).
-5. Approval threshold/role for budget-category overruns (Phase 05).
+5. ~~Approval threshold/role for budget-category overruns (Phase 05).~~ *(SUPERSEDED — excluded from Phase 05 v1 per Amendment `2027-01-02`.)*
 6. Required verification documents when disbursing to guardians (Phase 04).
 7. Policy for carrying forward or reallocating association surplus (Phase 05).
 8. Backup cadence and document retention periods.

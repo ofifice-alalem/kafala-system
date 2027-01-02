@@ -1,4 +1,4 @@
-# SPEC.md — Phase 05: Association Expenses, Aggregate Salaries & Treasury Isolation
+# SPEC.md — Phase 05: Association Expenses & Treasury Overview
 
 - **Phase:** `phase_05_expenses_treasury`
 - **Status:** `DRAFT`
@@ -6,76 +6,106 @@
 
 ## 1. Goal & Scope
 
-- **Goal:** Manage configurable association expense categories, effective-dated monthly allocations, aggregate expense payments (including **aggregate salaries with zero individual employee records**), budget-overrun controls, surplus/deficit calculation, and the unified treasury ledger strictly isolating orphan-restricted vs. association-available funds.
+- **Goal:** Provide a **simple actual-expense recording and reporting system** for the association's operational expenses (including aggregate salaries with zero individual employee records), strictly reusing the existing three-bucket treasury ledger (`association_general` only). This is **not** a budgeting, financial-planning, or financial-control system.
 - **In Scope:**
-  - Migrations & models: `expense_categories`, `expense_category_allocations`, `association_expenses`.
-  - Multiple partial expense payments per category and financial month (`BR-21`).
-  - Separate `billing_year`/`billing_month` from `payment_date` (`BR-20`).
-  - Overrun detection & required approver (`is_overrun`, `overrun_approved_by`) without silently inflating allocations (`BR-22`).
-  - Treasury summary & append-only ledger routes (`GET /treasury`, `GET /treasury/transactions`) keeping **`sponsor_unallocated`**, **`orphan_restricted`**, and **`association_general`** strictly isolated (`BR-14`), separating physical cash flows from balanced internal transfers (`is_internal_transfer`), and verifying transfer-group balance (`SUM(in) = SUM(out)` per `transfer_group_id`). *(General treasury ledger UI belongs to Phase 05, not Phase 03 `S6`.)*
-  - Non-destructive expense reversal (`POST /association-expenses/:id/reverse`).
-  - React screens for categories, allocations, monthly expenses (with drill-down into partial payments), and treasury overview.
-- **Out of Scope:** Individual employee records, individual salaries, or HR payroll sheets (`BR-19`).
+  - **General Expense Categories (`expense_categories`):** Create, edit, activate, and deactivate reusable general categories (e.g., rent, salaries, electricity & water, internet & communications, maintenance, office supplies). Categories are not tied to any month or year.
+  - **Independent Actual Expense Recording (`association_expenses`):** Record each actual payment as an independent record containing a server-generated unique `voucher_number`, category, financial period `(billing_year, billing_month)`, actual payment date (`payment_date`), payment method (`payment_method_id`), amount (`<= available association_general balance`), optional description (`notes`), recording user (`created_by`), and automatic recording timestamp (`created_at`).
+  - **Repeated Category/Month Entries (`BR-21`):** Multiple independent expense records for the same category and financial month are explicitly allowed without linking records together.
+  - **Three Distinct Historical Dates (`BR-20`):** Preserve `(billing_year, billing_month)`, `payment_date`, and `created_at` separately so historical reports never confuse the expense period with the payment or recording date.
+  - **Non-Destructive Expense Reversal (`BR-18`):** `POST /association-expenses/{expense}/reverse` preserves the original row (`status = 'reversed'`), creates a linked reversal row (`UNIQUE reversed_expense_id`), posts a compensating `treasury_transactions` entry (`direction = 'in'`, `fund_bucket = 'association_general'`, `transaction_type = 'expense_reversal'`, `is_internal_transfer = false`), requires a reason, prevents duplicate/invalid reversals, and writes `audit_logs`.
+  - **Simple Monthly & Annual Expense Reports:** Aggregate active posted (`status = 'posted'`, non-reversed) expense records to show monthly totals, totals grouped by category (and record count where helpful), annual total per category, and overall annual total.
+  - **Treasury Overview (`GET /treasury`, `GET /treasury/transactions`):** Read-only view reusing `treasury_transactions` to display the three isolated fund buckets (`sponsor_unallocated`, `orphan_restricted`, `association_general`), separating physical cash flows from balanced internal transfers (`is_internal_transfer`), and showing `association_general` net balance without ever mixing restricted funds (`BR-12`–`BR-14`).
+  - **Minimal Forward Migration:** Add `UNIQUE (reversed_expense_id)`, `CHECK (amount > 0)`, `CHECK (reversed_expense_id IS NULL OR reversed_expense_id <> id)` (with SQLite triggers), and reporting index `(billing_year, billing_month, expense_category_id, status)` on existing table `association_expenses`. **Never recreate existing tables** and **never add a unique constraint on `(expense_category_id, billing_year, billing_month)`**.
+- **Explicitly Out of Scope (v1):**
+  - Monthly or annual budgets, category allocations, or spending limits (`expense_category_allocations` table remains unused in v1; `BR-22`/`BR-23`/`Workflow H` excluded per Amendment `2027-01-02`).
+  - Allocated, spent, and remaining balance calculations.
+  - Budget overrun detection, alerts (`budget_overrun`), or overrun approval workflows (`is_overrun` and `overrun_approved_by` remain unused defaults `false` / `NULL`).
+  - Partial-payment workflows linking multiple payments to one expense.
+  - Separate financial balances for individual expense categories.
+  - Donation management, charitable-work workflows, or donation transfers outside existing Phase 03 sponsor dispositions.
+  - Individual employee profiles, HR tables, or per-employee salary records (`BR-19`).
+  - A separate treasury-management system or duplicate treasury ledger.
 
 ## 2. Requirements
 
-- **R1:** Expense categories are configurable (add/edit/deactivate) including the aggregate salaries category (`is_aggregate_salary = true`).
-- **R2:** Monthly allocations are effective-dated and never retroactively modify past months (`BR-23`).
-- **R3:** Recording two partial payments (`3000` + `7000`) under the same category and month reports `10000` actual spend with drill-down to both vouchers (`BR-21`).
-- **R4:** Exceeding a monthly allocation triggers `is_overrun = true` and requires authorized approval (`BR-22`).
-- **R5:** Surplus calculation equals `association_general inflows (from allocations + explicit sponsor donations) - association_general outflows` and **never** includes `orphan_restricted` or `sponsor_unallocated` balances (`BR-14`).
-- **R6:** Zero employee names or individual salary fields exist anywhere in this module (`BR-19`).
+- **R1 (Categories):** Authorized users can create, edit, activate, and deactivate general `expense_categories` (including the aggregate salaries category `is_aggregate_salary = true` with zero employee fields per `BR-19`). Deactivated categories remain visible in historical records/reports but cannot be selected for new expenses.
+- **R2 (Independent Actual Expenses, Three Dates & Balance Guard):** Recording an expense generates a unique server-side `voucher_number` (with bounded unique-collision retry), verifies inside `DB::transaction()` that `amount <= available association_general balance` (rejecting any expense that would cause a deficit in `association_general`), creates one `association_expenses` row (`status = 'posted'`) preserving `(billing_year, billing_month)`, `payment_date`, and `created_at` (`BR-20`), allows repeated `(expense_category_id, billing_year, billing_month)` entries (`BR-21`), and atomically posts one `treasury_transactions` outflow (`direction = 'out'`, `fund_bucket = 'association_general'`, `transaction_type = 'expense'`, `is_internal_transfer = false`) + `audit_logs` (`BR-25`, `BR-35`).
+- **R3 (Non-Destructive Single-User Reversal):** Any user holding `expenses.reverse` (including the user who recorded the expense; no second-user approval required) may reverse a posted expense inside a single `DB::transaction()` locking the target expense row (`lockForUpdate()`). Rejects already-reversed rows or reversal rows (`409`), creates a linked reversal row (`UNIQUE reversed_expense_id`) with a server-generated `voucher_number`, marks the original `status = 'reversed'`, posts a compensating `expense_reversal` (`in`, `association_general`) treasury entry, requires `reversal_reason`, and writes `audit_logs` (`BR-18`, `BR-25`).
+- **R4 (Monthly & Annual Reports):** Aggregate active posted non-reversed `association_expenses` by `(billing_year, billing_month)` and `expense_category_id` using exact BCMath/SQL decimal sums (`BR-35`), presenting a monthly/annual matrix (categories × months × annual category total + monthly totals + grand annual total, plus optional entry counts).
+- **R5 (Treasury Isolation):** Read-only treasury overview and ledger strictly separate `sponsor_unallocated`, `orphan_restricted`, and `association_general` (`BR-14`), distinguish physical cash flows from internal transfers (`BR-13`), and compute `association_general` net balance exclusively from `association_general` entries.
+- **R6 (Authorization & Audit):** Every route and action enforces server-side permission-based RBAC (`BR-26`, `BR-36`) and writes immutable `audit_logs` (`BR-25`) on category changes, expense creation, and expense reversal.
 
 ## 3. Dependencies & Prerequisites
 
 - **Prior phases required:** `phase_03_collections_receipts` (`DONE`).
-- **Docs required:** `BUSINESS_RULES.md` (`BR-14`, `BR-18`–`BR-23`), `DATABASE.md` (tables 6, 8, 19–20), `ARCHITECTURE.md`.
+- **Existing base tables reused (migrated in `phase_00` / amended in `phase_03`):** `expense_categories` (`000006`), `association_expenses` (`000019`), `treasury_transactions` (`000020` + `2027_01_02_000004`), `payment_methods` (`000003`), `audit_logs` (`000024`).
+- **Docs required:** `BUSINESS_RULES.md` (`BR-12`–`BR-14`, `BR-18`–`BR-21`, `BR-25`, `BR-26`, `BR-35`, `BR-36`, Amendment `2027-01-02`), `DATABASE.md` (tables 6, 19, 20), `ARCHITECTURE.md`.
 
 ## 4. Expected Files & Change Boundaries
 
 - **Allowed to modify:**
-  - `app/`, `database/`, `routes/web.php`, `tests/Feature/` — migrations/models/services/policies/controllers for `expense_categories`, `expense_category_allocations`, `association_expenses`, `treasury` summary/ledger.
-  - `resources/js/` — expenses & allocations Inertia pages, partial payment drill-down, treasury dashboard.
-- **Do Not Modify:** `receipts`, `disbursements`, orphan balances, shared `FRAMEWORK/` or `DESIGN_SYSTEM/`.
+  - `database/migrations/` — one minimal forward migration adding constraints/indexes to `association_expenses` only.
+  - `app/Models/` — `ExpenseCategory`, `AssociationExpense` (reuse existing `TreasuryTransaction`).
+  - `app/Policies/`, `app/Http/Requests/`, `app/Http/Controllers/`, `app/Services/` — `AssociationExpenseService` (record + reverse) and lightweight read queries for expense reports & treasury overview; reuse `AuditLogger`.
+  - `routes/web.php`, `database/seeders/RoleSeeder.php` (if needed for new granular permissions), `tests/Feature/`.
+  - `resources/js/` — Inertia React pages for Expense Categories, Actual Expenses, Monthly/Annual Expense Report, and Treasury Overview (reusing MIRAGE `DESIGN_SYSTEM/`).
+- **Do Not Modify:** `receipts`, `sponsorship_allocations`, `disbursements`, orphan/sponsor balances, `expense_category_allocations` (unused in v1), historical migrations, or shared `FRAMEWORK/` / `DESIGN_SYSTEM/`.
 
 ## 5. Data, Security, and Contract Impact
 
-- **Data / Schema:** `expense_categories`, `expense_category_allocations`, `association_expenses`.
-- **Security:** Separate `expenses.create`, `expenses.approve_overrun`, and `expenses.reverse` permissions; immutable posted entries.
-- **Routes:** `/expense-categories`, `/expense-allocations`, `/association-expenses`, `/association-expenses/{expense}/reverse`, `/treasury`.
-- **UI Reuse:** `ConnectedKpiBar`, `OpenKpiStrip`, `DataTable`, `Tabs`, `Drawer`, `Dialog`, `DatePicker`, `Select`, `Alert` (`warning` for overrun), `ToastContainer`.
+- **Data / Schema:** Reuse `expense_categories`, `association_expenses`, `treasury_transactions`; one minimal forward migration on `association_expenses` (`UNIQUE reversed_expense_id`, `CHECK amount > 0`, `CHECK reversed_expense_id <> id`, reporting index). No new tables; no `DELETE` routes.
+- **Permissions (`BR-26`, `BR-36`):**
+  - `expense_categories.view`, `expense_categories.manage`
+  - `expenses.view`, `expenses.create`, `expenses.reverse`
+  - `treasury.view`
+- **Routes:**
+  - `GET /expense-categories`, `POST /expense-categories`, `PATCH /expense-categories/{expenseCategory}`
+  - `GET /association-expenses`, `POST /association-expenses`, `POST /association-expenses/{expense}/reverse`
+  - `GET /association-expenses/reports` (monthly & annual category report)
+  - `GET /treasury`, `GET /treasury/transactions`
+- **UI Reuse:** `ConnectedKpiBar`, `OpenKpiStrip`, `DataTable`, `Tabs`, `Drawer`, `Dialog`, `DatePicker`, `Select`, `Alert`, `ToastContainer`.
 
-## 6. Execution Slices *(check off sequentially as each passes verification)*
+## 6. Owner-Approved Phase 05 Decisions (`2027-01-02` — FINAL)
 
-- [ ] **S1 — Categories & Allocations:** Create `expense_categories` (including `is_aggregate_salary`) and effective-dated `expense_category_allocations`.
-- [ ] **S2 — Expenses & Partial Payments:** Create `association_expenses` separating `(billing_year, billing_month)` from `payment_date`, supporting partial payments and drill-down.
-- [ ] **S3 — Overrun Approval & Reversal:** Enforce `is_overrun`, `overrun_approved_by`, alert generation, and atomic `POST /association-expenses/{expense}/reverse`.
-- [ ] **S4 — Treasury Summary & Bucket Isolation:** Implement authoritative treasury summary strictly isolating `orphan_restricted` from `association_general` surplus/deficit.
-- [ ] **S5 — UI & Integration Verification:** Build expenses, allocations, and treasury Inertia pages; run math, isolation, reversal, and prior-phase regression tests.
+1. **`voucher_number`:** Server-generated automatically (unique sequence with bounded collision retry, matching receipts and disbursements).
+2. **`association_general` balance sufficiency:** Strictly enforced — reject any expense exceeding the available `association_general` balance (`SUM(in) - SUM(out)` for `fund_bucket = 'association_general'`). Negative `association_general` balances/deficits are not permitted.
+3. **Reversal authorization (`expenses.reverse`):** Single-user permission-based — any user holding `expenses.reverse` (including the creator of the expense) may reverse it without requiring a second user.
 
-## 7. Acceptance Criteria
+## 7. Execution Slices *(check off sequentially as each passes verification)*
 
-- [ ] **AC1 (R1/R6):** Aggregate salaries category records total monthly vouchers with no employee table or field.
-- [ ] **AC2 (R2):** Changing monthly allocation starting next month leaves previous months' comparisons unchanged.
-- [ ] **AC3 (R3):** Two partial payments (`3000` + `7000`) sum to `10000` with `0` remaining against a `10000` allocation, showing both vouchers on drill-down.
-- [ ] **AC4 (R4):** Payment causing total spend to exceed allocation requires overrun approval and flags `is_overrun = true`.
-- [ ] **AC5 (R5):** Given `20000` association inflow, `17000` expenses, `435` un-disbursed orphan funds, and `200` sponsor unallocated balance, surplus is **`3000`** (NOT `3435` or `3635`).
+- [ ] **S1 — Categories, Forward Migration, Expense Recording & Reversal:** Minimal forward migration on `association_expenses`, `ExpenseCategory` & `AssociationExpense` models/policies, `AssociationExpenseService` (record actual expense + atomic `association_general` outflow + non-destructive reversal + `audit_logs`), routes, and feature tests.
+- [ ] **S2 — Monthly/Annual Expense Reports & Treasury Overview Backend:** Simple monthly/annual expense aggregation query (grouped by category & month, including entry counts) and read-only three-bucket treasury overview/ledger queries (`GET /treasury`, `GET /treasury/transactions`), with feature tests for three-date separation, repeated category/month aggregation, and bucket isolation.
+- [ ] **S3 — Inertia React UI & Full Verification:** Build clean UI screens for Expense Categories, Actual Expenses (create/list/reverse), Monthly & Annual Report table, and Treasury Overview reusing `DESIGN_SYSTEM/`; run full PHPUnit, TypeScript, Vitest, build, and prior-phase regression checks.
 
-## 8. Required Tests & Verification
+## 8. Acceptance Criteria
 
-- **Feature tests:** Partial payment aggregation, period vs. payment date separation, effective-dated allocation history, overrun approval guard, treasury bucket isolation (`orphan_restricted` excluded from surplus), reversal atomicity.
+- [ ] **AC1 (R1):** General reusable categories can be created, edited, activated, and deactivated; aggregate salaries category records expenses with zero employee tables or fields (`BR-19`).
+- [ ] **AC2 (R2):** Recording two independent expenses under the same category and financial month (e.g., Electricity `300.00` on Jan 5 and `200.00` on Jan 25) succeeds without linking them, generates unique server-side `voucher_number`s, posts two `association_general` outflows, and totals `500.00` (`BR-21`); attempting an expense exceeding available `association_general` balance is rejected with zero DB/treasury writes.
+- [ ] **AC3 (R2):** Recording a January expense paid on Jan 28 and entered on Feb 5 preserves `billing_year/month = Jan`, `payment_date = Jan 28`, and `created_at = Feb 5`, and reports it under January (`BR-20`).
+- [ ] **AC4 (R3):** Reversing a posted expense (by any user holding `expenses.reverse`, including the creator) preserves the original row (`status = 'reversed'`), creates one reversal row (`UNIQUE reversed_expense_id`), posts a compensating `expense_reversal` (`in`, `association_general`) entry, writes `audit_logs`, excludes the reversed amount from monthly/annual totals, and rejects duplicate or reversal-of-reversal attempts (`409`).
+- [ ] **AC5 (R4/R5):** Monthly and annual reports accurately aggregate active expenses by category and month; treasury overview strictly isolates `sponsor_unallocated`, `orphan_restricted`, and `association_general` and excludes internal transfers from physical cash inflow/outflow totals (`BR-13`, `BR-14`).
+- [ ] **AC6 (R6):** Unauthorized requests are rejected server-side (`403`), and all category updates, expense postings, and reversals write `audit_logs` (`BR-25`, `BR-26`, `BR-36`).
 
-## 9. Review Checklist
+## 9. Required Tests & Verification
 
-- [ ] No HR/employee payroll fields accidentally added.
-- [ ] Treasury summary strictly separates `sponsor_unallocated`, `orphan_restricted`, and `association_general` (and excludes internal transfers from net cash inflow totals).
-- [ ] Audit logs recorded for allocation changes, expenses, overrun approvals, and reversals.
+- **Feature tests:** Category CRUD/deactivation, repeated independent expenses in the same category/month, three-date preservation (`billing_year/month` vs. `payment_date` vs. `created_at`), monthly/annual report totals, atomic reversal & duplicate-reversal rejection, three-bucket treasury isolation (`orphan_restricted` and `sponsor_unallocated` never affected by expenses), RBAC enforcement, and audit log assertions.
+- **Verification commands:** PHPUnit full suite, TypeScript check, Vitest, `npm run build`, and MariaDB migration verification.
 
-## 10. Completion Conditions
+## 10. Review Checklist
 
-Phase may be marked `DONE` only when all criteria and checklist items are verified with zero open `Critical`/`Major` findings.
+- [ ] Zero budgeting, category allocation, spending-limit, or overrun-approval code/UI introduced.
+- [ ] Zero HR/employee payroll fields or tables introduced.
+- [ ] No unique constraint blocks repeated `(expense_category_id, billing_year, billing_month)` rows.
+- [ ] Three distinct dates (`billing_year`/`billing_month`, `payment_date`, `created_at`) preserved and used accurately in reporting.
+- [ ] Treasury overview strictly separates `sponsor_unallocated`, `orphan_restricted`, and `association_general` and reuses `treasury_transactions`.
+- [ ] Audit logs recorded for category changes, expense postings, and reversals.
+- [ ] No `DELETE` routes for posted expenses.
 
-## 11. Verification Log
+## 11. Completion Conditions
+
+Phase may be marked `DONE` only when all acceptance criteria and checklist items are verified with zero open `Critical`/`Major` findings.
+
+## 12. Verification Log
 
 - **Checks run:** `<pending>`
 - **Verdict:** `<pending>`
