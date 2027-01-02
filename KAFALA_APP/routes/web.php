@@ -8,7 +8,9 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AgeBracketController;
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AllocationController;
+use App\Http\Controllers\AssociationExpenseController;
 use App\Http\Controllers\DisbursementController;
+use App\Http\Controllers\ExpenseCategoryController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\GuardianController;
@@ -234,6 +236,29 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('permission:disbursements.reverse')
         ->whereNumber('disbursement')
         ->name('disbursements.reverse');
+
+    // Association Expense Categories & Actual Expenses (Phase 05 S1 — non-destructive, no DELETE route)
+    Route::get('/expense-categories', [ExpenseCategoryController::class, 'index'])
+        ->middleware('permission:expense_categories.view')
+        ->name('expense-categories.index');
+    Route::post('/expense-categories', [ExpenseCategoryController::class, 'store'])
+        ->middleware('permission:expense_categories.manage')
+        ->name('expense-categories.store');
+    Route::patch('/expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'update'])
+        ->middleware('permission:expense_categories.manage')
+        ->whereNumber('expenseCategory')
+        ->name('expense-categories.update');
+
+    Route::get('/association-expenses', [AssociationExpenseController::class, 'index'])
+        ->middleware('permission:expenses.view')
+        ->name('association-expenses.index');
+    Route::post('/association-expenses', [AssociationExpenseController::class, 'store'])
+        ->middleware('permission:expenses.create')
+        ->name('association-expenses.store');
+    Route::post('/association-expenses/{expense}/reverse', [AssociationExpenseController::class, 'reverse'])
+        ->middleware('permission:expenses.reverse')
+        ->whereNumber('expense')
+        ->name('association-expenses.reverse');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users

@@ -351,10 +351,10 @@ class DatabaseFoundationTest extends TestCase
             $this->seed(DatabaseSeeder::class);
             $this->seed(DatabaseSeeder::class);
 
-            $this->assertSame(6, Role::count());
+            $this->assertSame(7, Role::count());
             $this->assertSame(1, User::count());
             $this->assertSame(3, PaymentMethod::count());
-            $this->assertSame(5, SystemSetting::count());
+            $this->assertSame(6, SystemSetting::count());
 
             $admin = User::with('role')->firstOrFail();
             $this->assertSame('system_admin', $admin->role->code);

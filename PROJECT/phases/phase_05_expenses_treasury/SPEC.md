@@ -73,7 +73,7 @@
 
 ## 7. Execution Slices *(check off sequentially as each passes verification)*
 
-- [ ] **S1 — Categories, Forward Migration, Expense Recording & Reversal:** Minimal forward migration on `association_expenses`, `ExpenseCategory` & `AssociationExpense` models/policies, `AssociationExpenseService` (record actual expense + atomic `association_general` outflow + non-destructive reversal + `audit_logs`), routes, and feature tests.
+- [x] **S1 — Categories, Forward Migration, Expense Recording & Reversal:** Minimal forward migration on `association_expenses`, `ExpenseCategory` & `AssociationExpense` models/policies, `AssociationExpenseService` (record actual expense + atomic `association_general` outflow + non-destructive reversal + `audit_logs`), routes, and feature tests.
 - [ ] **S2 — Monthly/Annual Expense Reports & Treasury Overview Backend:** Simple monthly/annual expense aggregation query (grouped by category & month, including entry counts) and read-only three-bucket treasury overview/ledger queries (`GET /treasury`, `GET /treasury/transactions`), with feature tests for three-date separation, repeated category/month aggregation, and bucket isolation.
 - [ ] **S3 — Inertia React UI & Full Verification:** Build clean UI screens for Expense Categories, Actual Expenses (create/list/reverse), Monthly & Annual Report table, and Treasury Overview reusing `DESIGN_SYSTEM/`; run full PHPUnit, TypeScript, Vitest, build, and prior-phase regression checks.
 

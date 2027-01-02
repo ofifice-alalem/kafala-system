@@ -35,6 +35,11 @@ class SystemSettingSeeder extends Seeder
                 'value' => 'منظومة كفالة الأيتام',
                 'description' => 'اسم الجمعية في ترويسة التقارير والإيصالات',
             ],
+            [
+                'key' => 'treasury_association_general_lock',
+                'value' => ['locked_bucket' => 'association_general'],
+                'description' => 'سجل قفل تسلسلي لحماية رصيد صندوق الجمعية العام عند تسجيل المصروفات المتزامنة',
+            ],
         ];
 
         foreach ($settings as $setting) {
