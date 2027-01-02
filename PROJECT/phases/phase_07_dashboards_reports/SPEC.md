@@ -69,7 +69,7 @@
 ## 7. Execution Slices *(check off sequentially as each passes verification)*
 
 - [x] **S1 — Dashboard KPIs, 8 Report Queries & Reconciliation Tests:** Implement `DashboardSummaryService` and `ReportQueryService` (strict SQL aggregations + `paginate(25)`, zero N+1), `DashboardController`, `ReportController` (`index`/`show`), `RoleSeeder` permissions, routes, and Feature tests reconciling dashboard/report figures against active & reversed transactions.
-- [ ] **S2 — Dashboard & Reports Hub React UI:** Build `Dashboard/Index.tsx` (permission-gated executive KPIs + drill-down links), `Reports/Index.tsx` (8 report tabs + filters + pagination + Excel/PDF export buttons), and `AppShell.tsx` nav link.
+- [x] **S2 — Dashboard & Reports Hub React UI:** Build `Dashboard/Index.tsx` (permission-gated executive KPIs + drill-down links), `Reports/Index.tsx` (8 report tabs + filters + pagination + Excel/PDF export buttons), and `AppShell.tsx` nav link.
 - [ ] **S3 — Server-Side XLSX (OpenSpout) & PDF (DomPDF + ar-php) Exports & Full Verification:** Install packages, implement `ReportExportService` + Blade Arabic PDF template + `GET /reports/{reportKey}/export` (`403` guard + `audit_logs` `report.exported`), write export tests, and run full PHPUnit, `tsc`, Vitest, `npm run build`, and `NO_RAW_HEX`.
 
 ## 8. Acceptance Criteria

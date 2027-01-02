@@ -6,6 +6,7 @@ import {
     BarChart3,
     Coins,
     FileSignature,
+    FileSpreadsheet,
     FileText,
     FolderKanban,
     Gift,
@@ -174,6 +175,13 @@ const DEFAULT_NAV: ShellNavItem[] = [
         href: '/in-kind-aid',
         icon: <Gift className="h-4 w-4" />,
         permission: 'aid.view',
+    },
+    {
+        id: 'reports',
+        label: 'التقارير',
+        href: '/reports/orphans',
+        icon: <FileSpreadsheet className="h-4 w-4" />,
+        permission: 'reports.view',
     },
     {
         id: 'users',
