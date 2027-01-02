@@ -4,11 +4,16 @@ import { cn } from '@/Components/Mirage';
 
 export type CoverageNodeStatus = 'paid' | 'partial' | 'missed' | 'upcoming';
 
+export type DisbursementBadgeState = 'none' | 'partial' | 'full';
+
 export interface OrphanCoverageMonthNode {
     month: number;
     status: CoverageNodeStatus;
     paidAmount?: string | null;
     missingAmount?: string | null;
+    disbursementState?: DisbursementBadgeState;
+    disbursedAmount?: string | null;
+    remainingToReceive?: string | null;
 }
 
 export interface OrphanCoverageTimelineProps {
@@ -76,6 +81,56 @@ const statusIcons: Record<CoverageNodeStatus, React.FC<{ className?: string }>> 
     upcoming: Clock,
 };
 
+function DisbursementBadge({ node }: { node: OrphanCoverageMonthNode }) {
+    if (!node.disbursementState || node.disbursementState === 'none') {
+        return null;
+    }
+
+    if (node.disbursementState === 'partial') {
+        const tooltip = `استلم ${node.disbursedAmount ?? '0'} · بقي للاستلام ${node.remainingToReceive ?? '0'}`;
+        return (
+            <span
+                aria-label={tooltip}
+                title={tooltip}
+                className="absolute -top-1.5 -end-1.5 z-20 h-4 w-4 rounded-full bg-status-warning text-primary-foreground border border-background flex items-center justify-center"
+            >
+                <Check className="h-2.5 w-2.5 stroke-[3]" />
+            </span>
+        );
+    }
+
+    return (
+        <span
+            aria-label="تم الاستلام بالكامل"
+            title="تم استلام هذا الشهر بالكامل"
+            className="absolute -top-1.5 -end-1.5 z-20 h-4 w-4 rounded-full bg-status-active text-primary-foreground border border-background flex items-center justify-center"
+        >
+            <Check className="h-2.5 w-2.5 stroke-[3]" />
+        </span>
+    );
+}
+
+function TopReceiptMeta({ node }: { node: OrphanCoverageMonthNode }) {
+    if (node.disbursementState !== 'partial') {
+        return <div className="h-10 mb-2" aria-hidden="true" />;
+    }
+
+    return (
+        <div className="h-10 mb-2 flex flex-col items-center justify-end gap-0.5 leading-tight text-center">
+            {node.disbursedAmount && (
+                <span className="text-xs font-semibold text-status-active whitespace-nowrap">
+                    استلم <span dir="ltr" className="font-numeral">{node.disbursedAmount}</span>
+                </span>
+            )}
+            {node.remainingToReceive && (
+                <span className="text-xs font-semibold text-status-warning whitespace-nowrap">
+                    بقي <span dir="ltr" className="font-numeral">{node.remainingToReceive}</span>
+                </span>
+            )}
+        </div>
+    );
+}
+
 function MonthAmounts({ node }: { node: OrphanCoverageMonthNode }) {
     if (node.status === 'paid') {
         return (
@@ -94,7 +149,7 @@ function MonthAmounts({ node }: { node: OrphanCoverageMonthNode }) {
                     {node.paidAmount ?? '—'}
                 </span>
                 {node.missingAmount && (
-                    <span className="text-[11px] font-semibold text-status-error whitespace-nowrap">
+                    <span className="text-xs font-semibold text-status-error whitespace-nowrap">
                         ناقص <span dir="ltr" className="font-numeral">{node.missingAmount}</span>
                     </span>
                 )}
@@ -161,6 +216,18 @@ export const OrphanCoverageTimeline: React.FC<OrphanCoverageTimelineProps> = ({
                         <span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-border" />
                         لم يحن بعد
                     </span>
+                    <span className="inline-flex items-center gap-1.5">
+                        <span className="h-3.5 w-3.5 rounded-full bg-status-active text-primary-foreground inline-flex items-center justify-center">
+                            <Check className="h-2.5 w-2.5 stroke-[3]" />
+                        </span>
+                        تم الاستلام
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                        <span className="h-3.5 w-3.5 rounded-full bg-status-warning text-primary-foreground inline-flex items-center justify-center">
+                            <Check className="h-2.5 w-2.5 stroke-[3]" />
+                        </span>
+                        استلام جزئي
+                    </span>
                     <span
                         dir="ltr"
                         className="font-numeral text-xs border border-border px-2.5 py-1 text-foreground"
@@ -176,7 +243,7 @@ export const OrphanCoverageTimeline: React.FC<OrphanCoverageTimelineProps> = ({
                         <div className="relative grid grid-cols-12 items-start">
                             <span
                                 aria-hidden="true"
-                                className="absolute right-[4.16%] left-[4.16%] top-[22px] h-px bg-border z-0"
+                                className="absolute right-[4.16%] left-[4.16%] top-[70px] h-px bg-border z-0"
                             />
                             {months.map((node) => {
                                 const style = nodeStyles[node.status];
@@ -185,17 +252,21 @@ export const OrphanCoverageTimeline: React.FC<OrphanCoverageTimelineProps> = ({
 
                                 return (
                                     <div key={node.month} className="relative z-10 flex flex-col items-center">
-                                        <span
-                                            className={cn(
-                                                'relative h-11 w-11 rounded-full border-2 bg-background overflow-hidden flex items-center justify-center font-numeral text-xs font-bold',
-                                                style.circle,
-                                            )}
-                                            title={`${shortName} ${year}`}
-                                            dir="ltr"
-                                        >
-                                            <span aria-hidden="true" className={cn('absolute inset-0', style.tint)} />
-                                            <span className="relative z-10 leading-none">{monthNum}</span>
-                                        </span>
+                                        <TopReceiptMeta node={node} />
+                                        <div className="relative">
+                                            <span
+                                                className={cn(
+                                                    'relative h-11 w-11 rounded-full border-2 bg-background overflow-hidden flex items-center justify-center font-numeral text-xs font-bold',
+                                                    style.circle,
+                                                )}
+                                                title={`${shortName} ${year}`}
+                                                dir="ltr"
+                                            >
+                                                <span aria-hidden="true" className={cn('absolute inset-0', style.tint)} />
+                                                <span className="relative z-10 leading-none">{monthNum}</span>
+                                            </span>
+                                            <DisbursementBadge node={node} />
+                                        </div>
 
                                         <span
                                             aria-hidden="true"
@@ -226,7 +297,7 @@ export const OrphanCoverageTimeline: React.FC<OrphanCoverageTimelineProps> = ({
                         <div className="relative grid grid-cols-12 items-start">
                             <span
                                 aria-hidden="true"
-                                className="absolute right-[4.16%] left-[4.16%] top-[40px] h-[2px] bg-border z-0"
+                                className="absolute right-[4.16%] left-[4.16%] top-[86px] h-[2px] bg-border z-0"
                             />
                             {months.map((node) => {
                                 const style = nodeStyles[node.status];
@@ -236,6 +307,7 @@ export const OrphanCoverageTimeline: React.FC<OrphanCoverageTimelineProps> = ({
 
                                 return (
                                     <div key={node.month} className="relative z-10 flex flex-col items-center">
+                                        <TopReceiptMeta node={node} />
                                         <span
                                             dir="ltr"
                                             className="font-numeral text-[11px] font-medium text-muted-foreground mb-2"
@@ -243,16 +315,19 @@ export const OrphanCoverageTimeline: React.FC<OrphanCoverageTimelineProps> = ({
                                             {monthNum}
                                         </span>
 
-                                        <span
-                                            className={cn(
-                                                'relative h-8 w-8 rounded-full border-2 bg-background overflow-hidden flex items-center justify-center',
-                                                style.circle,
-                                            )}
-                                            title={`${shortName} ${year}`}
-                                        >
-                                            <span aria-hidden="true" className={cn('absolute inset-0', style.tint)} />
-                                            <Icon className={cn('relative z-10 h-3.5 w-3.5 stroke-[2.5]', style.icon)} />
-                                        </span>
+                                        <div className="relative">
+                                            <span
+                                                className={cn(
+                                                    'relative h-8 w-8 rounded-full border-2 bg-background overflow-hidden flex items-center justify-center',
+                                                    style.circle,
+                                                )}
+                                                title={`${shortName} ${year}`}
+                                            >
+                                                <span aria-hidden="true" className={cn('absolute inset-0', style.tint)} />
+                                                <Icon className={cn('relative z-10 h-3.5 w-3.5 stroke-[2.5]', style.icon)} />
+                                            </span>
+                                            <DisbursementBadge node={node} />
+                                        </div>
 
                                         <MonthAmounts node={node} />
                                     </div>

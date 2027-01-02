@@ -276,6 +276,11 @@ export default function OrphanShow({
 
         const yearNum = Number(effectiveYear);
         const currentPeriod = primaryCoverageTimeline?.current_business_month ?? '';
+        const disbursementByMonth = new Map(
+            disbursementMonths
+                .filter((d) => d.billing_year === yearNum)
+                .map((d) => [d.billing_month, d]),
+        );
         const uncoveredByMonth = new Map(
             (primaryCoverageTimeline?.uncovered_months ?? [])
                 .filter((u) => u.billing_year === yearNum)
@@ -288,20 +293,35 @@ export default function OrphanShow({
         );
 
         return months.map((month) => {
+            const disb = disbursementByMonth.get(month);
+            const disbursementState =
+                disb?.state === 'disbursed'
+                    ? ('full' as const)
+                    : disb?.state === 'partial'
+                      ? ('partial' as const)
+                      : ('none' as const);
+            const disbMeta = {
+                disbursementState,
+                disbursedAmount: disb ? formatDecimal(disb.disbursed_amount) : null,
+                remainingToReceive: disb ? formatDecimal(disb.remaining_amount) : null,
+            };
+
             const covered = coveredByMonth.get(month);
             if (covered) {
                 if (covered.state === 'shortfall') {
                     return {
                         month,
                         status: 'partial' as const,
-                        paidAmount: formatDecimal(covered.total_amount),
+                        paidAmount: formatDecimal(covered.orphan_share),
                         missingAmount: covered.remaining ? formatDecimal(covered.remaining) : null,
+                        ...disbMeta,
                     };
                 }
                 return {
                     month,
                     status: 'paid' as const,
-                    paidAmount: formatDecimal(covered.total_amount),
+                    paidAmount: formatDecimal(covered.orphan_share),
+                    ...disbMeta,
                 };
             }
 
@@ -311,12 +331,13 @@ export default function OrphanShow({
                     month,
                     status: 'missed' as const,
                     missingAmount: uncovered.total_amount ? formatDecimal(uncovered.total_amount) : null,
+                    ...disbMeta,
                 };
             }
 
-            return { month, status: 'upcoming' as const };
+            return { month, status: 'upcoming' as const, ...disbMeta };
         });
-    }, [liveMonthly, primaryCoverageTimeline, effectiveYear]);
+    }, [liveMonthly, primaryCoverageTimeline, effectiveYear, disbursementMonths]);
 
     const sponsorshipSummaryText = useMemo(
         () =>
@@ -1466,6 +1487,16 @@ export default function OrphanShow({
                                                 {isDisbursed ? (
                                                     <span className="text-[10px] font-semibold text-status-active mt-0.5">
                                                         مصروف
+                                                    </span>
+                                                ) : item.state === 'partial' ? (
+                                                    <span
+                                                        className={
+                                                            isSelected
+                                                                ? 'text-[11px] font-semibold text-primary mt-0.5 whitespace-nowrap'
+                                                                : 'text-[11px] font-semibold text-status-warning mt-0.5 whitespace-nowrap'
+                                                        }
+                                                    >
+                                                        باقي <span dir="ltr" className="font-numeral">{formatDecimal(item.remaining_amount)}</span>
                                                     </span>
                                                 ) : (
                                                     <span
