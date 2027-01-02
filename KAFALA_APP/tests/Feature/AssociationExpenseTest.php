@@ -370,23 +370,66 @@ class AssociationExpenseTest extends TestCase
             ->filter(fn ($route) => in_array('DELETE', $route->methods(), true))
             ->filter(fn ($route) => str_contains($route->uri(), 'expense-categories') || str_contains($route->uri(), 'association-expenses'));
 
-        $this->assertCount(0, $deleteRoutes);
+        $this->assertSame(0, $deleteRoutes->count());
     }
 
     public function test_database_constraints_reject_non_positive_amount_and_duplicate_reversal(): void
     {
         $category = ExpenseCategory::create(['code' => 'dbtest', 'name' => 'اختبار', 'is_active' => true]);
 
-        $this->expectException(QueryException::class);
-        DB::table('association_expenses')->insert([
-            'voucher_number' => 'EXP-TEST-ZERO',
+        try {
+            DB::table('association_expenses')->insert([
+                'voucher_number' => 'EXP-TEST-ZERO',
+                'expense_category_id' => $category->id,
+                'payment_method_id' => $this->cash->id,
+                'billing_year' => 2027,
+                'billing_month' => 1,
+                'payment_date' => '2027-01-01',
+                'amount' => '0.00',
+                'status' => 'posted',
+                'created_by' => $this->expensesOfficer->id,
+            ]);
+            $this->fail('Expected QueryException for zero amount.');
+        } catch (QueryException) {
+            $this->assertTrue(true);
+        }
+
+        $origId = DB::table('association_expenses')->insertGetId([
+            'voucher_number' => 'EXP-TEST-ORIG',
             'expense_category_id' => $category->id,
             'payment_method_id' => $this->cash->id,
             'billing_year' => 2027,
             'billing_month' => 1,
             'payment_date' => '2027-01-01',
-            'amount' => '0.00',
+            'amount' => '100.00',
+            'status' => 'reversed',
+            'created_by' => $this->expensesOfficer->id,
+        ]);
+
+        DB::table('association_expenses')->insert([
+            'voucher_number' => 'EXP-TEST-REV-1',
+            'expense_category_id' => $category->id,
+            'payment_method_id' => $this->cash->id,
+            'billing_year' => 2027,
+            'billing_month' => 1,
+            'payment_date' => '2027-01-01',
+            'amount' => '100.00',
             'status' => 'posted',
+            'reversed_expense_id' => $origId,
+            'created_by' => $this->expensesOfficer->id,
+        ]);
+
+        $this->expectException(QueryException::class);
+        DB::table('association_expenses')->insert([
+            'voucher_number' => 'EXP-TEST-REV-2',
+            'expense_category_id' => $category->id,
+            'payment_method_id' => $this->cash->id,
+            'billing_year' => 2027,
+            'billing_month' => 1,
+            'payment_date' => '2027-01-01',
+            'amount' => '100.00',
+            'status' => 'posted',
+            'reversed_expense_id' => $origId,
             'created_by' => $this->expensesOfficer->id,
         ]);
     }

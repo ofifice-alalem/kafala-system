@@ -29,6 +29,8 @@ class AssociationExpenseController extends Controller
                 'category:id,code,name,is_aggregate_salary,is_active',
                 'paymentMethod:id,name,is_active',
                 'creator:id,name',
+                'reversedExpense:id,voucher_number',
+                'reversal:id,reversed_expense_id,voucher_number',
             ])
             ->orderByDesc('billing_year')
             ->orderByDesc('billing_month')
@@ -56,10 +58,12 @@ class AssociationExpenseController extends Controller
             'expenses' => $expenses,
             'categories' => ExpenseCategory::query()
                 ->orderBy('name')
+                ->limit(200)
                 ->get(['id', 'code', 'name', 'is_aggregate_salary', 'is_active']),
             'paymentMethods' => PaymentMethod::query()
                 ->where('is_active', true)
                 ->orderBy('name')
+                ->limit(100)
                 ->get(['id', 'name']),
             'availableBalance' => $this->expenseService->availableAssociationGeneralBalance(),
             'filters' => $request->only(['billing_year', 'billing_month', 'expense_category_id', 'status']),

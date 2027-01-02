@@ -9,8 +9,10 @@ use App\Http\Controllers\AgeBracketController;
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AllocationController;
 use App\Http\Controllers\AssociationExpenseController;
+use App\Http\Controllers\AssociationExpenseReportController;
 use App\Http\Controllers\DisbursementController;
 use App\Http\Controllers\ExpenseCategoryController;
+use App\Http\Controllers\TreasuryController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\GuardianController;
@@ -259,6 +261,17 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('permission:expenses.reverse')
         ->whereNumber('expense')
         ->name('association-expenses.reverse');
+    Route::get('/association-expenses/reports', [AssociationExpenseReportController::class, 'index'])
+        ->middleware('permission:expenses.view')
+        ->name('association-expenses.reports');
+
+    // Treasury Overview & Read-Only Ledger (Phase 05 S2)
+    Route::get('/treasury', [TreasuryController::class, 'index'])
+        ->middleware('permission:treasury.view')
+        ->name('treasury.index');
+    Route::get('/treasury/transactions', [TreasuryController::class, 'transactions'])
+        ->middleware('permission:treasury.view')
+        ->name('treasury.transactions');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users

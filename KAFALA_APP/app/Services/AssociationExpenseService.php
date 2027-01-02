@@ -34,25 +34,16 @@ class AssociationExpenseService
      */
     public function availableAssociationGeneralBalance(): string
     {
-        $inflow = '0.00';
-        $inRows = DB::table('treasury_transactions')
+        $totals = DB::table('treasury_transactions')
             ->where('fund_bucket', 'association_general')
-            ->where('direction', 'in')
-            ->pluck('amount');
+            ->selectRaw("
+                COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS total_in,
+                COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS total_out
+            ")
+            ->first();
 
-        foreach ($inRows as $amount) {
-            $inflow = bcadd($inflow, $this->normalizeDecimal($amount), 2);
-        }
-
-        $outflow = '0.00';
-        $outRows = DB::table('treasury_transactions')
-            ->where('fund_bucket', 'association_general')
-            ->where('direction', 'out')
-            ->pluck('amount');
-
-        foreach ($outRows as $amount) {
-            $outflow = bcadd($outflow, $this->normalizeDecimal($amount), 2);
-        }
+        $inflow = $this->normalizeDecimal($totals?->total_in ?? '0.00');
+        $outflow = $this->normalizeDecimal($totals?->total_out ?? '0.00');
 
         return bcsub($inflow, $outflow, 2);
     }
