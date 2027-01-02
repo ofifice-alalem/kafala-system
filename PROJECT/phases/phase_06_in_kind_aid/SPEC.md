@@ -1,7 +1,7 @@
 # SPEC.md — Phase 06: In-Kind Aid Disbursements
 
 - **Phase:** `phase_06_in_kind_aid`
-- **Status:** `IN_REVIEW`
+- **Status:** `DONE`
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -60,11 +60,11 @@
 
 ## 8. Acceptance Criteria
 
-- [ ] **AC1 (R1):** Unique aid type names enforced; inactive types hidden from new disbursement forms and rejected server-side while kept in historical records/filters.
-- [ ] **AC2 (R2):** Recording positive quantity linked to an active family (and optional active orphan belonging to that family) succeeds and logs `audit_logs`; ended families (`benefit_ended`), terminated orphans (`terminated`), mismatched orphan/family, and non-positive quantities are rejected (`422`).
-- [ ] **AC3 (R3):** Authorized editing updates the disbursement and logs `old_values` and `new_values` in `audit_logs`; zero `DELETE` routes exist.
-- [ ] **AC4 (R4):** Paginated `/in-kind-aid` list and family/orphan profile history display historical aid across years (including for families/orphans whose benefit ended later), filterable by year and type.
-- [ ] **AC5 (R5):** Unauthorized requests return `403`; zero warehouse tables and zero financial/treasury mutations exist.
+- [x] **AC1 (R1):** Unique aid type names enforced; inactive types hidden from new disbursement forms and rejected server-side while kept in historical records/filters.
+- [x] **AC2 (R2):** Recording positive quantity linked to an active family (and optional active orphan belonging to that family) succeeds and logs `audit_logs`; ended families (`benefit_ended`), terminated orphans (`terminated`), mismatched orphan/family, and non-positive quantities are rejected (`422`).
+- [x] **AC3 (R3):** Authorized editing updates the disbursement and logs `old_values` and `new_values` in `audit_logs`; zero `DELETE` routes exist.
+- [x] **AC4 (R4):** Paginated `/in-kind-aid` list and family/orphan profile history display historical aid across years (including for families/orphans whose benefit ended later), filterable by year and type.
+- [x] **AC5 (R5):** Unauthorized requests return `403`; zero warehouse tables and zero financial/treasury mutations exist.
 
 ## 9. Required Tests & Verification
 
@@ -73,11 +73,11 @@
 
 ## 10. Review Checklist
 
-- [ ] Scope strictly excludes warehouse inventory and financial/treasury mutations.
-- [ ] All queries obey `FRAMEWORK/CORE/DATA_AND_SECURITY.md` bounded reads (`paginate` / `limit`).
-- [ ] Audit logs verified on aid type changes, disbursement creation, and disbursement edits.
-- [ ] Ended families / terminated orphans blocked from new disbursements but preserved in history/reports.
-- [ ] No `DELETE` routes and no raw hex colors.
+- [x] Scope strictly excludes warehouse inventory and financial/treasury mutations.
+- [x] All queries obey `FRAMEWORK/CORE/DATA_AND_SECURITY.md` bounded reads (`paginate` / `limit`).
+- [x] Audit logs verified on aid type changes, disbursement creation, and disbursement edits.
+- [x] Ended families / terminated orphans blocked from new disbursements but preserved in history/reports.
+- [x] No `DELETE` routes and no raw hex colors.
 
 ## 11. Completion Conditions
 
@@ -85,6 +85,9 @@ Phase may be marked `DONE` only when all acceptance criteria and checklist items
 
 ## 12. Verification Log
 
-- **Checks run:** `<pending>`
-- **Verdict:** `<pending>`
-- **Notes / Open items:** `<pending>`
+- **Checks run (`2027-01-02`):**
+  - `php artisan test`: `152/152` passed (`2,159` assertions).
+  - MariaDB `2027_01_06_000001_harden_in_kind_aid_disbursements_table`: `migrate` → `rollback` → `migrate` + `RoleSeeder` passed cleanly.
+  - `npx tsc --noEmit`: `0` errors; `vitest`: `18/18` files (`46/46` tests, incl. `format.test.ts` `3/3`) passed; `npm run build`: passed; `NO_RAW_HEX=OK`.
+- **Verdict:** `PASS` (`0 Critical / 0 Major / 0 Minor` open findings)
+- **Notes / Open items:** None. Phase 06 closed.
