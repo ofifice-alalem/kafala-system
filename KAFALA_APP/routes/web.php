@@ -10,6 +10,7 @@ use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AllocationController;
 use App\Http\Controllers\AssociationExpenseController;
 use App\Http\Controllers\AssociationExpenseReportController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DisbursementController;
 use App\Http\Controllers\ExpenseCategoryController;
 use App\Http\Controllers\TreasuryController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\InKindAidDisbursementController;
 use App\Http\Controllers\InKindAidTypeController;
 use App\Http\Controllers\OrphanController;
 use App\Http\Controllers\ReceiptController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SponsorController;
 use App\Http\Controllers\SponsorDispositionController;
 use App\Http\Controllers\SponsorshipController;
@@ -40,9 +42,7 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware(['auth', 'active'])->group(function () {
-    Route::get('/dashboard', function () {
-        return Inertia::render('Dashboard/Index');
-    })->name('dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 
@@ -297,6 +297,17 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('permission:aid.update')
         ->whereNumber('inKindAidDisbursement')
         ->name('in-kind-aid.update');
+
+    // Reports Hub & Print Views (Phase 07 S1 — read-only)
+    Route::get('/reports', [ReportController::class, 'index'])
+        ->middleware('permission:reports.view')
+        ->name('reports.index');
+    Route::get('/reports/{reportKey}', [ReportController::class, 'show'])
+        ->middleware('permission:reports.view')
+        ->name('reports.show');
+    Route::get('/reports/{reportKey}/print', [ReportController::class, 'print'])
+        ->middleware('permission:reports.view')
+        ->name('reports.print');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users
