@@ -134,10 +134,12 @@ export interface OrphanDetail {
         family_book_number: string | null;
         family_name: string;
         deceased_father_name: string | null;
+        father_death_date?: string | null;
         mother_name: string | null;
         mother_status: string | null;
         orphan_type: 'father_deceased' | 'both_parents_deceased';
         members_count: number | null;
+        orphans_count?: number;
         primary_phone: string | null;
         secondary_phone: string | null;
         area: string | null;

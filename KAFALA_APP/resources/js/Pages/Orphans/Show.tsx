@@ -12,8 +12,9 @@ import {
     Dialog,
     EmptyState,
     FormField,
+    IconButton,
+    InfoCard,
     Input,
-    PageHeader,
     Select,
     StatusBadge,
     Tabs,
@@ -335,43 +336,58 @@ export default function OrphanShow({
             <StatusBadge tone={row.is_current ? 'active' : 'info'} label={row.is_current ? 'حالي' : 'سابق'} />
         ) },
         { key: 'actions', header: 'إجراءات', render: (row) => canUpdateGuardian ? (
-            <Button type="button" variant="outline" size="sm" onClick={() => openEditGuardian(row)}>
-                <Pencil className="h-3.5 w-3.5" />
-                تعديل
-            </Button>
+            <IconButton
+                variant="outline"
+                size="sm"
+                label={`تعديل بيانات ${row.full_name}`}
+                onClick={() => openEditGuardian(row)}
+            >
+                <Pencil className="h-4 w-4" />
+            </IconButton>
         ) : null },
     ];
 
     return (
         <AppShell title={orphan.full_name} activeNavId="orphans">
             <Head title={orphan.full_name} />
-            <PageHeader
-                title={orphan.full_name}
-                subtitle={`رمز اليتيم: ${orphan.orphan_code}`}
-                breadcrumb="الرئيسية / الأيتام / الملف"
-                action={
-                    <div className="flex flex-wrap gap-2">
-                        {canUpdateOrphan && (
-                            <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
-                                <Pencil className="h-4 w-4" />
-                                تعديل
-                            </Button>
-                        )}
-                        {canAssignGuardian && (
-                            <Button type="button" variant="secondary" onClick={() => setGuardianOpen(true)}>
-                                <UserPlus className="h-4 w-4" />
-                                تعيين / استبدال مسؤول
-                            </Button>
-                        )}
-                        {canTerminateBenefit && !isTerminated && (
-                            <Button type="button" variant="destructive" onClick={() => setTerminateOpen(true)}>
-                                <Ban className="h-4 w-4" />
-                                إنهاء الاستفادة
-                            </Button>
-                        )}
+            <header className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-border mb-6">
+                <div className="space-y-1.5">
+                    <p className="text-xs text-muted-foreground">
+                        الرئيسية / الأيتام / <span className="font-numeral" dir="ltr">{orphan.orphan_code}</span>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <h1 className="text-2xl font-bold text-foreground tracking-tight">
+                            {orphan.full_name}
+                        </h1>
+                        <span
+                            dir="ltr"
+                            className="font-numeral text-xs font-semibold tracking-wider text-muted-foreground border border-border bg-secondary/40 px-2.5 py-1 rounded-[var(--radius-badge)]"
+                        >
+                            {orphan.orphan_code}
+                        </span>
                     </div>
-                }
-            />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    {canUpdateOrphan && (
+                        <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
+                            <Pencil className="h-4 w-4" />
+                            تعديل
+                        </Button>
+                    )}
+                    {canAssignGuardian && (
+                        <Button type="button" variant="secondary" onClick={() => setGuardianOpen(true)}>
+                            <UserPlus className="h-4 w-4" />
+                            تعيين / استبدال مسؤول
+                        </Button>
+                    )}
+                    {canTerminateBenefit && !isTerminated && (
+                        <Button type="button" variant="destructive" onClick={() => setTerminateOpen(true)}>
+                            <Ban className="h-4 w-4" />
+                            إنهاء الاستفادة
+                        </Button>
+                    )}
+                </div>
+            </header>
 
             <Tabs
                 activeId={activeTab}
@@ -381,104 +397,243 @@ export default function OrphanShow({
                         id: 'profile',
                         label: 'البيانات الأساسية',
                         content: (
-                            <Card className="theme-card p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 text-sm">
-                                <div>
-                                    <p className="text-xs text-muted-foreground">العمر (محسوب تلقائياً)</p>
-                                    <p className="font-numeral font-bold mt-1">{orphan.age ?? '—'}</p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">الرصيد المتبقي</p>
-                                    <p className="font-numeral font-bold mt-1" dir="ltr">{orphan.remaining_balance}</p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">حالة الاستفادة</p>
-                                    <div className="mt-1">
-                                        <StatusBadge
-                                            tone={orphan.benefit_status === 'active' ? 'active' : orphan.benefit_status === 'paused' ? 'warning' : 'error'}
-                                            label={orphan.benefit_status === 'active' ? 'نشط' : orphan.benefit_status === 'paused' ? 'موقوف' : 'منتهٍ'}
+                            <div className="space-y-6">
+                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                                    {/* Right (RTL first): Open hairline KPI grid, 2 per row, equal height */}
+                                    <div className="lg:col-span-6 grid grid-cols-2 grid-rows-3 border-t border-border/70 lg:border-t-0">
+                                        <div className="p-5 border-b border-border/70 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">حالة الاستفادة</p>
+                                            <p className="text-xl font-bold text-foreground">
+                                                {orphan.benefit_status === 'active'
+                                                    ? 'نشط'
+                                                    : orphan.benefit_status === 'paused'
+                                                      ? 'موقوف'
+                                                      : 'منتهٍ'}
+                                            </p>
+                                        </div>
+                                        <div className="p-5 border-b border-r border-border/70 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">حالة الكفالة</p>
+                                            <p className="text-xl font-bold text-foreground">
+                                                {orphanSponsorshipStatusMeta.label}
+                                            </p>
+                                        </div>
+                                        <div className="p-5 border-b border-border/70 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">العمر</p>
+                                            <p dir="ltr" className="font-numeral text-3xl leading-none text-foreground text-right">
+                                                {orphan.age ?? '—'}
+                                            </p>
+                                        </div>
+                                        <div className="p-5 border-b border-r border-border/70 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">الرصيد المتبقي</p>
+                                            <p dir="ltr" className="font-numeral text-3xl leading-none text-foreground text-right">
+                                                {orphan.remaining_balance}
+                                            </p>
+                                        </div>
+                                        <div className="p-5 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">ترتيب الولادة</p>
+                                            <p dir="ltr" className="font-numeral text-2xl leading-none text-foreground text-right">
+                                                {orphan.birth_order ?? '—'}
+                                            </p>
+                                        </div>
+                                        <div className="p-5 border-r border-border/70 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">الجنسية</p>
+                                            <p className="text-base font-semibold text-foreground">
+                                                {orphan.is_foreign ? 'أجنبي' : 'مواطن'}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {/* Left (RTL second): InfoCard */}
+                                    <div className="lg:col-span-6 flex">
+                                        <InfoCard
+                                            className="w-full h-full flex flex-col justify-center"
+                                            title="بيانات اليتيم"
+                                            items={[
+                                                {
+                                                    label: 'الجنس',
+                                                    value: orphan.gender === 'male' ? 'ذكر' : 'أنثى',
+                                                },
+                                                {
+                                                    label: 'تاريخ الميلاد',
+                                                    value: <span className="font-numeral" dir="ltr">{orphan.birth_date ?? '—'}</span>,
+                                                },
+                                                {
+                                                    label: 'تاريخ بدء الاستفادة',
+                                                    value: <span className="font-numeral" dir="ltr">{orphan.benefit_start_date ?? '—'}</span>,
+                                                },
+                                                {
+                                                    label: 'الرقم الوطني',
+                                                    value: <span className="font-numeral" dir="ltr">{orphan.national_id ?? '—'}</span>,
+                                                },
+                                                {
+                                                    label: 'الرقم التسلسلي السابق',
+                                                    value: <span className="font-numeral" dir="ltr">{orphan.legacy_serial ?? '—'}</span>,
+                                                },
+                                                {
+                                                    label: 'نوع اليتم',
+                                                    value: orphan.family
+                                                        ? orphan.family.orphan_type === 'both_parents_deceased'
+                                                            ? 'يتيم الأبوين'
+                                                            : 'يتيم الأب'
+                                                        : '—',
+                                                },
+                                                {
+                                                    label: 'المسؤول الحالي',
+                                                    value: orphan.current_guardian?.full_name ?? '—',
+                                                },
+                                            ]}
                                         />
                                     </div>
                                 </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">حالة الكفالة</p>
-                                    <div className="mt-1">
-                                        <StatusBadge
-                                            tone={orphanSponsorshipStatusMeta.tone}
-                                            label={orphanSponsorshipStatusMeta.label}
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">نوع اليتم (من الأسرة)</p>
-                                    <p className="mt-1">
-                                        {orphan.family
-                                            ? orphan.family.orphan_type === 'both_parents_deceased'
-                                                ? 'يتيم الأبوين'
-                                                : 'يتيم الأب'
-                                            : '—'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">تاريخ الميلاد</p>
-                                    <p className="font-numeral mt-1" dir="ltr">{orphan.birth_date ?? '—'}</p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">الرقم الوطني</p>
-                                    <p className="font-numeral mt-1" dir="ltr">{orphan.national_id ?? '—'}</p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">ترتيب الولادة</p>
-                                    <p className="font-numeral mt-1">{orphan.birth_order ?? '—'}</p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">الجنسية</p>
-                                    <p className="mt-1">{orphan.is_foreign ? 'أجنبي' : 'مواطن'}</p>
-                                </div>
-                                {isTerminated && (
-                                    <div className="sm:col-span-2 lg:col-span-4 pt-4 border-t border-border space-y-1">
-                                        <p className="text-xs text-muted-foreground">تفاصيل إنهاء الاستفادة</p>
-                                        <p className="font-numeral text-xs" dir="ltr">{orphan.benefit_end_date ?? '—'}</p>
-                                        <p className="text-foreground">{orphan.benefit_end_reason ?? '—'}</p>
-                                    </div>
+
+                                {(orphan.notes || orphan.exception_notes || isTerminated) && (
+                                    <Card className="theme-card divide-y divide-border">
+                                        {orphan.notes && (
+                                            <div className="p-5 space-y-1.5">
+                                                <p className="text-xs font-bold text-muted-foreground">ملاحظات</p>
+                                                <p className="text-sm text-foreground whitespace-pre-line">{orphan.notes}</p>
+                                            </div>
+                                        )}
+                                        {orphan.exception_notes && (
+                                            <div className="p-5 space-y-1.5">
+                                                <p className="text-xs font-bold text-muted-foreground">ملاحظات استثنائية</p>
+                                                <p className="text-sm text-foreground whitespace-pre-line">{orphan.exception_notes}</p>
+                                            </div>
+                                        )}
+                                        {isTerminated && (
+                                            <div className="p-5 space-y-1">
+                                                <p className="text-xs font-bold text-muted-foreground">تفاصيل إنهاء الاستفادة</p>
+                                                <p className="font-numeral text-xs text-muted-foreground" dir="ltr">{orphan.benefit_end_date ?? '—'}</p>
+                                                <p className="text-sm text-foreground">{orphan.benefit_end_reason ?? '—'}</p>
+                                            </div>
+                                        )}
+                                    </Card>
                                 )}
-                            </Card>
+                            </div>
                         ),
                     },
                     {
                         id: 'family',
                         label: 'الأسرة',
                         content: orphan.family ? (
-                            <Card className="theme-card p-6 space-y-4">
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <div>
-                                        <h2 className="text-base font-bold">{orphan.family.family_name}</h2>
-                                        <p className="text-xs text-muted-foreground font-numeral" dir="ltr">{orphan.family.family_code}</p>
+                            <div className="space-y-6">
+                                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <h2 className="text-lg font-bold text-foreground">
+                                            {orphan.family.family_name}
+                                        </h2>
+                                        <span
+                                            dir="ltr"
+                                            className="font-numeral text-xs font-semibold tracking-wider text-muted-foreground border border-border bg-secondary/40 px-2.5 py-1 rounded-[var(--radius-badge)]"
+                                        >
+                                            {orphan.family.family_code}
+                                        </span>
                                     </div>
-                                    <Button type="button" variant="outline" size="sm" onClick={() => router.visit(`/families/${orphan.family!.id}`)}>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => router.visit(`/families/${orphan.family!.id}`)}
+                                    >
                                         فتح ملف الأسرة
                                     </Button>
                                 </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-                                    <div>
-                                        <p className="text-xs text-muted-foreground">الأب المتوفى</p>
-                                        <p className="mt-1">{orphan.family.deceased_father_name ?? '—'}</p>
+
+                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                                    <div className="lg:col-span-6 grid grid-cols-2 grid-rows-3 border-t border-border/70 lg:border-t-0">
+                                        <div className="p-5 border-b border-border/70 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">حالة الأسرة</p>
+                                            <p className="text-xl font-bold text-foreground">
+                                                {orphan.family.status === 'active' ? 'نشطة' : 'منتهية'}
+                                            </p>
+                                        </div>
+                                        <div className="p-5 border-b border-r border-border/70 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">الأبناء المسجّلون</p>
+                                            <p dir="ltr" className="font-numeral text-3xl leading-none text-foreground text-right">
+                                                {orphan.family.orphans_count ?? '—'}
+                                            </p>
+                                        </div>
+                                        <div className="p-5 border-b border-border/70 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">عدد أفراد الأسرة</p>
+                                            <p dir="ltr" className="font-numeral text-3xl leading-none text-foreground text-right">
+                                                {orphan.family.members_count ?? '—'}
+                                            </p>
+                                        </div>
+                                        <div className="p-5 border-b border-r border-border/70 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">رقم العائلة</p>
+                                            <p dir="ltr" className="font-numeral text-2xl leading-none text-foreground text-right">
+                                                {orphan.family.family_book_number ?? '—'}
+                                            </p>
+                                        </div>
+                                        <div className="p-5 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">المنطقة</p>
+                                            <p className="text-base font-semibold text-foreground truncate">
+                                                {orphan.family.area ?? '—'}
+                                            </p>
+                                        </div>
+                                        <div className="p-5 border-r border-border/70 flex flex-col justify-center gap-2">
+                                            <p className="text-xs font-medium text-muted-foreground">العنوان</p>
+                                            <p className="text-base font-semibold text-foreground truncate">
+                                                {orphan.family.address ?? '—'}
+                                            </p>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <p className="text-xs text-muted-foreground">الأم</p>
-                                        <p className="mt-1">{orphan.family.mother_name ?? '—'}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-xs text-muted-foreground">الهاتف</p>
-                                        <p className="font-numeral mt-1" dir="ltr">{orphan.family.primary_phone ?? '—'}</p>
+
+                                    <div className="lg:col-span-6 flex">
+                                        <InfoCard
+                                            className="w-full h-full flex flex-col justify-center"
+                                            title="بيانات الأسرة والتواصل"
+                                            items={[
+                                                {
+                                                    label: 'نوع اليتم',
+                                                    value:
+                                                        orphan.family.orphan_type === 'both_parents_deceased'
+                                                            ? 'يتيم الأبوين'
+                                                            : 'يتيم الأب',
+                                                },
+                                                { label: 'الأب المتوفى', value: orphan.family.deceased_father_name ?? '—' },
+                                                {
+                                                    label: 'تاريخ وفاة الأب',
+                                                    value: (
+                                                        <span className="font-numeral" dir="ltr">
+                                                            {orphan.family.father_death_date ?? '—'}
+                                                        </span>
+                                                    ),
+                                                },
+                                                { label: 'الأم', value: orphan.family.mother_name ?? '—' },
+                                                { label: 'حالة الأم', value: orphan.family.mother_status ?? '—' },
+                                                {
+                                                    label: 'الهاتف الأساسي',
+                                                    value: (
+                                                        <span className="font-numeral" dir="ltr">
+                                                            {orphan.family.primary_phone ?? '—'}
+                                                        </span>
+                                                    ),
+                                                },
+                                                {
+                                                    label: 'الهاتف البديل',
+                                                    value: (
+                                                        <span className="font-numeral" dir="ltr">
+                                                            {orphan.family.secondary_phone ?? '—'}
+                                                        </span>
+                                                    ),
+                                                },
+                                            ]}
+                                        />
                                     </div>
                                 </div>
+
                                 {canViewFamilyNotes && (
-                                    <div className="pt-4 border-t border-border">
-                                        <p className="text-xs text-muted-foreground">ملاحظات الأسرة (خاصة)</p>
-                                        <p className="mt-1 text-sm">{orphan.family.notes ?? 'لا توجد ملاحظات'}</p>
-                                    </div>
+                                    <Card className="theme-card p-5 space-y-2">
+                                        <p className="text-xs font-bold text-muted-foreground tracking-wide">
+                                            ملاحظات الأسرة (خاصة)
+                                        </p>
+                                        <p className="text-sm text-foreground leading-relaxed whitespace-pre-line">
+                                            {orphan.family.notes ?? 'لا توجد ملاحظات مسجّلة لهذه الأسرة.'}
+                                        </p>
+                                    </Card>
                                 )}
-                            </Card>
+                            </div>
                         ) : (
                             <Card className="theme-card p-6"><EmptyState title="لا توجد أسرة مرتبطة" /></Card>
                         ),

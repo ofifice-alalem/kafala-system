@@ -209,7 +209,7 @@ class OrphanController extends Controller
             : [];
 
         $relations = [
-            'family:id,family_code,family_book_number,family_name,deceased_father_name,mother_name,mother_status,orphan_type,members_count,primary_phone,secondary_phone,area,address,status,notes',
+            'family:id,family_code,family_book_number,family_name,deceased_father_name,father_death_date,mother_name,mother_status,orphan_type,members_count,primary_phone,secondary_phone,area,address,status,notes',
             'guardians',
             'currentGuardian',
         ];
@@ -254,6 +254,7 @@ class OrphanController extends Controller
 
         if ($orphan->family !== null) {
             $canViewFamilyNotes = $request->user()?->can('viewNotes', $orphan->family) ?? false;
+            $orphan->family->loadCount('orphans');
 
             $familyPayload = [
                 'id' => $orphan->family->id,
@@ -261,10 +262,12 @@ class OrphanController extends Controller
                 'family_book_number' => $orphan->family->family_book_number,
                 'family_name' => $orphan->family->family_name,
                 'deceased_father_name' => $orphan->family->deceased_father_name,
+                'father_death_date' => $orphan->family->father_death_date?->format('Y-m-d'),
                 'mother_name' => $orphan->family->mother_name,
                 'mother_status' => $orphan->family->mother_status,
                 'orphan_type' => $orphan->family->orphan_type,
                 'members_count' => $orphan->family->members_count,
+                'orphans_count' => $orphan->family->orphans_count,
                 'primary_phone' => $orphan->family->primary_phone,
                 'secondary_phone' => $orphan->family->secondary_phone,
                 'area' => $orphan->family->area,
