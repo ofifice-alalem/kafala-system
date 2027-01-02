@@ -530,14 +530,19 @@ class BillingMonthEligibilityService
             ]);
         }
 
-        if ($matchingBrackets->count() > 1) {
+        $nonFallbackMatches = $matchingBrackets->where('is_fallback', false)->values();
+        $effectiveMatches = $nonFallbackMatches->isNotEmpty()
+            ? $nonFallbackMatches
+            : $matchingBrackets->values();
+
+        if ($effectiveMatches->count() > 1) {
             throw ValidationException::withMessages([
                 'items' => "يوجد تطابق غامض مع أكثر من فئة عمرية نشطة لعمر اليتيم ({$age}) في شهر ({$periodLabel}). يجب تصحيح تداخل الفئات العمرية.",
             ]);
         }
 
         /** @var AgeBracket $bracket */
-        $bracket = $matchingBrackets->first();
+        $bracket = $effectiveMatches->first();
         $refDateString = $referenceDate->format('Y-m-d');
 
         $matchingRates = SponsorshipRate::query()

@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Rates\SaveAgeBracketTrackRequest;
 use App\Http\Requests\Rates\StoreAgeBracketRequest;
 use App\Http\Requests\Rates\UpdateAgeBracketRequest;
 use App\Models\AgeBracket;
 use App\Models\ExpenseCategory;
+use App\Models\Orphan;
+use App\Models\Sponsorship;
 use App\Models\SponsorshipRate;
 use App\Services\SponsorshipRateService;
 use App\Support\AuditLogger;
@@ -37,7 +40,27 @@ class AgeBracketController extends Controller
             ->paginate(30)
             ->withQueryString();
 
-        $bracketIds = $paginator->getCollection()->pluck('id')->all();
+        $maleRows = AgeBracket::query()
+            ->where('gender_scope', 'male')
+            ->orderBy('min_age_years')
+            ->orderBy('is_fallback')
+            ->orderBy('id')
+            ->limit(200)
+            ->get();
+
+        $femaleRows = AgeBracket::query()
+            ->where('gender_scope', 'female')
+            ->orderBy('min_age_years')
+            ->orderBy('is_fallback')
+            ->orderBy('id')
+            ->limit(200)
+            ->get();
+
+        $bracketIds = array_values(array_unique(array_merge(
+            $paginator->getCollection()->pluck('id')->all(),
+            $maleRows->pluck('id')->all(),
+            $femaleRows->pluck('id')->all(),
+        )));
         $today = BusinessTimezone::now()->format('Y-m-d');
         $activeRatesByBracket = [];
         $pendingRatesByBracket = [];
@@ -84,7 +107,7 @@ class AgeBracketController extends Controller
             }
         }
 
-        $brackets = $paginator->through(fn (AgeBracket $bracket) => [
+        $formatBracket = fn (AgeBracket $bracket): array => [
             'id' => $bracket->id,
             'name' => $bracket->name,
             'min_age_years' => $bracket->min_age_years,
@@ -93,12 +116,17 @@ class AgeBracketController extends Controller
             'ends_sponsorship_at_max' => $bracket->ends_sponsorship_at_max,
             'alert_months_before' => $bracket->alert_months_before,
             'is_active' => $bracket->is_active,
+            'is_fallback' => (bool) $bracket->is_fallback,
             'current_rate' => $activeRatesByBracket[$bracket->id] ?? null,
             'pending_rate' => $pendingRatesByBracket[$bracket->id] ?? null,
-        ]);
+        ];
+
+        $brackets = $paginator->through($formatBracket);
 
         return Inertia::render('AgeBrackets/Index', [
             'brackets' => $brackets,
+            'maleTrack' => $maleRows->map($formatBracket)->values()->all(),
+            'femaleTrack' => $femaleRows->map($formatBracket)->values()->all(),
             'activeDeductionTotal' => ExpenseCategory::activeSponsorshipDeductionTotal(),
             'canManageRates' => $request->user()?->hasPermission('rates.manage') ?? false,
             'filters' => [
@@ -189,6 +217,12 @@ class AgeBracketController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            if ($locked->is_fallback) {
+                $data['max_age_years'] = null;
+                $data['gender_scope'] = $locked->gender_scope;
+                $data['is_active'] = true;
+            }
+
             $oldValues = $locked->only($auditKeys);
 
             $locked->fill($data)->save();
@@ -221,6 +255,186 @@ class AgeBracketController extends Controller
                 ? 'تم تحديث الفئة العمرية وإنشاء إصدار تسعيرة جديد بانتظار الاعتماد.'
                 : 'تم تحديث الفئة العمرية بنجاح.',
         );
+    }
+
+    public function saveTrack(SaveAgeBracketTrackRequest $request, string $gender): RedirectResponse
+    {
+        if (! in_array($gender, ['male', 'female'], true)) {
+            throw ValidationException::withMessages([
+                'gender' => 'المسار غير صالح؛ يجب أن يكون للذكور أو الإناث.',
+            ]);
+        }
+
+        $segments = array_values($request->validated('segments'));
+        $lastIndex = count($segments) - 1;
+
+        DB::transaction(function () use ($segments, $lastIndex, $gender, $request): void {
+            $existing = AgeBracket::query()
+                ->where('gender_scope', $gender)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $existingFallback = $existing->firstWhere('is_fallback', true);
+
+            if ((int) $segments[0]['min_age_years'] !== 0) {
+                throw ValidationException::withMessages([
+                    'segments' => 'يجب أن يبدأ المسار من العمر 0 سنة.',
+                ]);
+            }
+
+            $seenIds = [];
+
+            foreach ($segments as $i => $segment) {
+                $min = (int) $segment['min_age_years'];
+                $max = $segment['max_age_years'] !== null ? (int) $segment['max_age_years'] : null;
+                $isFallback = (bool) $segment['is_fallback'];
+                $id = isset($segment['id']) && $segment['id'] !== null ? (int) $segment['id'] : null;
+
+                if ($id !== null) {
+                    if (in_array($id, $seenIds, true)) {
+                        throw ValidationException::withMessages([
+                            'segments' => 'تم تكرار معرّف إحدى الفئات في المسار.',
+                        ]);
+                    }
+                    $seenIds[] = $id;
+
+                    if (! $existing->has($id)) {
+                        throw ValidationException::withMessages([
+                            'segments' => 'إحدى الفئات المرسلة لا تنتمي إلى هذا المسار.',
+                        ]);
+                    }
+                }
+
+                if ($i === $lastIndex) {
+                    if (! $isFallback || $max !== null) {
+                        throw ValidationException::withMessages([
+                            'segments' => 'يجب أن ينتهي المسار بالفئة العليا المفتوحة (بدون حد أقصى).',
+                        ]);
+                    }
+                } else {
+                    if ($isFallback) {
+                        throw ValidationException::withMessages([
+                            'segments' => 'الفئة العليا يجب أن تكون في نهاية المسار فقط.',
+                        ]);
+                    }
+
+                    if ($max === null || $max < $min) {
+                        throw ValidationException::withMessages([
+                            'segments' => 'يجب تحديد عمر أقصى صالح لكل فئة قبل الفئة العليا.',
+                        ]);
+                    }
+                }
+
+                if ($i > 0) {
+                    $prevMax = (int) $segments[$i - 1]['max_age_years'];
+                    if ($min !== $prevMax + 1) {
+                        throw ValidationException::withMessages([
+                            'segments' => 'يجب أن تكون الفئات متصلة بدون فجوات أو تداخل (بداية كل فئة تساوي نهاية السابقة + 1).',
+                        ]);
+                    }
+                }
+            }
+
+            if ($existingFallback !== null) {
+                $lastSubmittedId = isset($segments[$lastIndex]['id']) && $segments[$lastIndex]['id'] !== null
+                    ? (int) $segments[$lastIndex]['id']
+                    : null;
+
+                if ($lastSubmittedId !== $existingFallback->id) {
+                    throw ValidationException::withMessages([
+                        'segments' => 'لا يمكن حذف الفئة العليا المحمية أو استبدالها.',
+                    ]);
+                }
+            }
+
+            // Delete removed non-fallback brackets if unreferenced.
+            $toDelete = $existing->filter(fn (AgeBracket $b) => ! in_array($b->id, $seenIds, true));
+            foreach ($toDelete as $removed) {
+                if ($removed->is_fallback) {
+                    throw ValidationException::withMessages([
+                        'segments' => 'لا يمكن حذف الفئة العليا المحمية.',
+                    ]);
+                }
+
+                $hasOrphans = Orphan::query()->where('current_age_bracket_id', $removed->id)->exists();
+                $hasSponsorships = Sponsorship::query()->where('age_bracket_id', $removed->id)->exists();
+                $hasRates = SponsorshipRate::query()->where('age_bracket_id', $removed->id)->exists();
+
+                if ($hasOrphans || $hasSponsorships || $hasRates) {
+                    throw ValidationException::withMessages([
+                        'segments' => "لا يمكن حذف الفئة «{$removed->name}» لوجود سجلات مرتبطة بها.",
+                    ]);
+                }
+
+                $oldValues = $removed->only([
+                    'name', 'min_age_years', 'max_age_years', 'gender_scope',
+                    'ends_sponsorship_at_max', 'alert_months_before', 'is_active', 'is_fallback',
+                ]);
+                $removedId = $removed->id;
+                $removed->delete();
+
+                AuditLogger::log(
+                    action: 'age_bracket.deleted',
+                    entityType: 'age_bracket',
+                    entityId: $removedId,
+                    oldValues: $oldValues,
+                    newValues: null,
+                    userId: $request->user()?->id,
+                    ipAddress: $request->ip(),
+                );
+            }
+
+            // Create or update segments in order.
+            foreach ($segments as $i => $segment) {
+                $isFallback = $i === $lastIndex;
+                $payload = [
+                    'name' => trim((string) $segment['name']),
+                    'min_age_years' => (int) $segment['min_age_years'],
+                    'max_age_years' => $isFallback ? null : (int) $segment['max_age_years'],
+                    'gender_scope' => $gender,
+                    'ends_sponsorship_at_max' => (bool) ($segment['ends_sponsorship_at_max'] ?? false),
+                    'alert_months_before' => (int) ($segment['alert_months_before'] ?? 3),
+                    'is_active' => true,
+                    'is_fallback' => $isFallback,
+                ];
+
+                $id = isset($segment['id']) && $segment['id'] !== null ? (int) $segment['id'] : null;
+
+                if ($id !== null) {
+                    /** @var AgeBracket $model */
+                    $model = $existing->get($id);
+                    $oldValues = $model->only(array_keys($payload));
+                    $model->fill($payload)->save();
+
+                    if ($oldValues !== $model->only(array_keys($payload))) {
+                        AuditLogger::log(
+                            action: 'age_bracket.updated',
+                            entityType: 'age_bracket',
+                            entityId: $model->id,
+                            oldValues: $oldValues,
+                            newValues: $model->only(array_keys($payload)),
+                            userId: $request->user()?->id,
+                            ipAddress: $request->ip(),
+                        );
+                    }
+                } else {
+                    $created = AgeBracket::create($payload);
+
+                    AuditLogger::log(
+                        action: 'age_bracket.created',
+                        entityType: 'age_bracket',
+                        entityId: $created->id,
+                        oldValues: null,
+                        newValues: $created->only(array_keys($payload)),
+                        userId: $request->user()?->id,
+                        ipAddress: $request->ip(),
+                    );
+                }
+            }
+        });
+
+        return back()->with('success', 'تم حفظ خط الفئات العمرية بنجاح.');
     }
 
     private function createRateDraftForBracket(

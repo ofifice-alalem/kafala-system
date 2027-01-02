@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             PaymentMethodSeeder::class,
             SystemSettingSeeder::class,
+            AgeBracketSeeder::class,
         ]);
     }
 }

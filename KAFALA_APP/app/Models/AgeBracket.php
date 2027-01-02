@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'ends_sponsorship_at_max',
     'alert_months_before',
     'is_active',
+    'is_fallback',
 ])]
 class AgeBracket extends Model
 {
@@ -33,6 +34,7 @@ class AgeBracket extends Model
             'ends_sponsorship_at_max' => 'boolean',
             'alert_months_before' => 'integer',
             'is_active' => 'boolean',
+            'is_fallback' => 'boolean',
         ];
     }
 

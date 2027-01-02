@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Pencil, Plus, Search } from 'lucide-react';
+import { Lock, Pencil, Search } from 'lucide-react';
+import { AgeBracketTrackEditor } from '@/Components/AgeBracketTrackEditor';
 import {
     Button,
     Card,
@@ -41,6 +42,8 @@ function fromCents(cents: bigint): string {
 
 interface AgeBracketsIndexProps {
     brackets: Paginated<AgeBracketItem>;
+    maleTrack?: AgeBracketItem[];
+    femaleTrack?: AgeBracketItem[];
     activeDeductionTotal?: string;
     canManageRates?: boolean;
     filters: {
@@ -57,6 +60,8 @@ const GENDER_LABELS: Record<'all' | 'male' | 'female', string> = {
 
 export default function AgeBracketsIndex({
     brackets,
+    maleTrack = [],
+    femaleTrack = [],
     activeDeductionTotal = '0.00',
     canManageRates = false,
     filters,
@@ -85,23 +90,6 @@ export default function AgeBracketsIndex({
     const deductionCents = toCents(activeDeductionTotal);
     const rateTotalCents = toCents(form.data.rate_total_amount);
     const computedOrphanCents = rateTotalCents - deductionCents;
-
-    const openCreate = () => {
-        setEditing(null);
-        form.setData({
-            name: '',
-            min_age_years: '0',
-            max_age_years: '',
-            gender_scope: 'all',
-            ends_sponsorship_at_max: false,
-            alert_months_before: '3',
-            is_active: true,
-            rate_total_amount: '',
-            rate_effective_from: new Date().toISOString().slice(0, 10),
-        });
-        form.clearErrors();
-        setDialogOpen(true);
-    };
 
     const openEdit = (item: AgeBracketItem) => {
         setEditing(item);
@@ -159,7 +147,21 @@ export default function AgeBracketsIndex({
     };
 
     const columns: Column<AgeBracketItem>[] = [
-        { key: 'name', header: 'الفئة', render: (row) => <span className="font-bold text-foreground">{row.name}</span> },
+        {
+            key: 'name',
+            header: 'الفئة',
+            render: (row) => (
+                <div className="flex items-center gap-2">
+                    <span className="font-bold text-foreground">{row.name}</span>
+                    {row.is_fallback && (
+                        <span className="inline-flex items-center gap-1 border border-border bg-secondary/30 px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                            <Lock className="h-3 w-3" />
+                            فئة عليا
+                        </span>
+                    )}
+                </div>
+            ),
+        },
         {
             key: 'range',
             header: 'المدى العمري (سنة)',
@@ -237,19 +239,28 @@ export default function AgeBracketsIndex({
             <Head title="الفئات العمرية" />
             <PageHeader
                 title="الفئات العمرية وأهلية الكفالة"
-                subtitle="ضبط الشرائح العمرية وقواعد الجنس والتنبيه المسبق دون تثبيت حدود في الكود."
+                subtitle="مساران مستقلان للذكور والإناث بحدود متصلة بدون فجوات أو تداخل، تنتهي كل منهما بفئة عليا محمية."
                 breadcrumb="الرئيسية / الفئات العمرية"
-                action={
-                    canManage ? (
-                        <Button type="button" variant="primary" onClick={openCreate}>
-                            <Plus className="h-4 w-4" />
-                            فئة عمرية جديدة
-                        </Button>
-                    ) : undefined
-                }
             />
 
-            <Card className="theme-card p-5 space-y-5">
+            <div className="space-y-5">
+                <AgeBracketTrackEditor
+                    gender="male"
+                    title="خط الذكور"
+                    initialBrackets={maleTrack}
+                    canManage={canManage}
+                    onOpenSavedBracket={openEdit}
+                />
+
+                <AgeBracketTrackEditor
+                    gender="female"
+                    title="خط الإناث"
+                    initialBrackets={femaleTrack}
+                    canManage={canManage}
+                    onOpenSavedBracket={openEdit}
+                />
+
+                <Card className="theme-card p-5 space-y-5">
                 <form onSubmit={handleSearch} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
                     <div className="relative sm:col-span-2">
                         <Search className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -290,6 +301,7 @@ export default function AgeBracketsIndex({
                     </>
                 )}
             </Card>
+            </div>
 
             <Dialog
                 open={dialogOpen}
@@ -310,13 +322,14 @@ export default function AgeBracketsIndex({
                     </FormField>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <FormField label="العمر الأدنى (سنة)" required error={form.errors.min_age_years}>
-                            <Input type="number" min={0} max={100} className="font-numeral" value={form.data.min_age_years} onChange={(e) => form.setData('min_age_years', e.target.value)} />
+                            <Input type="number" min={0} max={100} disabled={Boolean(editing)} className="font-numeral" value={form.data.min_age_years} onChange={(e) => form.setData('min_age_years', e.target.value)} />
                         </FormField>
                         <FormField label="العمر الأقصى (اختياري)" error={form.errors.max_age_years}>
-                            <Input type="number" min={0} max={100} className="font-numeral" value={form.data.max_age_years} onChange={(e) => form.setData('max_age_years', e.target.value)} />
+                            <Input type="number" min={0} max={100} disabled={Boolean(editing)} className="font-numeral" value={editing?.is_fallback ? '' : form.data.max_age_years} placeholder={editing?.is_fallback ? '∞ (مفتوح)' : undefined} onChange={(e) => form.setData('max_age_years', e.target.value)} />
                         </FormField>
                         <FormField label="نطاق الجنس" required error={form.errors.gender_scope}>
                             <Select
+                                disabled={Boolean(editing?.is_fallback)}
                                 value={form.data.gender_scope}
                                 onChange={(e) => form.setData('gender_scope', e.target.value as 'all' | 'male' | 'female')}
                                 options={[
@@ -342,9 +355,10 @@ export default function AgeBracketsIndex({
                     <FormField label="حالة الفئة">
                         <div className="pt-1">
                             <Switch
-                                checked={form.data.is_active}
+                                disabled={Boolean(editing?.is_fallback)}
+                                checked={editing?.is_fallback ? true : form.data.is_active}
                                 onChange={(checked) => form.setData('is_active', checked)}
-                                label={form.data.is_active ? 'نشطة' : 'معطّلة'}
+                                label={editing?.is_fallback ? 'نشطة (محمية)' : form.data.is_active ? 'نشطة' : 'معطّلة'}
                             />
                         </div>
                     </FormField>

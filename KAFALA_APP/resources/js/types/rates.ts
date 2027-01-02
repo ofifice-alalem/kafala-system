@@ -7,6 +7,7 @@ export interface AgeBracketItem {
     ends_sponsorship_at_max: boolean;
     alert_months_before: number;
     is_active: boolean;
+    is_fallback?: boolean;
     current_rate?: {
         id: number;
         total_amount: string;

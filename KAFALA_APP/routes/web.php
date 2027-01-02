@@ -98,6 +98,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/age-brackets', [AgeBracketController::class, 'store'])
         ->middleware('permission:age_brackets.manage')
         ->name('age-brackets.store');
+    Route::post('/age-brackets/tracks/{gender}', [AgeBracketController::class, 'saveTrack'])
+        ->middleware('permission:age_brackets.manage')
+        ->whereIn('gender', ['male', 'female'])
+        ->name('age-brackets.tracks.save');
     Route::patch('/age-brackets/{ageBracket}', [AgeBracketController::class, 'update'])
         ->middleware('permission:age_brackets.manage')
         ->name('age-brackets.update');
