@@ -89,10 +89,10 @@ class ReceiptController extends Controller
             'receipts' => $paginator,
             'filters' => $filters,
             'sponsors' => $canCreate
-                ? Sponsor::query()->orderBy('full_name')->get(['id', 'sponsor_code', 'full_name', 'status'])
+                ? Sponsor::query()->orderBy('full_name')->limit(200)->get(['id', 'sponsor_code', 'full_name', 'status'])
                 : [],
             'paymentMethods' => $canCreate
-                ? PaymentMethod::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
+                ? PaymentMethod::query()->where('is_active', true)->orderBy('name')->limit(100)->get(['id', 'name'])
                 : [],
         ]);
     }

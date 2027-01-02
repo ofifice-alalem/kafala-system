@@ -204,7 +204,7 @@ class SponsorController extends Controller
             : [];
 
         $paymentMethods = ($canCreateReceipt || $canRefund)
-            ? PaymentMethod::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
+            ? PaymentMethod::query()->where('is_active', true)->orderBy('name')->limit(100)->get(['id', 'name'])
                 ->map(fn (PaymentMethod $m) => ['id' => $m->id, 'name' => $m->name])
                 ->values()
                 ->all()

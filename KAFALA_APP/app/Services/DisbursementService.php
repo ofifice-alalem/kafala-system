@@ -48,30 +48,24 @@ class DisbursementService
     {
         $orphanId = $orphan instanceof Orphan ? $orphan->id : $orphan;
 
-        $allocatedTotal = '0.00';
-        $allocatedRows = DB::table('receipt_items')
+        $allocatedSum = DB::table('receipt_items')
             ->where('orphan_id', $orphanId)
             ->where('is_active', 1)
-            ->orderBy('id')
-            ->pluck('orphan_share');
+            ->selectRaw('COALESCE(SUM(orphan_share), 0) AS total_allocated')
+            ->value('total_allocated');
 
-        foreach ($allocatedRows as $share) {
-            $allocatedTotal = bcadd($allocatedTotal, $this->normalizeDecimal($share), 2);
-        }
+        $allocatedTotal = $this->normalizeDecimal($allocatedSum ?? '0.00');
 
-        $disbursedTotal = '0.00';
-        $disbursedRows = DB::table('disbursement_items')
+        $disbursedSum = DB::table('disbursement_items')
             ->join('disbursements', 'disbursements.id', '=', 'disbursement_items.disbursement_id')
             ->where('disbursements.orphan_id', $orphanId)
             ->where('disbursements.status', 'posted')
             ->whereNull('disbursements.reversed_disbursement_id')
             ->where('disbursement_items.is_active', 1)
-            ->orderBy('disbursement_items.id')
-            ->pluck('disbursement_items.amount');
+            ->selectRaw('COALESCE(SUM(disbursement_items.amount), 0) AS total_disbursed')
+            ->value('total_disbursed');
 
-        foreach ($disbursedRows as $amount) {
-            $disbursedTotal = bcadd($disbursedTotal, $this->normalizeDecimal($amount), 2);
-        }
+        $disbursedTotal = $this->normalizeDecimal($disbursedSum ?? '0.00');
 
         return [
             'allocated_total' => $allocatedTotal,

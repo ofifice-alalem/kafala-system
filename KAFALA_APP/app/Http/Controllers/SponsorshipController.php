@@ -113,12 +113,14 @@ class SponsorshipController extends Controller
         $ageBrackets = AgeBracket::query()
             ->where('is_active', true)
             ->orderBy('min_age_years')
+            ->limit(100)
             ->get(['id', 'name', 'min_age_years', 'max_age_years', 'gender_scope'])
             ->values()->all();
 
         $approvedRates = SponsorshipRate::query()
             ->whereNotNull('approved_by')
             ->orderByDesc('effective_from')
+            ->limit(200)
             ->get(['id', 'age_bracket_id', 'total_amount', 'orphan_share', 'association_share', 'effective_from', 'effective_to'])
             ->map(fn (SponsorshipRate $r) => [
                 'id' => $r->id,

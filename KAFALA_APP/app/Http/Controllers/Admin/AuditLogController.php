@@ -29,6 +29,7 @@ class AuditLogController extends Controller
         $users = User::query()
             ->select(['id', 'name'])
             ->orderBy('name')
+            ->limit(200)
             ->get();
 
         return Inertia::render('Admin/AuditLogs/Index', [

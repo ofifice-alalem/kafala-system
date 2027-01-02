@@ -103,6 +103,7 @@ class AllocationController extends Controller
                     ->orderBy('id'),
             ])
             ->orderBy('full_name')
+            ->limit(200)
             ->get(['id', 'sponsor_code', 'full_name', 'status']);
 
         $canViewSponsorAccount = $request->user()?->hasPermission('sponsor_accounts.view') ?? false;

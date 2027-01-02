@@ -22,6 +22,7 @@ class RoleController extends Controller
             ->withCount('users')
             ->orderByDesc('is_system')
             ->orderBy('name')
+            ->limit(100)
             ->get(['id', 'code', 'name', 'description', 'permissions', 'is_system', 'created_at']);
 
         return Inertia::render('Admin/Roles/Index', [

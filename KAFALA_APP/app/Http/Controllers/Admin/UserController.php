@@ -39,6 +39,7 @@ class UserController extends Controller
         $roles = Role::query()
             ->select(['id', 'code', 'name'])
             ->orderBy('name')
+            ->limit(100)
             ->get();
 
         return Inertia::render('Admin/Users/Index', [

@@ -27,32 +27,25 @@ class SponsorAccountBalance
     {
         $sponsorId = $sponsor instanceof Sponsor ? $sponsor->id : $sponsor;
 
-        $ledgerBalance = '0.00';
-
-        $ledgerRows = DB::table('sponsor_account_transactions')
+        $ledgerTotals = DB::table('sponsor_account_transactions')
             ->where('sponsor_id', $sponsorId)
-            ->orderBy('id')
-            ->get(['direction', 'amount']);
+            ->selectRaw("
+                COALESCE(SUM(CASE WHEN direction = 'credit' THEN amount ELSE 0 END), 0) AS total_credit,
+                COALESCE(SUM(CASE WHEN direction = 'debit' THEN amount ELSE 0 END), 0) AS total_debit
+            ")
+            ->first();
 
-        foreach ($ledgerRows as $row) {
-            $amount = $this->normalizeDecimal($row->amount);
-            $ledgerBalance = $row->direction === 'credit'
-                ? bcadd($ledgerBalance, $amount, 2)
-                : bcsub($ledgerBalance, $amount, 2);
-        }
+        $totalCredit = $this->normalizeDecimal($ledgerTotals?->total_credit ?? '0.00');
+        $totalDebit = $this->normalizeDecimal($ledgerTotals?->total_debit ?? '0.00');
+        $ledgerBalance = bcsub($totalCredit, $totalDebit, 2);
 
-        $pendingReserved = '0.00';
-
-        $pendingAmounts = DB::table('sponsor_balance_dispositions')
+        $pendingSum = DB::table('sponsor_balance_dispositions')
             ->where('sponsor_id', $sponsorId)
             ->where('status', 'pending')
-            ->orderBy('id')
-            ->pluck('amount');
+            ->selectRaw('COALESCE(SUM(amount), 0) AS total_pending')
+            ->value('total_pending');
 
-        foreach ($pendingAmounts as $amount) {
-            $pendingReserved = bcadd($pendingReserved, $this->normalizeDecimal($amount), 2);
-        }
-
+        $pendingReserved = $this->normalizeDecimal($pendingSum ?? '0.00');
         $availableToSpend = bcsub($ledgerBalance, $pendingReserved, 2);
 
         return [
@@ -67,6 +60,10 @@ class SponsorAccountBalance
         $str = trim((string) $value);
         if ($str === '') {
             return '0.00';
+        }
+
+        if (str_contains($str, 'E') || str_contains($str, 'e')) {
+            return number_format((float) $str, 2, '.', '');
         }
 
         return bcadd($str, '0.00', 2);

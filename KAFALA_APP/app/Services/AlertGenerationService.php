@@ -25,7 +25,14 @@ class AlertGenerationService
         $created = 0;
         $skipped = 0;
 
-        $sponsorships = Sponsorship::query()
+        $activeBrackets = AgeBracket::query()
+            ->where('is_active', true)
+            ->orderBy('min_age_years')
+            ->orderBy('id')
+            ->limit(100)
+            ->get(['id', 'name', 'min_age_years', 'max_age_years', 'gender_scope', 'is_active']);
+
+        Sponsorship::query()
             ->with([
                 'orphan:id,orphan_code,full_name,gender,birth_date,benefit_status',
                 'ageBracket:id,name,min_age_years,max_age_years,gender_scope,ends_sponsorship_at_max,alert_months_before,is_active',
@@ -40,16 +47,15 @@ class AlertGenerationService
                 $q->where('is_active', true)
                     ->whereNotNull('max_age_years');
             })
-            ->orderBy('id')
-            ->get();
-
-        $activeBrackets = AgeBracket::query()
-            ->where('is_active', true)
-            ->orderBy('min_age_years')
-            ->orderBy('id')
-            ->get(['id', 'name', 'min_age_years', 'max_age_years', 'gender_scope', 'is_active']);
-
-        foreach ($sponsorships as $sponsorship) {
+            ->chunkById(100, function (Collection $sponsorships) use (
+                $today,
+                $activeBrackets,
+                $actorId,
+                $ipAddress,
+                &$created,
+                &$skipped,
+            ): void {
+                foreach ($sponsorships as $sponsorship) {
             $orphan = $sponsorship->orphan;
             $bracket = $sponsorship->ageBracket;
 
@@ -152,7 +158,8 @@ class AlertGenerationService
                 userId: $actorId,
                 ipAddress: $ipAddress,
             );
-        }
+                }
+            });
 
         return [
             'created' => $created,
