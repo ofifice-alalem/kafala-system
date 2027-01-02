@@ -20,6 +20,8 @@ class UpdateExpenseCategoryRequest extends FormRequest
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:255'],
             'is_aggregate_salary' => ['sometimes', 'boolean'],
+            'deduct_from_sponsorship' => ['sometimes', 'boolean'],
+            'sponsorship_deduction_amount' => ['required_if:deduct_from_sponsorship,true', 'nullable', 'numeric', 'gt:0', 'regex:/^\d{1,10}(\.\d{1,2})?$/'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

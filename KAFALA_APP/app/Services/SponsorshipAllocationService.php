@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ExpenseCategory;
 use App\Models\Orphan;
 use App\Models\ReceiptItem;
 use App\Models\Sponsor;
@@ -166,6 +167,14 @@ class SponsorshipAllocationService
 
                         // Resolve historical bracket & approved rate independently for this month (D1..D4, M-1, M-3, m-2).
                         $resolved = $this->eligibilityService->resolveForMonth($sponsorship, $orphan, $billingYear, $billingMonth);
+
+                        $lineAssociationShare = $this->resolveEffectiveAssociationShare(
+                            $resolved['total_amount'],
+                            $resolved['association_share'],
+                        );
+                        $lineOrphanShare = bcsub($resolved['total_amount'], $lineAssociationShare, 2);
+                        $resolved['association_share'] = $lineAssociationShare;
+                        $resolved['orphan_share'] = $lineOrphanShare;
 
                         $totalAmount = bcadd($totalAmount, $resolved['total_amount'], 2);
                         $orphanShareTotal = bcadd($orphanShareTotal, $resolved['orphan_share'], 2);
@@ -490,8 +499,12 @@ class SponsorshipAllocationService
                         ]);
                     }
 
-                    // Exact fixed-share difference: association only takes the remaining gap of its fixed rate share (never pro-rata percentage).
-                    $remainingAssociation = bcsub($resolved['association_share'], $paidAssociationShare, 2);
+                    // Exact fixed-share difference: association only takes the remaining gap of its active deduction cap (never pro-rata percentage).
+                    $effectiveAssociationCap = $this->resolveEffectiveAssociationShare(
+                        $requiredAmount,
+                        $resolved['association_share'],
+                    );
+                    $remainingAssociation = bcsub($effectiveAssociationCap, $paidAssociationShare, 2);
                     if (bccomp($remainingAssociation, '0.00', 2) < 0) {
                         $remainingAssociation = '0.00';
                     }
@@ -648,5 +661,21 @@ class SponsorshipAllocationService
         }
 
         throw new RuntimeException('Failed to generate a unique top-up allocation number after maximum retry attempts.', 0, $lastException);
+    }
+
+    /**
+     * Single source of truth: active fixed deductions from expense_categories take precedence
+     * over sponsorship_rates.association_share when any category deduction is enabled.
+     */
+    private function resolveEffectiveAssociationShare(string $totalAmount, string $rateAssociationShare): string
+    {
+        $categoryDeductionTotal = ExpenseCategory::activeSponsorshipDeductionTotal();
+        if (bccomp($categoryDeductionTotal, '0.00', 2) > 0) {
+            return bccomp($categoryDeductionTotal, $totalAmount, 2) <= 0
+                ? $categoryDeductionTotal
+                : $totalAmount;
+        }
+
+        return $rateAssociationShare;
     }
 }

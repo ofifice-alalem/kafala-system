@@ -975,100 +975,6 @@ export default function OrphanShow({
 
                                           <Card className="theme-card p-5 space-y-4">
                                               <div className="flex flex-wrap items-center justify-between gap-3">
-                                                  <div>
-                                                      <h2 className="text-base font-bold text-foreground">
-                                                          أشهر المستحقات
-                                                      </h2>
-                                                      <p className="text-xs text-muted-foreground mt-0.5">
-                                                          اضغط على الأشهر المتاحة لتحديدها وصرفها
-                                                      </p>
-                                                  </div>
-                                                  {canCreateDisbursement && selectedDisbursePeriods.length > 0 && (
-                                                      <Button
-                                                          type="button"
-                                                          variant="primary"
-                                                          onClick={() => setDisburseOpen(true)}
-                                                          disabled={
-                                                              !orphan.current_guardian ||
-                                                              paymentMethods.length === 0
-                                                          }
-                                                      >
-                                                          <Plus className="h-4 w-4" />
-                                                          صرف المحدد ({selectedDisbursePeriods.length}) — {formatDecimal(selectedDisburseTotal)}
-                                                      </Button>
-                                                  )}
-                                              </div>
-
-                                              {disbursementMonths.length === 0 ? (
-                                                  <EmptyState
-                                                      title="لا توجد أشهر مخصّصة بعد"
-                                                      description="تظهر هنا الأشهر التي تم تخصيصها لليتيم من حساب الكفيل."
-                                                  />
-                                              ) : (
-                                                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
-                                                      {disbursementMonths.map((item) => {
-                                                          const isSelected = Boolean(selectedPeriodsMap[item.period]);
-                                                          const isDisbursed = item.state === 'disbursed';
-                                                          const monthName = ARABIC_DISB_MONTHS[(item.billing_month - 1) % 12];
-
-                                                          return (
-                                                              <button
-                                                                  key={item.period}
-                                                                  type="button"
-                                                                  disabled={isDisbursed || !canCreateDisbursement}
-                                                                  onClick={() => toggleDisbursePeriod(item)}
-                                                                  className={
-                                                                      isDisbursed
-                                                                          ? 'relative p-3 border border-status-active/50 bg-status-active/10 text-start cursor-default'
-                                                                          : isSelected
-                                                                            ? 'relative p-3 border-2 border-primary bg-primary-subtle text-start cursor-pointer transition-colors'
-                                                                            : 'relative p-3 border border-border bg-background hover:border-primary/60 hover:bg-secondary/40 text-start cursor-pointer transition-colors'
-                                                                  }
-                                                              >
-                                                                  <div className="flex items-center justify-between gap-1">
-                                                                      <span dir="ltr" className="font-numeral text-xs font-bold text-foreground">
-                                                                          {item.period}
-                                                                      </span>
-                                                                      {(isDisbursed || isSelected) && (
-                                                                          <Check
-                                                                              className={
-                                                                                  isDisbursed
-                                                                                      ? 'h-3.5 w-3.5 text-status-active shrink-0'
-                                                                                      : 'h-3.5 w-3.5 text-primary shrink-0'
-                                                                              }
-                                                                          />
-                                                                      )}
-                                                                  </div>
-                                                                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                                                                      {monthName}
-                                                                  </p>
-                                                                  <div className="mt-2 pt-2 border-t border-border/60">
-                                                                      {isDisbursed ? (
-                                                                          <p className="text-[11px] font-semibold text-status-active">
-                                                                              تم الصرف ({formatDecimal(item.disbursed_amount)})
-                                                                          </p>
-                                                                      ) : (
-                                                                          <>
-                                                                              <p className="font-numeral text-sm font-bold text-foreground" dir="ltr">
-                                                                                  {formatDecimal(item.remaining_amount)}
-                                                                              </p>
-                                                                              {item.state === 'partial' && (
-                                                                                  <p className="text-[10px] text-status-warning">
-                                                                                      صُرف {formatDecimal(item.disbursed_amount)}
-                                                                                  </p>
-                                                                              )}
-                                                                          </>
-                                                                      )}
-                                                                  </div>
-                                                              </button>
-                                                          );
-                                                      })}
-                                                  </div>
-                                              )}
-                                          </Card>
-
-                                          <Card className="theme-card p-5 space-y-4">
-                                              <div className="flex flex-wrap items-center justify-between gap-3">
                                                   <h2 className="text-base font-bold text-foreground">
                                                       سجل صرف اليتيم ({disbursements.length})
                                                   </h2>
@@ -1076,7 +982,10 @@ export default function OrphanShow({
                                                       <Button
                                                           type="button"
                                                           variant="primary"
-                                                          onClick={() => setDisburseOpen(true)}
+                                                          onClick={() => {
+                                                              setSelectedPeriodsMap({});
+                                                              setDisburseOpen(true);
+                                                          }}
                                                           disabled={
                                                               !orphan.current_guardian ||
                                                               paymentMethods.length === 0 ||
@@ -1443,12 +1352,22 @@ export default function OrphanShow({
             {/* Create Disbursement Dialog */}
             <Dialog
                 open={disburseOpen}
-                onClose={() => setDisburseOpen(false)}
+                onClose={() => {
+                    setDisburseOpen(false);
+                    setSelectedPeriodsMap({});
+                }}
                 title="تسجيل صرف جديد"
                 description={`الأشهر المحددة: ${selectedDisbursePeriods.length} · الإجمالي: ${selectedDisburseTotal}`}
                 footer={
                     <div className="grid grid-cols-2 gap-3 w-full">
-                        <Button type="button" variant="outline" onClick={() => setDisburseOpen(false)}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                                setDisburseOpen(false);
+                                setSelectedPeriodsMap({});
+                            }}
+                        >
                             إلغاء
                         </Button>
                         <Button
@@ -1474,40 +1393,96 @@ export default function OrphanShow({
                     )}
 
                     <div className="space-y-2">
-                        <p className="text-xs font-bold text-foreground">
-                            اختر الأشهر المراد صرفها
-                        </p>
-                        {selectableDisburseMonths.length === 0 ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-foreground">
+                                اختر الأشهر المراد صرفها
+                            </p>
+                            <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                                <span className="inline-flex items-center gap-1">
+                                    <span className="h-2.5 w-2.5 rounded-full border-2 border-status-active bg-status-active/20" />
+                                    مصروف
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                    <span className="h-2.5 w-2.5 rounded-full border-2 border-primary bg-primary-subtle" />
+                                    محدد
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                    <span className="h-2.5 w-2.5 rounded-full border-2 border-border bg-background" />
+                                    متاح
+                                </span>
+                            </div>
+                        </div>
+
+                        {disbursementMonths.length === 0 ? (
                             <p className="text-xs text-muted-foreground">
-                                جميع الأشهر المخصّصة تم صرفها بالكامل.
+                                لا توجد أشهر مخصّصة بعد.
                             </p>
                         ) : (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                {selectableDisburseMonths.map((item) => {
-                                    const isSelected = Boolean(selectedPeriodsMap[item.period]);
-                                    return (
-                                        <button
-                                            key={item.period}
-                                            type="button"
-                                            onClick={() => toggleDisbursePeriod(item)}
-                                            className={
-                                                isSelected
-                                                    ? 'p-2.5 border-2 border-primary bg-primary-subtle text-start cursor-pointer'
-                                                    : 'p-2.5 border border-border bg-background hover:border-primary/60 text-start cursor-pointer'
-                                            }
-                                        >
-                                            <div className="flex items-center justify-between gap-1">
-                                                <span dir="ltr" className="font-numeral text-xs font-bold">
+                            <div className="border border-border bg-card/40 px-4 py-5 overflow-x-auto">
+                                <div className="relative inline-flex items-start gap-6 min-w-full">
+                                    <span
+                                        aria-hidden="true"
+                                        className="absolute right-5 left-5 top-[38px] h-[2px] bg-border z-0"
+                                    />
+                                    {disbursementMonths.map((item) => {
+                                        const isDisbursed = item.state === 'disbursed';
+                                        const isSelected = Boolean(selectedPeriodsMap[item.period]);
+                                        const monthName = ARABIC_DISB_MONTHS[(item.billing_month - 1) % 12];
+
+                                        return (
+                                            <button
+                                                key={item.period}
+                                                type="button"
+                                                disabled={isDisbursed}
+                                                onClick={() => toggleDisbursePeriod(item)}
+                                                className="relative z-10 flex flex-col items-center shrink-0 min-w-[64px] cursor-pointer disabled:cursor-default focus:outline-none"
+                                            >
+                                                <span
+                                                    dir="ltr"
+                                                    className="font-numeral text-[10px] font-medium text-muted-foreground mb-1.5"
+                                                >
                                                     {item.period}
                                                 </span>
-                                                {isSelected && <Check className="h-3.5 w-3.5 text-primary" />}
-                                            </div>
-                                            <p dir="ltr" className="font-numeral text-xs text-muted-foreground mt-1">
-                                                {formatDecimal(item.remaining_amount)}
-                                            </p>
-                                        </button>
-                                    );
-                                })}
+                                                <span
+                                                    className={
+                                                        isDisbursed
+                                                            ? 'h-8 w-8 rounded-full border-2 border-status-active bg-status-active/15 text-status-active flex items-center justify-center'
+                                                            : isSelected
+                                                              ? 'h-8 w-8 rounded-full border-2 border-primary bg-primary-subtle text-primary flex items-center justify-center transition-transform scale-110'
+                                                              : 'h-8 w-8 rounded-full border-2 border-border bg-background text-muted-foreground hover:border-primary/70 hover:text-foreground flex items-center justify-center transition-colors'
+                                                    }
+                                                >
+                                                    {(isDisbursed || isSelected) ? (
+                                                        <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                                                    ) : (
+                                                        <span className="font-numeral text-[10px] font-bold">
+                                                            {String(item.billing_month).padStart(2, '0')}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <span className="text-[10px] text-muted-foreground mt-1.5">
+                                                    {monthName}
+                                                </span>
+                                                {isDisbursed ? (
+                                                    <span className="text-[10px] font-semibold text-status-active mt-0.5">
+                                                        مصروف
+                                                    </span>
+                                                ) : (
+                                                    <span
+                                                        dir="ltr"
+                                                        className={
+                                                            isSelected
+                                                                ? 'font-numeral text-[11px] font-bold text-primary mt-0.5'
+                                                                : 'font-numeral text-[11px] font-bold text-foreground mt-0.5'
+                                                        }
+                                                    >
+                                                        {formatDecimal(item.remaining_amount)}
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
                             </div>
                         )}
                     </div>

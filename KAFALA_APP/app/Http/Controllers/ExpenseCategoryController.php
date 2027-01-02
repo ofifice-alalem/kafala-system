@@ -21,11 +21,23 @@ class ExpenseCategoryController extends Controller
 
         $categories = ExpenseCategory::query()
             ->orderBy('name')
-            ->paginate(30, ['id', 'code', 'name', 'description', 'is_aggregate_salary', 'is_active', 'created_at', 'updated_at'])
+            ->paginate(30, [
+                'id',
+                'code',
+                'name',
+                'description',
+                'is_aggregate_salary',
+                'deduct_from_sponsorship',
+                'sponsorship_deduction_amount',
+                'is_active',
+                'created_at',
+                'updated_at',
+            ])
             ->withQueryString();
 
         return Inertia::render('Expenses/Categories', [
             'categories' => $categories,
+            'activeDeductionTotal' => ExpenseCategory::activeSponsorshipDeductionTotal(),
         ]);
     }
 
@@ -37,11 +49,14 @@ class ExpenseCategoryController extends Controller
         $user = $request->user();
 
         DB::transaction(function () use ($validated, $user, $request): void {
+            $deduct = (bool) ($validated['deduct_from_sponsorship'] ?? false);
             $category = ExpenseCategory::create([
                 'code' => $validated['code'],
                 'name' => $validated['name'],
                 'description' => $validated['description'] ?? null,
                 'is_aggregate_salary' => (bool) ($validated['is_aggregate_salary'] ?? false),
+                'deduct_from_sponsorship' => $deduct,
+                'sponsorship_deduction_amount' => $deduct ? ($validated['sponsorship_deduction_amount'] ?? null) : null,
                 'is_active' => (bool) ($validated['is_active'] ?? true),
             ]);
 
@@ -50,7 +65,15 @@ class ExpenseCategoryController extends Controller
                 entityType: 'expense_category',
                 entityId: $category->id,
                 oldValues: null,
-                newValues: $category->only(['code', 'name', 'description', 'is_aggregate_salary', 'is_active']),
+                newValues: $category->only([
+                    'code',
+                    'name',
+                    'description',
+                    'is_aggregate_salary',
+                    'deduct_from_sponsorship',
+                    'sponsorship_deduction_amount',
+                    'is_active',
+                ]),
                 userId: $user->id,
                 ipAddress: $request->ip(),
             );
@@ -72,16 +95,29 @@ class ExpenseCategoryController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $oldValues = $locked->only(['name', 'description', 'is_aggregate_salary', 'is_active']);
+            $auditFields = [
+                'name',
+                'description',
+                'is_aggregate_salary',
+                'deduct_from_sponsorship',
+                'sponsorship_deduction_amount',
+                'is_active',
+            ];
+            $oldValues = $locked->only($auditFields);
 
-            $locked->fill($validated)->save();
+            $updates = $validated;
+            if (array_key_exists('deduct_from_sponsorship', $updates) && ! (bool) $updates['deduct_from_sponsorship']) {
+                $updates['sponsorship_deduction_amount'] = null;
+            }
+
+            $locked->fill($updates)->save();
 
             AuditLogger::log(
                 action: 'expense_category.updated',
                 entityType: 'expense_category',
                 entityId: $locked->id,
                 oldValues: $oldValues,
-                newValues: $locked->only(['name', 'description', 'is_aggregate_salary', 'is_active']),
+                newValues: $locked->only($auditFields),
                 userId: $user->id,
                 ipAddress: $request->ip(),
             );
