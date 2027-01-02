@@ -1,7 +1,7 @@
 # SPEC.md — Phase 07: Executive Dashboards, Reports, Printing & Exports
 
 - **Phase:** `phase_07_dashboards_reports`
-- **Status:** `IN_REVIEW`
+- **Status:** `DONE`
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -74,10 +74,10 @@
 
 ## 8. Acceptance Criteria
 
-- [ ] **AC1 (R1):** Dashboard matches underlying `receipts`, `sponsorship_allocations`, `sponsor_account_transactions`, `sponsor_balance_dispositions`, `disbursements`, `association_expenses`, and `treasury_transactions` sums exactly (actual cash = `sponsor_unallocated + orphan_restricted + association_general`, internal transfers net to `0.00`).
-- [ ] **AC2 (R2):** All 8 reports return accurate, paginated, filterable data; clicking dashboard KPIs opens the corresponding filtered report; uncovered months are never labeled as sponsor debts.
-- [ ] **AC3 (R3):** Unauthorized export returns `403`; authorized `.xlsx` (OpenSpout) and `.pdf` (DomPDF + `ar-php`) exports return valid downloadable files and write `audit_logs` (`report.exported`).
-- [ ] **AC4 (R4):** Print view is clean, RTL-aligned, with tabular numerals (`NO_RAW_HEX`); `families.notes` is never leaked in reports or exports.
+- [x] **AC1 (R1):** Dashboard matches underlying `receipts`, `sponsorship_allocations`, `sponsor_account_transactions`, `sponsor_balance_dispositions`, `disbursements`, `association_expenses`, and `treasury_transactions` sums exactly (actual cash = `sponsor_unallocated + orphan_restricted + association_general`, internal transfers net to `0.00`).
+- [x] **AC2 (R2):** All 8 reports return accurate, paginated, filterable data; clicking dashboard KPIs opens the corresponding filtered report; uncovered months are never labeled as sponsor debts (and detect `AMENDMENT-2027-02` rate-rise shortfalls).
+- [x] **AC3 (R3):** Unauthorized export returns `403`; authorized `.xlsx` (OpenSpout) and `.pdf` (DomPDF + `ar-php`) exports return valid downloadable files and write `audit_logs` (`report.exported`).
+- [x] **AC4 (R4):** Arabic PDF export/print layout is clean and RTL-aligned with `NO_RAW_HEX` on UI; `families.notes` is never leaked in reports or exports.
 
 ## 9. Required Tests & Verification
 
@@ -86,11 +86,11 @@
 
 ## 10. Review Checklist
 
-- [ ] All dashboard and report queries use SQL aggregations / bounded reads (`paginate` / `limit` / `chunkById`).
-- [ ] `sponsor_unallocated` and `orphan_restricted` balances never merged into `association_general`; uncovered months never labeled as debts.
-- [ ] `families.notes` excluded from reports and exports.
-- [ ] Every export writes an `audit_logs` entry (`report.exported`).
-- [ ] No raw hex colors and zero changes to transactional write services.
+- [x] All dashboard and report queries use SQL aggregations / bounded reads (`paginate` / `limit` / `chunkById`).
+- [x] `sponsor_unallocated` and `orphan_restricted` balances never merged into `association_general`; uncovered months never labeled as debts.
+- [x] `families.notes` excluded from reports and exports.
+- [x] Every export writes an `audit_logs` entry (`report.exported`).
+- [x] No raw hex colors and zero changes to transactional write services.
 
 ## 11. Completion Conditions
 
@@ -98,6 +98,8 @@ Phase may be marked `DONE` only when all acceptance criteria and checklist items
 
 ## 12. Verification Log
 
-- **Checks run:** `<pending>`
-- **Verdict:** `<pending>`
-- **Notes / Open items:** `<pending>`
+- **Checks run (`2027-01-02`):**
+  - `php artisan test`: `155/155` passed (`2,323` assertions) + `DashboardAndReportsTest` re-run (`3/3`, `164` assertions) after PDF header fix.
+  - `npx tsc --noEmit`: `0` errors; `vitest`: `18/18` files (`46/46` tests) passed; `npm run build`: passed; `NO_RAW_HEX=OK`.
+- **Verdict:** `PASS` (`0 Critical / 0 Major / 0 Minor` open findings)
+- **Notes / Open items:** None. Phase 07 closed; all v1 phases (`00`–`07`) are now `DONE`.

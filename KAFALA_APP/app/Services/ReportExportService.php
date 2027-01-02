@@ -161,7 +161,7 @@ class ReportExportService
             ? $arabic->utf8Glyphs($text)
             : $text;
 
-        $associationName = SystemSetting::query()->where('key', 'association_name')->value('value');
+        $associationName = SystemSetting::query()->where('key', 'association_name')->first()?->value;
         $orgLabel = is_string($associationName) && $associationName !== ''
             ? $associationName
             : 'منظومة كفالة الأيتام';

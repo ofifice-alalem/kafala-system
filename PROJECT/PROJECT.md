@@ -3,7 +3,7 @@
 ## Identity
 
 - **Name:** Orphan Sponsorship Management System (`منظومة كفالة الأيتام`)
-- **Status:** `IN_PROGRESS` (`phase_00`, `phase_01`, `phase_02` [+ `AMENDMENT-2027-01`], `phase_03` [+ `AMENDMENT-2027-02`], `phase_04`, `phase_05`, and `phase_06` `DONE`; `phase_07` `APPROVED`)
+- **Status:** `DONE` (`phase_00`–`phase_07` all `DONE`, incl. `AMENDMENT-2027-01`, `AMENDMENT-2027-02`, and Phase 05 simplified expense model)
 - **Summary:** A web-based charitable association system managing the complete orphan sponsorship lifecycle: families, independent orphan profiles, historical guardians, sponsors with independent unallocated financial accounts, sponsorship contracts (active/ended, strictly one active sponsor per orphan), effective-dated age-bracket rates, cash deposits & printable receipts, explicit allocations to orphan entitlements & full calendar billing months, disbursements to verified guardians, aggregate association expenses & three-bucket treasury ledger, in-kind aid disbursements, reporting, granular RBAC, and immutable audit logging.
 
 ## Roles / Users
