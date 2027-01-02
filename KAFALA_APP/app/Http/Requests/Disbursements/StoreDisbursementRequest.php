@@ -22,14 +22,22 @@ class StoreDisbursementRequest extends FormRequest
     {
         return [
             'orphan_id' => ['required', 'integer', Rule::exists('orphans', 'id')],
-            'guardian_id' => ['required', 'integer', Rule::exists('guardians', 'id')],
+            'guardian_id' => ['nullable', 'integer', Rule::exists('guardians', 'id')],
             'payment_method_id' => ['required', 'integer', Rule::exists('payment_methods', 'id')->where('is_active', true)],
             'disbursement_date' => ['required', 'date'],
+            'selected_periods' => ['nullable', 'array', 'min:1'],
+            'selected_periods.*.billing_year' => ['required', 'integer', 'min:2000', 'max:9999'],
+            'selected_periods.*.billing_month' => ['required', 'integer', 'between:1,12'],
             'total_amount' => [
-                'required',
+                'required_without:selected_periods',
+                'nullable',
                 'string',
                 'regex:/^\d+(\.\d{1,2})?$/',
                 function (string $attribute, mixed $value, Closure $fail): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+
                     $normalized = bcadd(trim((string) $value), '0.00', 2);
 
                     if (bccomp($normalized, '0.00', 2) <= 0) {

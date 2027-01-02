@@ -1,9 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Ban, Eye, Pencil, Plus, Printer, UserPlus } from 'lucide-react';
+import { Ban, Check, Eye, Pencil, Plus, Printer, UserPlus } from 'lucide-react';
 import {
     Alert,
-    AnnualPaymentTimeline,
     Button,
     Card,
     Checkbox,
@@ -21,6 +20,10 @@ import {
     Textarea,
     type Column,
 } from '@/Components/Mirage';
+import {
+    OrphanCoverageTimeline,
+    type OrphanCoverageMonthNode,
+} from '@/Components/OrphanCoverageTimeline';
 import { AppShell } from '@/Layouts/AppShell';
 import { formatDecimal } from '@/lib/format';
 import {
@@ -30,7 +33,6 @@ import {
     PHASE_03_TIMELINE_NOTICE,
     SPONSORSHIP_STATUS_META,
     buildLiveMonthlyItems,
-    buildNeutralMonthlyItems,
     extractSponsorshipYears,
     filterSponsorshipsByYear,
     formatContractValueSummary,
@@ -76,6 +78,44 @@ interface OrphanInKindAidRow {
     notes: string | null;
 }
 
+interface DisbursementMonthItem {
+    billing_year: number;
+    billing_month: number;
+    period: string;
+    allocated_amount: string;
+    disbursed_amount: string;
+    remaining_amount: string;
+    state: 'disbursed' | 'partial' | 'available';
+}
+
+const ARABIC_DISB_MONTHS = [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+];
+
+function parseCents(value: string): bigint {
+    const [wholeRaw, fracRaw = ''] = value.trim().split('.');
+    const whole = BigInt(wholeRaw || '0');
+    const frac = BigInt(fracRaw.padEnd(2, '0').slice(0, 2));
+    return whole * 100n + frac;
+}
+
+function formatCents(cents: bigint): string {
+    const whole = cents / 100n;
+    const frac = (cents % 100n).toString().padStart(2, '0');
+    return `${whole.toString()}.${frac}`;
+}
+
 interface OrphanShowProps {
     orphan: OrphanDetail;
     canViewFamilyNotes: boolean;
@@ -88,6 +128,7 @@ interface OrphanShowProps {
     canPrintDisbursement?: boolean;
     canApproveDisbursementException?: boolean;
     entitlements?: OrphanEntitlements | null;
+    disbursementMonths?: DisbursementMonthItem[];
     disbursements?: OrphanDisbursementRow[];
     paymentMethods?: PaymentMethodOption[];
     canViewInKindAid?: boolean;
@@ -104,8 +145,8 @@ export default function OrphanShow({
     canViewDisbursements = false,
     canCreateDisbursement = false,
     canPrintDisbursement = false,
-    canApproveDisbursementException = false,
     entitlements = null,
+    disbursementMonths = [],
     disbursements = [],
     paymentMethods = [],
     canViewInKindAid = false,
@@ -128,45 +169,58 @@ export default function OrphanShow({
     const [editingGuardian, setEditingGuardian] = useState<GuardianItem | null>(null);
     const [disburseOpen, setDisburseOpen] = useState(false);
 
-    const selectableGuardians = useMemo(
-        () =>
-            canApproveDisbursementException
-                ? orphan.guardians
-                : orphan.guardians.filter((g) => g.is_current),
-        [orphan.guardians, canApproveDisbursementException],
+    const [selectedPeriodsMap, setSelectedPeriodsMap] = useState<Record<string, DisbursementMonthItem>>({});
+
+    const toggleDisbursePeriod = (item: DisbursementMonthItem) => {
+        if (item.state === 'disbursed') return;
+        setSelectedPeriodsMap((prev) => {
+            const next = { ...prev };
+            if (next[item.period]) {
+                delete next[item.period];
+            } else {
+                next[item.period] = item;
+            }
+            return next;
+        });
+    };
+
+    const selectedDisbursePeriods = useMemo(
+        () => Object.values(selectedPeriodsMap),
+        [selectedPeriodsMap],
     );
 
-    const defaultGuardianId = orphan.current_guardian?.id
-        ? String(orphan.current_guardian.id)
-        : selectableGuardians[0]?.id
-          ? String(selectableGuardians[0].id)
-          : '';
+    const selectedDisburseTotal = useMemo(() => {
+        const totalCents = selectedDisbursePeriods.reduce(
+            (sum, item) => sum + parseCents(item.remaining_amount),
+            0n,
+        );
+        return formatCents(totalCents);
+    }, [selectedDisbursePeriods]);
+
+    const selectableDisburseMonths = useMemo(
+        () => disbursementMonths.filter((m) => m.state !== 'disbursed'),
+        [disbursementMonths],
+    );
 
     const disburseForm = useForm({
         orphan_id: orphan.id,
-        guardian_id: defaultGuardianId,
         payment_method_id: paymentMethods[0]?.id ? String(paymentMethods[0].id) : '',
         disbursement_date: new Date().toISOString().slice(0, 10),
-        total_amount: '',
-        exception_note: '',
         notes: '',
     });
 
-    const selectedDisburseGuardian = useMemo(
-        () => orphan.guardians.find((g) => String(g.id) === disburseForm.data.guardian_id) ?? null,
-        [orphan.guardians, disburseForm.data.guardian_id],
-    );
-    const requiresExceptionNote = selectedDisburseGuardian !== null && !selectedDisburseGuardian.is_current;
-
     const handleDisburseSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        if (selectedDisbursePeriods.length === 0) return;
+
         disburseForm.transform((data) => ({
             orphan_id: orphan.id,
-            guardian_id: Number(data.guardian_id),
             payment_method_id: Number(data.payment_method_id),
             disbursement_date: data.disbursement_date,
-            total_amount: data.total_amount.trim(),
-            exception_note: requiresExceptionNote ? data.exception_note.trim() : null,
+            selected_periods: selectedDisbursePeriods.map((p) => ({
+                billing_year: p.billing_year,
+                billing_month: p.billing_month,
+            })),
             notes: data.notes.trim() || null,
         }));
 
@@ -174,7 +228,8 @@ export default function OrphanShow({
             preserveScroll: true,
             onSuccess: () => {
                 setDisburseOpen(false);
-                disburseForm.reset('total_amount', 'exception_note', 'notes');
+                setSelectedPeriodsMap({});
+                disburseForm.reset('notes');
             },
         });
     };
@@ -188,6 +243,7 @@ export default function OrphanShow({
         [sortedSponsorships],
     );
     const [selectedYear, setSelectedYear] = useState<string>(() => availableYears[0] ?? String(new Date().getFullYear()));
+    const [timelineVariant, setTimelineVariant] = useState<'stem' | 'line'>('stem');
     const effectiveYear = availableYears.includes(selectedYear) ? selectedYear : availableYears[0];
     const yearSponsorships = useMemo(
         () => filterSponsorshipsByYear(sortedSponsorships, effectiveYear),
@@ -211,7 +267,76 @@ export default function OrphanShow({
                 : null,
         [canViewCoverageTimeline, primaryCoverageTimeline, effectiveYear],
     );
-    const neutralMonths = useMemo(() => buildNeutralMonthlyItems(), []);
+
+    const coverageNodes = useMemo<OrphanCoverageMonthNode[]>(() => {
+        const months = Array.from({ length: 12 }, (_, idx) => idx + 1);
+        if (!liveMonthly) {
+            return months.map((month) => ({ month, status: 'upcoming' as const }));
+        }
+
+        const yearNum = Number(effectiveYear);
+        const currentPeriod = primaryCoverageTimeline?.current_business_month ?? '';
+        const uncoveredByMonth = new Map(
+            (primaryCoverageTimeline?.uncovered_months ?? [])
+                .filter((u) => u.billing_year === yearNum)
+                .map((u) => [u.billing_month, u]),
+        );
+        const coveredByMonth = new Map(
+            (primaryCoverageTimeline?.covered_months ?? [])
+                .filter((c) => c.billing_year === yearNum)
+                .map((c) => [c.billing_month, c]),
+        );
+
+        return months.map((month) => {
+            const covered = coveredByMonth.get(month);
+            if (covered) {
+                if (covered.state === 'shortfall') {
+                    return {
+                        month,
+                        status: 'partial' as const,
+                        paidAmount: formatDecimal(covered.total_amount),
+                        missingAmount: covered.remaining ? formatDecimal(covered.remaining) : null,
+                    };
+                }
+                return {
+                    month,
+                    status: 'paid' as const,
+                    paidAmount: formatDecimal(covered.total_amount),
+                };
+            }
+
+            const uncovered = uncoveredByMonth.get(month);
+            if (uncovered && currentPeriod !== '' && uncovered.period <= currentPeriod) {
+                return {
+                    month,
+                    status: 'missed' as const,
+                    missingAmount: uncovered.total_amount ? formatDecimal(uncovered.total_amount) : null,
+                };
+            }
+
+            return { month, status: 'upcoming' as const };
+        });
+    }, [liveMonthly, primaryCoverageTimeline, effectiveYear]);
+
+    const sponsorshipSummaryText = useMemo(
+        () =>
+            primarySponsorship
+                ? liveMonthly
+                    ? formatLiveCoverageSummary(
+                          primarySponsorship.rate_total,
+                          liveMonthly.coveredCount,
+                          liveMonthly.uncoveredCount,
+                          primaryCoverageTimeline?.last_covered_month ?? null,
+                          {
+                              shortfallCount: liveMonthly.shortfallCount,
+                              futurePaidCount: liveMonthly.futurePaidCount,
+                              surplusCount: liveMonthly.surplusCount,
+                          },
+                      )
+                    : formatContractValueSummary(primarySponsorship.rate_total)
+                : '',
+        [primarySponsorship, liveMonthly, primaryCoverageTimeline],
+    );
     const orphanSponsorshipStatusMeta = ORPHAN_SPONSORSHIP_STATUS_META[orphan.sponsorship_status];
 
     const editForm = useForm({
@@ -665,13 +790,31 @@ export default function OrphanShow({
                                                   <h2 className="text-base font-bold text-foreground">
                                                       الخط الزمني للكفالة السنوية
                                                   </h2>
-                                                  <div className="w-28">
-                                                      <Select
-                                                          aria-label="سنة الكفالة"
-                                                          value={effectiveYear}
-                                                          onChange={(e) => setSelectedYear(e.target.value)}
-                                                          options={availableYears.map((y) => ({ value: y, label: y }))}
-                                                      />
+                                                  <div className="flex flex-wrap items-center gap-2">
+                                                      <div className="w-28">
+                                                          <Select
+                                                              aria-label="سنة الكفالة"
+                                                              value={effectiveYear}
+                                                              onChange={(e) => setSelectedYear(e.target.value)}
+                                                              options={availableYears.map((y) => ({ value: y, label: y }))}
+                                                          />
+                                                      </div>
+                                                      <Button
+                                                          type="button"
+                                                          size="sm"
+                                                          variant={timelineVariant === 'stem' ? 'primary' : 'outline'}
+                                                          onClick={() => setTimelineVariant('stem')}
+                                                      >
+                                                          عرض رأسي
+                                                      </Button>
+                                                      <Button
+                                                          type="button"
+                                                          size="sm"
+                                                          variant={timelineVariant === 'line' ? 'primary' : 'outline'}
+                                                          onClick={() => setTimelineVariant('line')}
+                                                      >
+                                                          عرض أفقي
+                                                      </Button>
                                                   </div>
                                               </div>
 
@@ -689,31 +832,19 @@ export default function OrphanShow({
                                               </Alert>
 
                                               {primarySponsorship ? (
-                                                  <AnnualPaymentTimeline
-                                                      title={primarySponsorship.sponsor_name ?? '—'}
-                                                      subtitle={
-                                                          primarySponsorship.age_bracket_name
-                                                              ? `${orphan.full_name} — ${primarySponsorship.age_bracket_name}`
-                                                              : orphan.full_name
-                                                      }
-                                                      year={effectiveYear}
-                                                      months={liveMonthly ? liveMonthly.months : neutralMonths}
-                                                      summary={
-                                                          liveMonthly
-                                                              ? formatLiveCoverageSummary(
-                                                                    primarySponsorship.rate_total,
-                                                                    liveMonthly.coveredCount,
-                                                                    liveMonthly.uncoveredCount,
-                                                                    primaryCoverageTimeline?.last_covered_month ?? null,
-                                                                    {
-                                                                        shortfallCount: liveMonthly.shortfallCount,
-                                                                        futurePaidCount: liveMonthly.futurePaidCount,
-                                                                        surplusCount: liveMonthly.surplusCount,
-                                                                    },
-                                                                )
-                                                              : formatContractValueSummary(primarySponsorship.rate_total)
-                                                      }
-                                                  />
+                                                  <div className="space-y-3">
+                                                      <OrphanCoverageTimeline
+                                                          sponsorName={primarySponsorship.sponsor_name ?? '—'}
+                                                          orphanName={orphan.full_name}
+                                                          subtitle={primarySponsorship.age_bracket_name ?? orphan.orphan_code}
+                                                          year={effectiveYear}
+                                                          variant={timelineVariant}
+                                                          months={coverageNodes}
+                                                      />
+                                                      <p className="text-xs text-muted-foreground">
+                                                          {sponsorshipSummaryText}
+                                                      </p>
+                                                  </div>
                                               ) : (
                                                   <EmptyState
                                                       title="لا يوجد عقد كفالة في هذه السنة"
@@ -844,6 +975,100 @@ export default function OrphanShow({
 
                                           <Card className="theme-card p-5 space-y-4">
                                               <div className="flex flex-wrap items-center justify-between gap-3">
+                                                  <div>
+                                                      <h2 className="text-base font-bold text-foreground">
+                                                          أشهر المستحقات
+                                                      </h2>
+                                                      <p className="text-xs text-muted-foreground mt-0.5">
+                                                          اضغط على الأشهر المتاحة لتحديدها وصرفها
+                                                      </p>
+                                                  </div>
+                                                  {canCreateDisbursement && selectedDisbursePeriods.length > 0 && (
+                                                      <Button
+                                                          type="button"
+                                                          variant="primary"
+                                                          onClick={() => setDisburseOpen(true)}
+                                                          disabled={
+                                                              !orphan.current_guardian ||
+                                                              paymentMethods.length === 0
+                                                          }
+                                                      >
+                                                          <Plus className="h-4 w-4" />
+                                                          صرف المحدد ({selectedDisbursePeriods.length}) — {formatDecimal(selectedDisburseTotal)}
+                                                      </Button>
+                                                  )}
+                                              </div>
+
+                                              {disbursementMonths.length === 0 ? (
+                                                  <EmptyState
+                                                      title="لا توجد أشهر مخصّصة بعد"
+                                                      description="تظهر هنا الأشهر التي تم تخصيصها لليتيم من حساب الكفيل."
+                                                  />
+                                              ) : (
+                                                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                                                      {disbursementMonths.map((item) => {
+                                                          const isSelected = Boolean(selectedPeriodsMap[item.period]);
+                                                          const isDisbursed = item.state === 'disbursed';
+                                                          const monthName = ARABIC_DISB_MONTHS[(item.billing_month - 1) % 12];
+
+                                                          return (
+                                                              <button
+                                                                  key={item.period}
+                                                                  type="button"
+                                                                  disabled={isDisbursed || !canCreateDisbursement}
+                                                                  onClick={() => toggleDisbursePeriod(item)}
+                                                                  className={
+                                                                      isDisbursed
+                                                                          ? 'relative p-3 border border-status-active/50 bg-status-active/10 text-start cursor-default'
+                                                                          : isSelected
+                                                                            ? 'relative p-3 border-2 border-primary bg-primary-subtle text-start cursor-pointer transition-colors'
+                                                                            : 'relative p-3 border border-border bg-background hover:border-primary/60 hover:bg-secondary/40 text-start cursor-pointer transition-colors'
+                                                                  }
+                                                              >
+                                                                  <div className="flex items-center justify-between gap-1">
+                                                                      <span dir="ltr" className="font-numeral text-xs font-bold text-foreground">
+                                                                          {item.period}
+                                                                      </span>
+                                                                      {(isDisbursed || isSelected) && (
+                                                                          <Check
+                                                                              className={
+                                                                                  isDisbursed
+                                                                                      ? 'h-3.5 w-3.5 text-status-active shrink-0'
+                                                                                      : 'h-3.5 w-3.5 text-primary shrink-0'
+                                                                              }
+                                                                          />
+                                                                      )}
+                                                                  </div>
+                                                                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                                                                      {monthName}
+                                                                  </p>
+                                                                  <div className="mt-2 pt-2 border-t border-border/60">
+                                                                      {isDisbursed ? (
+                                                                          <p className="text-[11px] font-semibold text-status-active">
+                                                                              تم الصرف ({formatDecimal(item.disbursed_amount)})
+                                                                          </p>
+                                                                      ) : (
+                                                                          <>
+                                                                              <p className="font-numeral text-sm font-bold text-foreground" dir="ltr">
+                                                                                  {formatDecimal(item.remaining_amount)}
+                                                                              </p>
+                                                                              {item.state === 'partial' && (
+                                                                                  <p className="text-[10px] text-status-warning">
+                                                                                      صُرف {formatDecimal(item.disbursed_amount)}
+                                                                                  </p>
+                                                                              )}
+                                                                          </>
+                                                                      )}
+                                                                  </div>
+                                                              </button>
+                                                          );
+                                                      })}
+                                                  </div>
+                                              )}
+                                          </Card>
+
+                                          <Card className="theme-card p-5 space-y-4">
+                                              <div className="flex flex-wrap items-center justify-between gap-3">
                                                   <h2 className="text-base font-bold text-foreground">
                                                       سجل صرف اليتيم ({disbursements.length})
                                                   </h2>
@@ -853,8 +1078,9 @@ export default function OrphanShow({
                                                           variant="primary"
                                                           onClick={() => setDisburseOpen(true)}
                                                           disabled={
-                                                              selectableGuardians.length === 0 ||
-                                                              paymentMethods.length === 0
+                                                              !orphan.current_guardian ||
+                                                              paymentMethods.length === 0 ||
+                                                              selectableDisburseMonths.length === 0
                                                           }
                                                       >
                                                           <Plus className="h-4 w-4" />
@@ -886,11 +1112,6 @@ export default function OrphanShow({
                                                                       {row.disbursement_number}
                                                                   </button>
                                                               ),
-                                                          },
-                                                          {
-                                                              key: 'guardian',
-                                                              header: 'المستلم',
-                                                              render: (row) => row.guardian_name ?? '—',
                                                           },
                                                           {
                                                               key: 'date',
@@ -1224,7 +1445,7 @@ export default function OrphanShow({
                 open={disburseOpen}
                 onClose={() => setDisburseOpen(false)}
                 title="تسجيل صرف جديد"
-                description={`الرصيد المقيّد المتاح للصرف: ${entitlements?.available_restricted_balance ?? '0.00'}`}
+                description={`الأشهر المحددة: ${selectedDisbursePeriods.length} · الإجمالي: ${selectedDisburseTotal}`}
                 footer={
                     <div className="grid grid-cols-2 gap-3 w-full">
                         <Button type="button" variant="outline" onClick={() => setDisburseOpen(false)}>
@@ -1234,7 +1455,11 @@ export default function OrphanShow({
                             type="submit"
                             form="create-disbursement-form"
                             variant="primary"
-                            disabled={disburseForm.processing}
+                            disabled={
+                                disburseForm.processing ||
+                                !orphan.current_guardian ||
+                                selectedDisbursePeriods.length === 0
+                            }
                         >
                             تأكيد الصرف
                         </Button>
@@ -1242,20 +1467,58 @@ export default function OrphanShow({
                 }
             >
                 <form id="create-disbursement-form" onSubmit={handleDisburseSubmit} className="space-y-4">
-                    <FormField
-                        label="المستلم (المسؤول)"
-                        required
-                        error={disburseForm.errors.guardian_id}
-                    >
-                        <Select
-                            value={disburseForm.data.guardian_id}
-                            onChange={(e) => disburseForm.setData('guardian_id', e.target.value)}
-                            options={selectableGuardians.map((g) => ({
-                                value: String(g.id),
-                                label: `${g.full_name} — ${g.relationship}${g.is_current ? ' (حالي)' : ' (غير حالي — استثناء)'}`,
-                            }))}
-                        />
-                    </FormField>
+                    {!orphan.current_guardian && (
+                        <Alert variant="destructive" title="لا يوجد مسؤول حالي">
+                            يجب تعيين مسؤول حالي لليتيم قبل تسجيل أي عملية صرف.
+                        </Alert>
+                    )}
+
+                    <div className="space-y-2">
+                        <p className="text-xs font-bold text-foreground">
+                            اختر الأشهر المراد صرفها
+                        </p>
+                        {selectableDisburseMonths.length === 0 ? (
+                            <p className="text-xs text-muted-foreground">
+                                جميع الأشهر المخصّصة تم صرفها بالكامل.
+                            </p>
+                        ) : (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                {selectableDisburseMonths.map((item) => {
+                                    const isSelected = Boolean(selectedPeriodsMap[item.period]);
+                                    return (
+                                        <button
+                                            key={item.period}
+                                            type="button"
+                                            onClick={() => toggleDisbursePeriod(item)}
+                                            className={
+                                                isSelected
+                                                    ? 'p-2.5 border-2 border-primary bg-primary-subtle text-start cursor-pointer'
+                                                    : 'p-2.5 border border-border bg-background hover:border-primary/60 text-start cursor-pointer'
+                                            }
+                                        >
+                                            <div className="flex items-center justify-between gap-1">
+                                                <span dir="ltr" className="font-numeral text-xs font-bold">
+                                                    {item.period}
+                                                </span>
+                                                {isSelected && <Check className="h-3.5 w-3.5 text-primary" />}
+                                            </div>
+                                            <p dir="ltr" className="font-numeral text-xs text-muted-foreground mt-1">
+                                                {formatDecimal(item.remaining_amount)}
+                                            </p>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="flex items-center justify-between p-3 border border-border bg-secondary/30 text-sm">
+                        <span className="text-muted-foreground">إجمالي الصرف</span>
+                        <span dir="ltr" className="font-numeral text-base font-bold text-foreground">
+                            {selectedDisburseTotal}
+                        </span>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <FormField
                             label="وسيلة الدفع"
@@ -1283,34 +1546,6 @@ export default function OrphanShow({
                             />
                         </FormField>
                     </div>
-                    <FormField
-                        label="المبلغ المصروف"
-                        required
-                        error={disburseForm.errors.total_amount}
-                    >
-                        <Input
-                            type="text"
-                            inputMode="decimal"
-                            dir="ltr"
-                            value={disburseForm.data.total_amount}
-                            onChange={(e) => disburseForm.setData('total_amount', e.target.value)}
-                            placeholder="0.00"
-                        />
-                    </FormField>
-                    {requiresExceptionNote && (
-                        <FormField
-                            label="ملاحظة الاستثناء (مطلوبة لمسؤول غير حالي)"
-                            required
-                            error={disburseForm.errors.exception_note}
-                        >
-                            <Textarea
-                                value={disburseForm.data.exception_note}
-                                onChange={(e) => disburseForm.setData('exception_note', e.target.value)}
-                                rows={2}
-                                placeholder="سبب الصرف لمسؤول غير حالي..."
-                            />
-                        </FormField>
-                    )}
                     <FormField label="ملاحظات" error={disburseForm.errors.notes}>
                         <Textarea
                             value={disburseForm.data.notes}

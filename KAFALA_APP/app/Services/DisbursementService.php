@@ -75,6 +75,87 @@ class DisbursementService
     }
 
     /**
+     * Per-period (billing_year, billing_month) breakdown of allocated vs disbursed restricted funds.
+     *
+     * @return array<int, array{
+     *   billing_year: int,
+     *   billing_month: int,
+     *   period: string,
+     *   allocated_amount: string,
+     *   disbursed_amount: string,
+     *   remaining_amount: string,
+     *   state: 'disbursed'|'partial'|'available'
+     * }>
+     */
+    public function monthBreakdown(int|Orphan $orphan): array
+    {
+        $orphanId = $orphan instanceof Orphan ? $orphan->id : $orphan;
+
+        $allocRows = DB::table('receipt_items')
+            ->where('orphan_id', $orphanId)
+            ->where('is_active', 1)
+            ->whereNotNull('billing_year')
+            ->whereNotNull('billing_month')
+            ->selectRaw('billing_year, billing_month, COALESCE(SUM(orphan_share), 0) AS allocated_total')
+            ->groupBy('billing_year', 'billing_month')
+            ->orderBy('billing_year')
+            ->orderBy('billing_month')
+            ->get();
+
+        if ($allocRows->isEmpty()) {
+            return [];
+        }
+
+        $disbRows = DB::table('disbursement_items')
+            ->join('disbursements', 'disbursements.id', '=', 'disbursement_items.disbursement_id')
+            ->where('disbursements.orphan_id', $orphanId)
+            ->where('disbursements.status', 'posted')
+            ->whereNull('disbursements.reversed_disbursement_id')
+            ->where('disbursement_items.is_active', 1)
+            ->whereNotNull('disbursement_items.billing_year')
+            ->whereNotNull('disbursement_items.billing_month')
+            ->selectRaw('disbursement_items.billing_year, disbursement_items.billing_month, COALESCE(SUM(disbursement_items.amount), 0) AS disbursed_total')
+            ->groupBy('disbursement_items.billing_year', 'disbursement_items.billing_month')
+            ->get();
+
+        $disbMap = [];
+        foreach ($disbRows as $row) {
+            $key = sprintf('%04d-%02d', (int) $row->billing_year, (int) $row->billing_month);
+            $disbMap[$key] = $this->normalizeDecimal($row->disbursed_total);
+        }
+
+        $result = [];
+        foreach ($allocRows as $row) {
+            $year = (int) $row->billing_year;
+            $month = (int) $row->billing_month;
+            $period = sprintf('%04d-%02d', $year, $month);
+            $allocated = $this->normalizeDecimal($row->allocated_total);
+            $disbursed = $disbMap[$period] ?? '0.00';
+            $remaining = bcsub($allocated, $disbursed, 2);
+
+            if (bccomp($remaining, '0.00', 2) <= 0) {
+                $state = 'disbursed';
+            } elseif (bccomp($disbursed, '0.00', 2) > 0) {
+                $state = 'partial';
+            } else {
+                $state = 'available';
+            }
+
+            $result[] = [
+                'billing_year' => $year,
+                'billing_month' => $month,
+                'period' => $period,
+                'allocated_amount' => $allocated,
+                'disbursed_amount' => $disbursed,
+                'remaining_amount' => bccomp($remaining, '0.00', 2) < 0 ? '0.00' : $remaining,
+                'state' => $state,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
      * Atomically disburse restricted funds to an orphan's guardian using FIFO allocation
      * across active base and top_up receipt_items (BR-04, BR-12, BR-14, BR-17, AC1-AC4).
      *
@@ -82,7 +163,19 @@ class DisbursementService
      */
     public function disburse(array $data, User $actor, ?string $ipAddress = null): Disbursement
     {
-        $amount = $this->validatePositiveDecimal($data['total_amount'] ?? null, 'total_amount', 'قيمة الصرف');
+        $selectedPeriods = [];
+        foreach (($data['selected_periods'] ?? []) as $p) {
+            $y = (int) ($p['billing_year'] ?? 0);
+            $m = (int) ($p['billing_month'] ?? 0);
+            if ($y >= 2000 && $m >= 1 && $m <= 12) {
+                $selectedPeriods[sprintf('%04d-%02d', $y, $m)] = true;
+            }
+        }
+        $useSelectedPeriods = $selectedPeriods !== [];
+
+        $amount = $useSelectedPeriods
+            ? '0.00'
+            : $this->validatePositiveDecimal($data['total_amount'] ?? null, 'total_amount', 'قيمة الصرف');
         $disbursementDate = trim((string) ($data['disbursement_date'] ?? ''));
         $exceptionNote = trim((string) ($data['exception_note'] ?? ''));
         $notes = trim((string) ($data['notes'] ?? ''));
@@ -92,18 +185,32 @@ class DisbursementService
 
         for ($attempt = 0; $attempt < self::MAX_ATTEMPTS; $attempt++) {
             try {
-                return DB::transaction(function () use ($data, $amount, $disbursementDate, $exceptionNote, $notes, $actor, $ipAddress, $year, $attempt): Disbursement {
+                return DB::transaction(function () use ($data, $amount, $useSelectedPeriods, $selectedPeriods, $disbursementDate, $exceptionNote, $notes, $actor, $ipAddress, $year, $attempt): Disbursement {
                     // 1. Lock orphan row FIRST.
                     $orphan = Orphan::query()
                         ->whereKey((int) $data['orphan_id'])
                         ->lockForUpdate()
                         ->firstOrFail();
 
-                    // 2. Re-fetch and lock guardian row.
-                    $guardian = Guardian::query()
-                        ->whereKey((int) $data['guardian_id'])
-                        ->lockForUpdate()
-                        ->firstOrFail();
+                    // 2. Re-fetch and lock guardian row (auto-inherit current guardian when omitted).
+                    if (! empty($data['guardian_id'])) {
+                        $guardian = Guardian::query()
+                            ->whereKey((int) $data['guardian_id'])
+                            ->lockForUpdate()
+                            ->firstOrFail();
+                    } else {
+                        $guardian = Guardian::query()
+                            ->where('orphan_id', $orphan->id)
+                            ->where('is_current', true)
+                            ->lockForUpdate()
+                            ->first();
+
+                        if ($guardian === null) {
+                            throw ValidationException::withMessages([
+                                'guardian_id' => 'لا يوجد مسؤول حالي مسجّل لهذا اليتيم. يرجى تعيين مسؤول أولاً.',
+                            ]);
+                        }
+                    }
 
                     if ($guardian->orphan_id !== $orphan->id) {
                         throw ValidationException::withMessages([
@@ -167,11 +274,6 @@ class DisbursementService
 
                     // Check authoritative restricted balance AFTER acquiring all locks.
                     $entitlements = $this->entitlements($orphan);
-                    if (bccomp($entitlements['available_restricted_balance'], $amount, 2) < 0) {
-                        throw ValidationException::withMessages([
-                            'total_amount' => "الرصيد المقيّد المتاح ({$entitlements['available_restricted_balance']}) لا يكفي لصرف ({$amount}).",
-                        ]);
-                    }
 
                     // Sort locked receipt_items in memory for FIFO processing: (billing_year, billing_month, id).
                     $fifoItems = $lockedReceiptItems
@@ -181,6 +283,41 @@ class DisbursementService
                             ['id', 'asc'],
                         ])
                         ->values();
+
+                    if ($useSelectedPeriods) {
+                        $fifoItems = $fifoItems->filter(function (ReceiptItem $item) use ($selectedPeriods): bool {
+                            if ($item->billing_year === null || $item->billing_month === null) {
+                                return false;
+                            }
+                            $key = sprintf('%04d-%02d', (int) $item->billing_year, (int) $item->billing_month);
+
+                            return isset($selectedPeriods[$key]);
+                        })->values();
+
+                        $computedAmount = '0.00';
+                        foreach ($fifoItems as $item) {
+                            $itemShare = $this->normalizeDecimal($item->orphan_share);
+                            $alreadyDisbursed = $disbursedByReceiptItem[$item->id] ?? '0.00';
+                            $remainingOnLine = bcsub($itemShare, $alreadyDisbursed, 2);
+                            if (bccomp($remainingOnLine, '0.00', 2) > 0) {
+                                $computedAmount = bcadd($computedAmount, $remainingOnLine, 2);
+                            }
+                        }
+
+                        if (bccomp($computedAmount, '0.00', 2) <= 0) {
+                            throw ValidationException::withMessages([
+                                'selected_periods' => 'الأشهر المحددة تم صرفها بالكامل أو لا تحتوي على رصيد متاح.',
+                            ]);
+                        }
+
+                        $amount = $computedAmount;
+                    }
+
+                    if (bccomp($entitlements['available_restricted_balance'], $amount, 2) < 0) {
+                        throw ValidationException::withMessages([
+                            'total_amount' => "الرصيد المقيّد المتاح ({$entitlements['available_restricted_balance']}) لا يكفي لصرف ({$amount}).",
+                        ]);
+                    }
 
                     $disbursementNumber = $this->numberGenerator->next($year, $attempt);
 

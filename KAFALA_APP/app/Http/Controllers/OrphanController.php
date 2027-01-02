@@ -138,6 +138,7 @@ class OrphanController extends Controller
         $canPrintDisbursement = $user?->hasPermission('disbursements.print') ?? false;
         $canApproveDisbursementException = $user?->can('approveException', Disbursement::class) ?? false;
         $entitlements = $canViewDisbursements ? $disbursementService->entitlements($orphan) : null;
+        $disbursementMonths = $canViewDisbursements ? $disbursementService->monthBreakdown($orphan) : [];
         $disbursements = $canViewDisbursements
             ? Disbursement::query()
                 ->where('orphan_id', $orphan->id)
@@ -339,6 +340,7 @@ class OrphanController extends Controller
             'canPrintDisbursement' => $canPrintDisbursement,
             'canApproveDisbursementException' => $canApproveDisbursementException,
             'entitlements' => $entitlements,
+            'disbursementMonths' => $disbursementMonths,
             'disbursements' => $disbursements,
             'paymentMethods' => $paymentMethods,
             'canViewInKindAid' => $canViewInKindAid,
