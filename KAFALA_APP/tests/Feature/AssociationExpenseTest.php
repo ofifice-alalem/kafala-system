@@ -166,7 +166,8 @@ class AssociationExpenseTest extends TestCase
         $expenses = AssociationExpense::orderBy('id')->get();
         $this->assertCount(2, $expenses);
         $this->assertNotSame($expenses[0]->voucher_number, $expenses[1]->voucher_number);
-        $this->assertStringStartsWith('EXP-', $expenses[0]->voucher_number);
+        $this->assertMatchesRegularExpression('/^EXP-\d{6}-001$/', $expenses[0]->voucher_number);
+        $this->assertMatchesRegularExpression('/^EXP-\d{6}-002$/', $expenses[1]->voucher_number);
         $this->assertNull($expenses[0]->reversed_expense_id);
         $this->assertNull($expenses[1]->reversed_expense_id);
         $this->assertSame('posted', $expenses[0]->status);

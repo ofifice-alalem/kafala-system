@@ -11,8 +11,8 @@ class ExpenseVoucherNumberGenerator
 
     public function next(?int $year = null, int $attempt = 0): string
     {
-        $resolvedYear = $year ?? BusinessTimezone::now()->year;
-        $prefix = self::PREFIX."-{$resolvedYear}-";
+        $datePart = BusinessTimezone::now()->format('ymd');
+        $prefix = self::PREFIX."-{$datePart}-";
 
         $lastNumber = DB::table('association_expenses')
             ->where('voucher_number', 'like', "{$prefix}%")
@@ -27,7 +27,7 @@ class ExpenseVoucherNumberGenerator
         $candidateSequence = $baseSequence + max(0, $attempt);
 
         do {
-            $candidate = $prefix.str_pad((string) $candidateSequence, 6, '0', STR_PAD_LEFT);
+            $candidate = $prefix.str_pad((string) $candidateSequence, 3, '0', STR_PAD_LEFT);
             $exists = DB::table('association_expenses')->where('voucher_number', $candidate)->exists();
             $candidateSequence++;
         } while ($exists);

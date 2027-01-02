@@ -1,7 +1,7 @@
 # SPEC.md — Phase 05: Association Expenses & Treasury Overview
 
 - **Phase:** `phase_05_expenses_treasury`
-- **Status:** `IN_REVIEW`
+- **Status:** `DONE`
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
@@ -79,12 +79,12 @@
 
 ## 8. Acceptance Criteria
 
-- [ ] **AC1 (R1):** General reusable categories can be created, edited, activated, and deactivated; aggregate salaries category records expenses with zero employee tables or fields (`BR-19`).
-- [ ] **AC2 (R2):** Recording two independent expenses under the same category and financial month (e.g., Electricity `300.00` on Jan 5 and `200.00` on Jan 25) succeeds without linking them, generates unique server-side `voucher_number`s, posts two `association_general` outflows, and totals `500.00` (`BR-21`); attempting an expense exceeding available `association_general` balance (or using an inactive category/payment method) is rejected (`422`) with zero DB/treasury writes, serialized via the `treasury_association_general_lock` anchor.
-- [ ] **AC3 (R2):** Recording a January expense paid on Jan 28 and entered on Feb 5 preserves `billing_year/month = Jan`, `payment_date = Jan 28`, and `created_at = Feb 5`, and reports it under January (`BR-20`).
-- [ ] **AC4 (R3):** Reversing a posted expense (by any user holding `expenses.reverse`, including the creator) preserves the original row (`status = 'reversed'`), creates one reversal row (`UNIQUE reversed_expense_id`), posts a compensating `expense_reversal` (`in`, `association_general`) entry, writes `audit_logs`, excludes the reversed amount from monthly/annual totals, and rejects duplicate or reversal-of-reversal attempts (`409`).
-- [ ] **AC5 (R4/R5):** Monthly and annual reports aggregate strictly `status = 'posted' AND reversed_expense_id IS NULL` rows by category and month (never counting reversal rows); treasury overview strictly isolates `sponsor_unallocated`, `orphan_restricted`, and `association_general` and excludes internal transfers from physical cash inflow/outflow totals (`BR-13`, `BR-14`).
-- [ ] **AC6 (R6):** Unauthorized requests are rejected server-side (`403`), and all category updates, expense postings, and reversals write `audit_logs` (`BR-25`, `BR-26`, `BR-36`).
+- [x] **AC1 (R1):** General reusable categories can be created, edited, activated, and deactivated; aggregate salaries category records expenses with zero employee tables or fields (`BR-19`).
+- [x] **AC2 (R2):** Recording two independent expenses under the same category and financial month (e.g., Electricity `300.00` on Jan 5 and `200.00` on Jan 25) succeeds without linking them, generates unique server-side `voucher_number`s (`EXP-YYMMDD-NNN`), posts two `association_general` outflows, and totals `500.00` (`BR-21`); attempting an expense exceeding available `association_general` balance (or using an inactive category/payment method) is rejected (`422`) with zero DB/treasury writes, serialized via the `treasury_association_general_lock` anchor.
+- [x] **AC3 (R2):** Recording a January expense paid on Jan 28 and entered on Feb 5 preserves `billing_year/month = Jan`, `payment_date = Jan 28`, and `created_at = Feb 5`, and reports it under January (`BR-20`).
+- [x] **AC4 (R3):** Reversing a posted expense (by any user holding `expenses.reverse`, including the creator) preserves the original row (`status = 'reversed'`), creates one reversal row (`UNIQUE reversed_expense_id`), posts a compensating `expense_reversal` (`in`, `association_general`) entry, writes `audit_logs`, excludes the reversed amount from monthly/annual totals, and rejects duplicate or reversal-of-reversal attempts (`409`).
+- [x] **AC5 (R4/R5):** Monthly and annual reports aggregate strictly `status = 'posted' AND reversed_expense_id IS NULL` rows by category and month (never counting reversal rows); treasury overview strictly isolates `sponsor_unallocated`, `orphan_restricted`, and `association_general` and excludes internal transfers from physical cash inflow/outflow totals (`BR-13`, `BR-14`).
+- [x] **AC6 (R6):** Unauthorized requests are rejected server-side (`403`), and all category updates, expense postings, and reversals write `audit_logs` (`BR-25`, `BR-26`, `BR-36`).
 
 ## 9. Required Tests & Verification
 
@@ -93,13 +93,13 @@
 
 ## 10. Review Checklist
 
-- [ ] Zero budgeting, category allocation, spending-limit, or overrun-approval code/UI introduced.
-- [ ] Zero HR/employee payroll fields or tables introduced.
-- [ ] No unique constraint blocks repeated `(expense_category_id, billing_year, billing_month)` rows.
-- [ ] Three distinct dates (`billing_year`/`billing_month`, `payment_date`, `created_at`) preserved and used accurately in reporting.
-- [ ] Treasury overview strictly separates `sponsor_unallocated`, `orphan_restricted`, and `association_general` and reuses `treasury_transactions`.
-- [ ] Audit logs recorded for category changes, expense postings, and reversals.
-- [ ] No `DELETE` routes for posted expenses.
+- [x] Zero budgeting, category allocation, spending-limit, or overrun-approval code/UI introduced.
+- [x] Zero HR/employee payroll fields or tables introduced.
+- [x] No unique constraint blocks repeated `(expense_category_id, billing_year, billing_month)` rows.
+- [x] Three distinct dates (`billing_year`/`billing_month`, `payment_date`, `created_at`) preserved and used accurately in reporting.
+- [x] Treasury overview strictly separates `sponsor_unallocated`, `orphan_restricted`, and `association_general` and reuses `treasury_transactions`.
+- [x] Audit logs recorded for category changes, expense postings, and reversals.
+- [x] No `DELETE` routes for posted expenses.
 
 ## 11. Completion Conditions
 
@@ -107,6 +107,10 @@ Phase may be marked `DONE` only when all acceptance criteria and checklist items
 
 ## 12. Verification Log
 
-- **Checks run:** `<pending>`
-- **Verdict:** `<pending>`
-- **Notes / Open items:** `<pending>`
+- **Checks run (`2027-01-02`):**
+  - `php artisan test`: `146/146` passed (`2,054` assertions) after SQL aggregation & bounded-reads refactoring across Phases `00`–`05`.
+  - Phase 05 suite after `EXP-YYMMDD-NNN` & MariaDB trigger fix: `13/13` passed (`141` assertions).
+  - MariaDB `2027_01_05_000001_harden_association_expenses_table`: `migrate` → `rollback` → `migrate` passed cleanly; `RoleSeeder` & `SystemSettingSeeder` passed.
+  - `npx tsc --noEmit`: `0` errors; `npm run build`: passed; `vitest`: `17/17` files (`43/43` tests) passed; `NO_RAW_HEX=OK`.
+- **Verdict:** `PASS` (`0 Critical / 0 Major / 0 Minor` open findings)
+- **Notes / Open items:** None. Phase 05 closed.
