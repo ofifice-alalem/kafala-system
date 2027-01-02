@@ -1,77 +1,103 @@
 # SPEC.md — Phase 07: Executive Dashboards, Reports, Printing & Exports
 
 - **Phase:** `phase_07_dashboards_reports`
-- **Status:** `DRAFT`
+- **Status:** `APPROVED`
 - **Owner / Reviewer:** `<assign>`
 
 ## 1. Goal & Scope
 
-- **Goal:** Deliver the monthly/custom-period executive dashboard, all required operational and financial reports, clean print views, and permission-gated PDF/Excel exports with audit logging.
+- **Goal:** Deliver the read-only executive dashboard, all **8** operational and financial reports with drill-down, clean RTL print views, and server-side Excel (`.xlsx`) & PDF (`.pdf`) exports gated by permissions and logged in `audit_logs`.
 - **In Scope:**
-  - `GET /dashboard/summary`: sponsor unallocated balance (`ledger_balance`, `pending_reserved`, `available_to_spend`), allocated orphan entitlements, disbursed, restricted orphan balance, association-available surplus, actual total cash (3-bucket sum excluding internal transfers, verifying balanced `transfer_group_id` groups), sponsored/unsponsored counts, sponsors with uncovered months (operational follow-up, never debts), orphans with pending balances.
-  - Parameterized reports (`orphans`, `sponsors`, `sponsor-accounts`, `allocations`, `deposits`, `uncovered-months`, `expenses`, `in-kind`) matching approved business rules (`BR-12`–`BR-14`, `BR-31`–`BR-32`).
-  - Drill-down from summary metrics to underlying records (e.g., uncovered months → sponsors & linked orphans for operational follow-up).
-  - Print-friendly layouts preserving numeric clarity and RTL formatting.
-  - Server-side PDF & Excel export routes gated by `reports.export` and recorded in `audit_logs`.
-- **Out of Scope:** Modifying transactional rules or introducing external BI platforms.
+  - **Executive Dashboard (`/dashboard`):** Accessible to all authenticated users; displays executive financial & operational KPIs **only** to users holding `dashboard.view` (other users see the standard welcome/role view without `403` on login). All KPIs are computed via bounded SQL aggregation (`SUM` / `COUNT` / `GROUP BY` — zero PHP loops over raw tables):
+    - Sponsor unallocated balance (`ledger_balance`, `pending_reserved`, `available_to_spend`).
+    - Allocated orphan entitlements, disbursed total, and restricted orphan balance.
+    - Association general net balance (`association_general` only — strictly isolated from restricted buckets).
+    - Actual total treasury cash (`sponsor_unallocated + orphan_restricted + association_general`, excluding internal transfers, plus `transfer_group_id` anomaly count).
+    - Sponsored / unsponsored / ended orphan counts, orphans with pending disbursable balances, and active sponsorships with uncovered months (operational follow-up only, never sponsor debts per `BR-31`).
+  - **8 Parameterized Reports (`/reports/{reportKey}` — paginated, bounded reads):**
+    1. `orphans` — Orphans status, bracket, family, sponsorship & restricted balance summary.
+    2. `sponsors` — Sponsors directory, active sponsorships count, status.
+    3. `sponsor-accounts` — Sponsor unallocated `ledger_balance`, `pending_reserved`, `available_to_spend`.
+    4. `allocations` — Sponsorship allocations by period, orphan & association shares.
+    5. `deposits` — Sponsor cash deposit receipts by date/method/status.
+    6. `uncovered-months` — Active sponsorships with uncovered calendar months (operational indicator only, zero debt).
+    7. `expenses` — Association actual expenses by category and financial period (`status = 'posted' AND reversed_expense_id IS NULL`).
+    8. `in-kind` — In-kind aid disbursements by year, aid type, family, and orphan.
+  - **Drill-Down:** Clicking dashboard KPI cards navigates directly to the corresponding filtered report.
+  - **Print & Server-Side Exports (`GET /reports/{reportKey}/print`, `GET /reports/{reportKey}/export?format=xlsx|pdf`):**
+    - Uses **`openspout/openspout`** for streamed RTL `.xlsx` files, and **`barryvdh/laravel-dompdf`** + **`khaled.alshamaa/ar-php`** for Arabic RTL `.pdf` files, alongside `@media print` views.
+    - Gated by `reports.export`, bounded via `chunkById` / hard row cap, and logged in `audit_logs` (`report.exported`).
+- **Out of Scope:** Modifying transactional write paths, adding new database tables, or exposing `families.notes` in reports/exports to users lacking `families.view_notes`.
 
-## 2. Requirements
+## 2. Owner-Approved Decisions (`2027-01-02` — FINAL)
 
-- **R1:** Dashboard separates sponsor unallocated balance, allocated orphan entitlement, disbursed, restricted orphan balance, association-available surplus, and total actual cash cleanly (never double-counting internal transfers or treating uncovered months as debts).
-- **R2:** Reports support date/period filtering and pagination (bounded reads).
-- **R3:** PDF/Excel exports respect user permissions and write an `audit_logs` record (`report.exported`).
-- **R4:** Sensitive orphan/family data obeys role permissions in both screen views and exported files.
+1. **Export Stack:** `openspout/openspout` for streamed `.xlsx` files and `barryvdh/laravel-dompdf` + `khaled.alshamaa/ar-php` for Arabic `.pdf` files (plus `@media print` views).
+2. **Dashboard Access:** `/dashboard` remains open to all authenticated users; financial/executive KPIs render only when `dashboard.view` is granted.
 
-## 3. Dependencies & Prerequisites
+## 3. Requirements
+
+- **R1 (Authoritative SQL Dashboard KPIs):** Dashboard separates `sponsor_unallocated` (`ledger_balance`, `pending_reserved`, `available_to_spend`), allocated orphan entitlements, disbursed, `orphan_restricted`, `association_general` net balance, and total actual cash cleanly using SQL aggregations (never double-counting internal transfers or treating uncovered months as debts).
+- **R2 (8 Paginated Reports & Drill-Down):** All 8 reports support period/date/status filtering, server-side pagination (`paginate(25)`), and zero N+1 or unbounded queries (`FRAMEWORK/CORE/DATA_AND_SECURITY.md`).
+- **R3 (Server-Side XLSX & PDF Exports + Audit):** `GET /reports/{reportKey}/export` validates `format` (`xlsx` or `pdf`), enforces `reports.export` (`403` otherwise), generates valid `.xlsx` (OpenSpout) or Arabic `.pdf` (DomPDF + `ar-php`) with bounded streaming, and writes `audit_logs` (`report.exported`).
+- **R4 (Sensitive Data Protection & Print):** `families.notes` is never leaked in reports or exports; print views use clean RTL layout with tabular numerals and MIRAGE tokens (`NO_RAW_HEX`).
+
+## 4. Dependencies & Prerequisites
 
 - **Prior phases required:** `phase_04_entitlements_disbursements`, `phase_05_expenses_treasury`, `phase_06_in_kind_aid` (`DONE`).
-- **Docs required:** `BUSINESS_RULES.md`, `DATABASE.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM/DOCUMENTATION/`.
+- **Packages to install (in `S3` or `S1`):** `openspout/openspout`, `barryvdh/laravel-dompdf`, `khaled.alshamaa/ar-php`.
+- **Docs required:** `BUSINESS_RULES.md` (`BR-12`–`BR-14`, `BR-25`, `BR-26`, `BR-31`, `BR-32`, `BR-35`, `BR-36`), `DATABASE.md`, `ARCHITECTURE.md`.
 
-## 4. Expected Files & Change Boundaries
+## 5. Expected Files & Change Boundaries
 
 - **Allowed to modify:**
-  - `app/`, `routes/web.php`, `tests/Feature/` — read-only query/report services, export generators (PDF/Excel), dashboard controller.
-  - `resources/js/` — dashboard Inertia page, reports hub with `Tabs`, print views, export triggers.
-- **Do Not Modify:** Transactional write paths (`receipts`, `disbursements`, `association_expenses`), shared `FRAMEWORK/` or `DESIGN_SYSTEM/`.
+  - `composer.json` / `composer.lock` — add `openspout/openspout`, `barryvdh/laravel-dompdf`, `khaled.alshamaa/ar-php`.
+  - `database/seeders/RoleSeeder.php` — grant `dashboard.view`, `reports.view`, `reports.export` to `management_auditor` (preserving existing roles & permissions).
+  - `app/Services/` (`DashboardSummaryService`, `ReportQueryService`, `ReportExportService`), `app/Http/Controllers/` (`DashboardController`, `ReportController`), `resources/views/reports/` (Blade PDF template), `routes/web.php`, `tests/Feature/`.
+  - `resources/js/` — `Dashboard/Index.tsx`, `Reports/Index.tsx`, `Reports/Print.tsx`, and nav link in `AppShell.tsx`.
+- **Do Not Modify:** Transactional write paths (`receipts`, `sponsorship_allocations`, `disbursements`, `association_expenses`, `in_kind_aid`), existing migrations, or shared `FRAMEWORK/` / `DESIGN_SYSTEM/`.
 
-## 5. Data, Security, and Contract Impact
+## 6. Data, Security, and Contract Impact
 
 - **Data / Schema:** None (read-only aggregation layer over existing tables).
-- **Security:** `dashboard.view`, `reports.view`, `reports.export` enforced server-side; audit log every export.
-- **Routes:** `/dashboard`, `/reports/{reportKey}`, `/reports/{reportKey}/export`.
-- **UI Reuse:** `StatCard`, `ConnectedKpiBar`, `OpenKpiStrip`, `Tabs`, `DataTable`, `Pagination`, `Drawer` (filters), `DatePicker`, `Button`, `AnnualPaymentTimeline`, `SponsorLineTimeline`, `SponsorStemTimeline`.
+- **Permissions (`BR-26`, `BR-36`):** `dashboard.view`, `reports.view`, `reports.export`.
+- **Routes:**
+  - `GET /dashboard` (authenticated; executive KPIs gated by `dashboard.view`)
+  - `GET /reports` / `GET /reports/{reportKey}` (`permission:reports.view`)
+  - `GET /reports/{reportKey}/print` (`permission:reports.view`)
+  - `GET /reports/{reportKey}/export` (`permission:reports.export`)
+- **UI Reuse:** `AppShell`, `PageHeader`, `StatCard`, `Card`, `Tabs`, `DataTable`, `Pagination`, `Button`, `FormField`, `Input`, `Select`, `StatusBadge`, `EmptyState`, `Alert`.
 
-## 6. Execution Slices *(check off sequentially as each passes verification)*
+## 7. Execution Slices *(check off sequentially as each passes verification)*
 
-- [ ] **S1 — Report Query Layer:** Define authoritative read-only queries for dashboard summary and all 6 reports (preventing N+1 and unbounded reads).
-- [ ] **S2 — Accuracy Verification:** Write tests reconciling dashboard/report figures against raw active and reversed transactions.
-- [ ] **S3 — Dashboard & Reports UI:** Build executive dashboard (quiet KPIs) and reports hub with `Tabs`, `Drawer` filters, drill-downs, and `Pagination`.
-- [ ] **S4 — Print, PDF & Excel Exports:** Add print-ready views and permission-gated PDF/Excel export routes logging `report.exported` in `audit_logs`.
-- [ ] **S5 — Final Regression & Visual Check:** Run full test suite + verify Light/Dark and print layouts cleanly.
+- [ ] **S1 — Dashboard KPIs, 8 Report Queries & Reconciliation Tests:** Implement `DashboardSummaryService` and `ReportQueryService` (strict SQL aggregations + `paginate(25)`, zero N+1), `DashboardController`, `ReportController` (`index`/`show`), `RoleSeeder` permissions, routes, and Feature tests reconciling dashboard/report figures against active & reversed transactions.
+- [ ] **S2 — Dashboard, Reports Hub & Print React UI:** Build `Dashboard/Index.tsx` (permission-gated executive KPIs + drill-down links), `Reports/Index.tsx` (8 report tabs + filters + pagination), `Reports/Print.tsx` (RTL print view), and `AppShell.tsx` nav link.
+- [ ] **S3 — Server-Side XLSX (OpenSpout) & PDF (DomPDF + ar-php) Exports & Full Verification:** Install packages, implement `ReportExportService` + Blade Arabic PDF template + `GET /reports/{reportKey}/export` (`403` guard + `audit_logs` `report.exported`), write export tests, and run full PHPUnit, `tsc`, Vitest, `npm run build`, and `NO_RAW_HEX`.
 
-## 7. Acceptance Criteria
+## 8. Acceptance Criteria
 
 - [ ] **AC1 (R1):** Dashboard matches underlying `receipts`, `sponsorship_allocations`, `sponsor_account_transactions`, `sponsor_balance_dispositions`, `disbursements`, `association_expenses`, and `treasury_transactions` sums exactly (actual cash = `sponsor_unallocated + orphan_restricted + association_general`, internal transfers net to `0.00`).
-- [ ] **AC2 (R2):** Clicking uncovered/restricted/unallocated totals opens the corresponding filtered detail report.
-- [ ] **AC3 (R3):** Unauthorized export returns `403`; authorized export downloads valid PDF/Excel and records `audit_logs`.
-- [ ] **AC4 (R4):** Print layout is clean, RTL-aligned, with tabular numerals and no clipped UI chrome.
+- [ ] **AC2 (R2):** All 8 reports return accurate, paginated, filterable data; clicking dashboard KPIs opens the corresponding filtered report; uncovered months are never labeled as sponsor debts.
+- [ ] **AC3 (R3):** Unauthorized export returns `403`; authorized `.xlsx` (OpenSpout) and `.pdf` (DomPDF + `ar-php`) exports return valid downloadable files and write `audit_logs` (`report.exported`).
+- [ ] **AC4 (R4):** Print view is clean, RTL-aligned, with tabular numerals (`NO_RAW_HEX`); `families.notes` is never leaked in reports or exports.
 
-## 8. Required Tests & Verification
+## 9. Required Tests & Verification
 
-- **Feature tests:** Dashboard math accuracy against seeded data across reversed & active entries, uncovered-months drill-down (zero debt), export `403` guard, audit log written on export.
-- **Manual/Visual check:** Verify dashboard and print view in both Light and Dark modes.
+- **Feature tests:** Dashboard math reconciliation across active & reversed entries, all 8 reports & filters, uncovered-months zero-debt check, `dashboard.view` / `reports.view` / `reports.export` permission guards (`403`), valid `.xlsx` and `.pdf` export downloads + `audit_logs` verification, zero `families.notes` leakage.
+- **Verification commands:** `php artisan test`, `npx tsc --noEmit`, `vitest`, `npm run build`, `NO_RAW_HEX`.
 
-## 9. Review Checklist
+## 10. Review Checklist
 
-- [ ] No N+1 query issues or unbounded report reads.
-- [ ] `sponsor_unallocated` and `orphan_restricted` balances never merged into association surplus; uncovered months never labeled as sponsor debts.
-- [ ] Quiet luxury KPI styling respected (no filler badges/captions).
+- [ ] All dashboard and report queries use SQL aggregations / bounded reads (`paginate` / `limit` / `chunkById`).
+- [ ] `sponsor_unallocated` and `orphan_restricted` balances never merged into `association_general`; uncovered months never labeled as debts.
+- [ ] `families.notes` excluded from reports and exports.
+- [ ] Every export writes an `audit_logs` entry (`report.exported`).
+- [ ] No raw hex colors and zero changes to transactional write services.
 
-## 10. Completion Conditions
+## 11. Completion Conditions
 
-Phase may be marked `DONE` only when all criteria and checklist items are verified with zero open `Critical`/`Major` findings.
+Phase may be marked `DONE` only when all acceptance criteria and checklist items are verified with zero open `Critical`/`Major` findings.
 
-## 11. Verification Log
+## 12. Verification Log
 
 - **Checks run:** `<pending>`
 - **Verdict:** `<pending>`
