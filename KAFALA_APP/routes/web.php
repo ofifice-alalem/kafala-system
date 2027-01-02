@@ -16,6 +16,8 @@ use App\Http\Controllers\TreasuryController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\GuardianController;
+use App\Http\Controllers\InKindAidDisbursementController;
+use App\Http\Controllers\InKindAidTypeController;
 use App\Http\Controllers\OrphanController;
 use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\SponsorController;
@@ -272,6 +274,29 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/treasury/transactions', [TreasuryController::class, 'transactions'])
         ->middleware('permission:treasury.view')
         ->name('treasury.transactions');
+
+    // In-Kind Aid Types & Disbursements (Phase 06 S1 — editable with audit log, no DELETE route)
+    Route::get('/in-kind-aid-types', [InKindAidTypeController::class, 'index'])
+        ->middleware('permission:aid.view')
+        ->name('in-kind-aid-types.index');
+    Route::post('/in-kind-aid-types', [InKindAidTypeController::class, 'store'])
+        ->middleware('permission:aid.manage')
+        ->name('in-kind-aid-types.store');
+    Route::patch('/in-kind-aid-types/{inKindAidType}', [InKindAidTypeController::class, 'update'])
+        ->middleware('permission:aid.manage')
+        ->whereNumber('inKindAidType')
+        ->name('in-kind-aid-types.update');
+
+    Route::get('/in-kind-aid', [InKindAidDisbursementController::class, 'index'])
+        ->middleware('permission:aid.view')
+        ->name('in-kind-aid.index');
+    Route::post('/in-kind-aid', [InKindAidDisbursementController::class, 'store'])
+        ->middleware('permission:aid.create')
+        ->name('in-kind-aid.store');
+    Route::patch('/in-kind-aid/{inKindAidDisbursement}', [InKindAidDisbursementController::class, 'update'])
+        ->middleware('permission:aid.update')
+        ->whereNumber('inKindAidDisbursement')
+        ->name('in-kind-aid.update');
 
     Route::middleware('role:system_admin')->group(function () {
         // Users

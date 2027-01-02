@@ -351,7 +351,7 @@ class DatabaseFoundationTest extends TestCase
             $this->seed(DatabaseSeeder::class);
             $this->seed(DatabaseSeeder::class);
 
-            $this->assertSame(7, Role::count());
+            $this->assertSame(8, Role::count());
             $this->assertSame(1, User::count());
             $this->assertSame(3, PaymentMethod::count());
             $this->assertSame(6, SystemSetting::count());

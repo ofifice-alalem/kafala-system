@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Families\StoreFamilyRequest;
 use App\Http\Requests\Families\UpdateFamilyRequest;
 use App\Models\Family;
+use App\Models\InKindAidDisbursement;
 use App\Models\Orphan;
 use App\Support\AuditLogger;
 use Illuminate\Http\RedirectResponse;
@@ -127,10 +128,35 @@ class FamilyController extends Controller
             $payload['notes'] = $family->notes;
         }
 
+        $canViewInKindAid = $request->user()?->hasPermission('aid.view') ?? false;
+        $inKindAid = $canViewInKindAid
+            ? InKindAidDisbursement::query()
+                ->where('family_id', $family->id)
+                ->with(['aidType:id,name,unit', 'orphan:id,orphan_code,full_name', 'creator:id,name'])
+                ->orderByDesc('disbursement_date')
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get()
+                ->map(fn (InKindAidDisbursement $d) => [
+                    'id' => $d->id,
+                    'aid_type_name' => $d->aidType?->name,
+                    'aid_type_unit' => $d->aidType?->unit,
+                    'orphan_name' => $d->orphan?->full_name,
+                    'quantity' => (string) $d->quantity,
+                    'disbursement_date' => $d->disbursement_date?->format('Y-m-d'),
+                    'creator_name' => $d->creator?->name,
+                    'notes' => $d->notes,
+                ])
+                ->values()
+                ->all()
+            : [];
+
         return Inertia::render('Families/Show', [
             'family' => $payload,
             'canViewNotes' => $canViewNotes,
             'canUpdateNotes' => $request->user()?->can('updateNotes', $family) ?? false,
+            'canViewInKindAid' => $canViewInKindAid,
+            'inKindAid' => $inKindAid,
         ]);
     }
 

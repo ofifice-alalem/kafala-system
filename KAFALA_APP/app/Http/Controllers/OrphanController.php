@@ -7,6 +7,7 @@ use App\Http\Requests\Orphans\TerminateOrphanBenefitRequest;
 use App\Http\Requests\Orphans\UpdateOrphanRequest;
 use App\Models\Disbursement;
 use App\Models\Guardian;
+use App\Models\InKindAidDisbursement;
 use App\Models\Orphan;
 use App\Models\PaymentMethod;
 use App\Models\Sponsorship;
@@ -171,8 +172,37 @@ class OrphanController extends Controller
             ? PaymentMethod::query()
                 ->where('is_active', true)
                 ->orderBy('name')
+                ->limit(100)
                 ->get(['id', 'name'])
                 ->map(fn (PaymentMethod $m) => ['id' => $m->id, 'name' => $m->name])
+                ->values()
+                ->all()
+            : [];
+
+        $canViewInKindAid = $user?->hasPermission('aid.view') ?? false;
+        $inKindAid = $canViewInKindAid
+            ? InKindAidDisbursement::query()
+                ->where('family_id', $orphan->family_id)
+                ->where(function ($q) use ($orphan): void {
+                    $q->whereNull('orphan_id')
+                        ->orWhere('orphan_id', $orphan->id);
+                })
+                ->with(['aidType:id,name,unit', 'orphan:id,orphan_code,full_name', 'creator:id,name'])
+                ->orderByDesc('disbursement_date')
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get()
+                ->map(fn (InKindAidDisbursement $d) => [
+                    'id' => $d->id,
+                    'aid_type_name' => $d->aidType?->name,
+                    'aid_type_unit' => $d->aidType?->unit,
+                    'orphan_id' => $d->orphan_id,
+                    'orphan_name' => $d->orphan?->full_name,
+                    'quantity' => (string) $d->quantity,
+                    'disbursement_date' => $d->disbursement_date?->format('Y-m-d'),
+                    'creator_name' => $d->creator?->name,
+                    'notes' => $d->notes,
+                ])
                 ->values()
                 ->all()
             : [];
@@ -307,6 +337,8 @@ class OrphanController extends Controller
             'entitlements' => $entitlements,
             'disbursements' => $disbursements,
             'paymentMethods' => $paymentMethods,
+            'canViewInKindAid' => $canViewInKindAid,
+            'inKindAid' => $inKindAid,
         ]);
     }
 
