@@ -217,12 +217,15 @@ export default function OrphanShow({
         family_id: orphan.family_id,
         full_name: orphan.full_name,
         national_id: orphan.national_id ?? '',
+        legacy_serial: orphan.legacy_serial ? String(orphan.legacy_serial) : '',
         is_foreign: orphan.is_foreign,
         gender: orphan.gender,
         birth_date: orphan.birth_date ?? '',
         birth_order: orphan.birth_order ? String(orphan.birth_order) : '',
         benefit_start_date: orphan.benefit_start_date ?? '',
         benefit_status: isTerminated ? '' : orphan.benefit_status,
+        notes: orphan.notes ?? '',
+        exception_notes: orphan.exception_notes ?? '',
     });
 
     const terminateForm = useForm({
@@ -256,11 +259,14 @@ export default function OrphanShow({
                 family_id: data.family_id,
                 full_name: data.full_name,
                 national_id: data.national_id || null,
+                legacy_serial: data.legacy_serial ? Number(data.legacy_serial) : null,
                 is_foreign: data.is_foreign,
                 gender: data.gender,
                 birth_date: data.birth_date,
                 birth_order: data.birth_order ? Number(data.birth_order) : null,
                 benefit_start_date: data.benefit_start_date,
+                notes: data.notes || null,
+                exception_notes: data.exception_notes || null,
             };
             // Never send benefit_status on an already-terminated orphan
             if (!isTerminated && (data.benefit_status === 'active' || data.benefit_status === 'paused')) {
@@ -908,14 +914,33 @@ export default function OrphanShow({
                         <Input value={editForm.data.full_name} onChange={(e) => editForm.setData('full_name', e.target.value)} />
                     </FormField>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <FormField label="الرقم الوطني" error={editForm.errors.national_id}>
-                            <Input value={editForm.data.national_id} onChange={(e) => editForm.setData('national_id', e.target.value)} />
+                        <FormField label="الجنس" required error={editForm.errors.gender}>
+                            <Select
+                                value={editForm.data.gender}
+                                onChange={(e) => editForm.setData('gender', e.target.value as 'male' | 'female')}
+                                options={[
+                                    { value: 'male', label: 'ذكر' },
+                                    { value: 'female', label: 'أنثى' },
+                                ]}
+                            />
                         </FormField>
                         <FormField label="تاريخ الميلاد" required error={editForm.errors.birth_date}>
                             <Input type="date" value={editForm.data.birth_date} onChange={(e) => editForm.setData('birth_date', e.target.value)} />
                         </FormField>
+                        <FormField label="تاريخ بدء الاستفادة" required error={editForm.errors.benefit_start_date}>
+                            <Input type="date" value={editForm.data.benefit_start_date} onChange={(e) => editForm.setData('benefit_start_date', e.target.value)} />
+                        </FormField>
+                        <FormField label="الرقم الوطني" error={editForm.errors.national_id}>
+                            <Input value={editForm.data.national_id} onChange={(e) => editForm.setData('national_id', e.target.value)} dir="ltr" />
+                        </FormField>
+                        <FormField label="ترتيب الولادة" error={editForm.errors.birth_order}>
+                            <Input type="number" min={1} max={255} value={editForm.data.birth_order} onChange={(e) => editForm.setData('birth_order', e.target.value)} />
+                        </FormField>
+                        <FormField label="الرقم التسلسلي السابق" error={editForm.errors.legacy_serial}>
+                            <Input type="number" min={1} value={editForm.data.legacy_serial} onChange={(e) => editForm.setData('legacy_serial', e.target.value)} />
+                        </FormField>
                         {!isTerminated && (
-                            <FormField label="حالة الاستفادة" error={editForm.errors.benefit_status}>
+                            <FormField label="حالة الاستفادة" error={editForm.errors.benefit_status} className="sm:col-span-2">
                                 <Select
                                     value={editForm.data.benefit_status}
                                     onChange={(e) => editForm.setData('benefit_status', e.target.value)}
@@ -926,15 +951,18 @@ export default function OrphanShow({
                                 />
                             </FormField>
                         )}
-                        <FormField label="ترتيب الولادة" error={editForm.errors.birth_order}>
-                            <Input type="number" min={1} value={editForm.data.birth_order} onChange={(e) => editForm.setData('birth_order', e.target.value)} />
-                        </FormField>
                     </div>
                     <Checkbox
                         checked={editForm.data.is_foreign}
                         onChange={(checked) => editForm.setData('is_foreign', checked)}
                         label="غير مواطن (أجنبي)"
                     />
+                    <FormField label="ملاحظات" error={editForm.errors.notes}>
+                        <Textarea value={editForm.data.notes} onChange={(e) => editForm.setData('notes', e.target.value)} rows={2} />
+                    </FormField>
+                    <FormField label="ملاحظات استثنائية" error={editForm.errors.exception_notes}>
+                        <Textarea value={editForm.data.exception_notes} onChange={(e) => editForm.setData('exception_notes', e.target.value)} rows={2} />
+                    </FormField>
                 </form>
             </Dialog>
 

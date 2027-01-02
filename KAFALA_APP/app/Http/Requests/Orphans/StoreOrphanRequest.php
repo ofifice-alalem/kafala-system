@@ -35,6 +35,13 @@ class StoreOrphanRequest extends FormRequest
             'sponsorship_status' => ['nullable', Rule::in(['sponsored', 'unsponsored', 'ended'])],
             'exception_notes' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
+            'guardian' => ['nullable', 'array'],
+            'guardian.full_name' => ['nullable', 'string', 'max:255'],
+            'guardian.relationship' => ['required_with:guardian.full_name', 'nullable', 'string', 'max:80'],
+            'guardian.national_id' => ['nullable', 'string', 'max:60'],
+            'guardian.phone' => ['nullable', 'string', 'max:30'],
+            'guardian.address' => ['nullable', 'string'],
+            'guardian.effective_from' => ['nullable', 'date'],
         ];
     }
 }

@@ -13,6 +13,7 @@ use App\Models\PaymentMethod;
 use App\Models\Sponsorship;
 use App\Models\SponsorshipAllocation;
 use App\Services\DisbursementService;
+use App\Services\GuardianService;
 use App\Support\AuditLogger;
 use App\Support\CoverageTimelineBuilder;
 use Illuminate\Http\RedirectResponse;
@@ -342,9 +343,15 @@ class OrphanController extends Controller
         ]);
     }
 
-    public function store(StoreOrphanRequest $request): RedirectResponse
+    public function store(StoreOrphanRequest $request, GuardianService $guardianService): RedirectResponse
     {
         $validated = $request->validated();
+        $guardianInput = $validated['guardian'] ?? null;
+        $hasGuardian = is_array($guardianInput) && trim((string) ($guardianInput['full_name'] ?? '')) !== '';
+
+        if ($hasGuardian) {
+            Gate::authorize('create', Guardian::class);
+        }
 
         $data = Arr::only($validated, [
             'family_id',
@@ -363,7 +370,7 @@ class OrphanController extends Controller
         $data['benefit_status'] = $validated['benefit_status'] ?? 'active';
         $data['sponsorship_status'] = $validated['sponsorship_status'] ?? 'unsponsored';
 
-        $orphan = DB::transaction(function () use ($data, $request) {
+        $orphan = DB::transaction(function () use ($data, $request, $hasGuardian, $guardianInput, $guardianService) {
             $orphan = Orphan::create($data);
 
             AuditLogger::log(
@@ -387,6 +394,22 @@ class OrphanController extends Controller
                 userId: $request->user()?->id,
                 ipAddress: $request->ip(),
             );
+
+            if ($hasGuardian) {
+                $guardianService->assignOrReplace(
+                    orphan: $orphan,
+                    data: [
+                        'full_name' => trim((string) $guardianInput['full_name']),
+                        'relationship' => (string) $guardianInput['relationship'],
+                        'national_id' => $guardianInput['national_id'] ?? null,
+                        'phone' => $guardianInput['phone'] ?? null,
+                        'address' => $guardianInput['address'] ?? null,
+                        'effective_from' => $guardianInput['effective_from'] ?? $data['benefit_start_date'],
+                    ],
+                    actorId: $request->user()?->id,
+                    ipAddress: $request->ip(),
+                );
+            }
 
             return $orphan;
         });

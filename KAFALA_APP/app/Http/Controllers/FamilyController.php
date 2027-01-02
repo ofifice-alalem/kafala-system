@@ -119,7 +119,10 @@ class FamilyController extends Controller
                 'age' => $orphan->age,
                 'birth_order' => $orphan->birth_order,
                 'benefit_status' => $orphan->benefit_status,
+                'benefit_start_date' => $orphan->benefit_start_date?->format('Y-m-d'),
                 'sponsorship_status' => $orphan->sponsorship_status,
+                'notes' => $orphan->notes,
+                'exception_notes' => $orphan->exception_notes,
             ])->values()->all(),
         ];
 

@@ -48,7 +48,9 @@ export default function FamiliesIndex({ families, filters }: FamiliesIndexProps)
                 )}
             </div>
         ) },
-        { key: 'father', header: 'الأب المتوفى', render: (row) => row.deceased_father_name ?? '—' },
+        { key: 'orphan_type', header: 'نوع اليتم', render: (row) => (
+            row.orphan_type === 'both_parents_deceased' ? 'يتيم الأبوين' : 'يتيم الأب'
+        ) },
         { key: 'phone', header: 'الهاتف', render: (row) => <span className="font-numeral" dir="ltr">{row.primary_phone ?? '—'}</span> },
         { key: 'area', header: 'المنطقة', render: (row) => row.area ?? '—' },
         { key: 'orphans_count', header: 'الأيتام', render: (row) => <span className="font-numeral">{row.orphans_count}</span> },

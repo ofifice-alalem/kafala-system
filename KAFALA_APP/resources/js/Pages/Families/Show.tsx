@@ -55,9 +55,12 @@ export default function FamilyShow({
 
     const canUpdate = hasPerm('families.update');
     const canCreateOrphan = hasPerm('orphans.create');
+    const canUpdateOrphan = hasPerm('orphans.update');
+    const canCreateGuardian = hasPerm('guardians.create');
 
     const [editOpen, setEditOpen] = useState(false);
     const [addOrphanOpen, setAddOrphanOpen] = useState(false);
+    const [editingOrphan, setEditingOrphan] = useState<OrphanSummaryItem | null>(null);
 
     const editForm = useForm({
         family_name: family.family_name,
@@ -86,7 +89,78 @@ export default function FamilyShow({
         benefit_start_date: new Date().toISOString().slice(0, 10),
         notes: '',
         exception_notes: '',
+        guardian_full_name: '',
+        guardian_relationship: 'mother',
+        guardian_national_id: '',
+        guardian_phone: '',
     });
+
+    const editOrphanForm = useForm({
+        family_id: family.id,
+        full_name: '',
+        gender: 'male' as 'male' | 'female',
+        birth_date: '',
+        benefit_start_date: '',
+        national_id: '',
+        birth_order: '',
+        legacy_serial: '',
+        benefit_status: '' as '' | 'active' | 'paused',
+        is_foreign: false,
+        notes: '',
+        exception_notes: '',
+    });
+
+    const openEditOrphan = (orphan: OrphanSummaryItem) => {
+        setEditingOrphan(orphan);
+        editOrphanForm.setData({
+            family_id: family.id,
+            full_name: orphan.full_name,
+            gender: orphan.gender,
+            birth_date: orphan.birth_date ?? '',
+            benefit_start_date: orphan.benefit_start_date ?? '',
+            national_id: orphan.national_id ?? '',
+            birth_order: orphan.birth_order ? String(orphan.birth_order) : '',
+            legacy_serial: orphan.legacy_serial ? String(orphan.legacy_serial) : '',
+            benefit_status: orphan.benefit_status === 'terminated' ? '' : orphan.benefit_status,
+            is_foreign: orphan.is_foreign,
+            notes: orphan.notes ?? '',
+            exception_notes: orphan.exception_notes ?? '',
+        });
+        editOrphanForm.clearErrors();
+    };
+
+    const handleUpdateOrphan = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!editingOrphan) return;
+
+        editOrphanForm.transform((data) => {
+            const payload: Record<string, unknown> = {
+                family_id: data.family_id,
+                full_name: data.full_name,
+                gender: data.gender,
+                birth_date: data.birth_date,
+                benefit_start_date: data.benefit_start_date,
+                national_id: data.national_id || null,
+                birth_order: data.birth_order ? Number(data.birth_order) : null,
+                legacy_serial: data.legacy_serial ? Number(data.legacy_serial) : null,
+                is_foreign: data.is_foreign,
+                notes: data.notes || null,
+                exception_notes: data.exception_notes || null,
+            };
+            if (
+                editingOrphan.benefit_status !== 'terminated' &&
+                (data.benefit_status === 'active' || data.benefit_status === 'paused')
+            ) {
+                payload.benefit_status = data.benefit_status;
+            }
+            return payload;
+        });
+
+        editOrphanForm.patch(`/orphans/${editingOrphan.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setEditingOrphan(null),
+        });
+    };
 
     const handleUpdateFamily = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -118,14 +192,33 @@ export default function FamilyShow({
 
     const handleAddOrphan = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        orphanForm.transform((data) => ({
-            ...data,
-            birth_order: data.birth_order ? Number(data.birth_order) : null,
-            national_id: data.national_id || null,
-            legacy_serial: data.legacy_serial ? Number(data.legacy_serial) : null,
-            notes: data.notes || null,
-            exception_notes: data.exception_notes || null,
-        }));
+        orphanForm.transform((data) => {
+            const payload: Record<string, unknown> = {
+                family_id: data.family_id,
+                full_name: data.full_name,
+                gender: data.gender,
+                birth_date: data.birth_date,
+                is_foreign: data.is_foreign,
+                birth_order: data.birth_order ? Number(data.birth_order) : null,
+                national_id: data.national_id || null,
+                legacy_serial: data.legacy_serial ? Number(data.legacy_serial) : null,
+                benefit_start_date: data.benefit_start_date,
+                notes: data.notes || null,
+                exception_notes: data.exception_notes || null,
+            };
+
+            if (canCreateGuardian && data.guardian_full_name.trim() !== '') {
+                payload.guardian = {
+                    full_name: data.guardian_full_name.trim(),
+                    relationship: data.guardian_relationship,
+                    national_id: data.guardian_national_id || null,
+                    phone: data.guardian_phone || null,
+                    effective_from: data.benefit_start_date,
+                };
+            }
+
+            return payload;
+        });
         orphanForm.post('/orphans', {
             preserveScroll: true,
             onSuccess: () => {
@@ -147,14 +240,26 @@ export default function FamilyShow({
             />
         ) },
         { key: 'actions', header: 'إجراءات', render: (row) => (
-            <IconButton
-                variant="outline"
-                size="sm"
-                label={`عرض ملف ${row.full_name}`}
-                onClick={() => router.visit(`/orphans/${row.id}`)}
-            >
-                <Eye className="h-4 w-4" />
-            </IconButton>
+            <div className="flex items-center gap-1.5">
+                <IconButton
+                    variant="outline"
+                    size="sm"
+                    label={`عرض ملف ${row.full_name}`}
+                    onClick={() => router.visit(`/orphans/${row.id}`)}
+                >
+                    <Eye className="h-4 w-4" />
+                </IconButton>
+                {canUpdateOrphan && (
+                    <IconButton
+                        variant="outline"
+                        size="sm"
+                        label={`تعديل بيانات ${row.full_name}`}
+                        onClick={() => openEditOrphan(row)}
+                    >
+                        <Pencil className="h-4 w-4" />
+                    </IconButton>
+                )}
+            </div>
         ) },
     ];
 
@@ -469,9 +574,120 @@ export default function FamilyShow({
                     <FormField label="ملاحظات استثنائية" error={orphanForm.errors.exception_notes}>
                         <Textarea value={orphanForm.data.exception_notes} onChange={(e) => orphanForm.setData('exception_notes', e.target.value)} rows={2} />
                     </FormField>
-                    <p className="text-[11px] text-muted-foreground">
-                        ملاحظة: يتم ربط مسؤول الصرف (الوصي) وعقود الكفالة من صفحة ملف اليتيم بعد الحفظ.
-                    </p>
+
+                    {canCreateGuardian && (
+                        <div className="pt-4 border-t border-border space-y-3">
+                            <p className="text-xs font-bold text-foreground">
+                                مسؤول الصرف (اختياري)
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <FormField label="اسم المسؤول">
+                                    <Input
+                                        value={orphanForm.data.guardian_full_name}
+                                        onChange={(e) => orphanForm.setData('guardian_full_name', e.target.value)}
+                                    />
+                                </FormField>
+                                <FormField label="صلة القرابة">
+                                    <Select
+                                        value={orphanForm.data.guardian_relationship}
+                                        onChange={(e) => orphanForm.setData('guardian_relationship', e.target.value)}
+                                        options={[
+                                            { value: 'mother', label: 'الأم' },
+                                            { value: 'grandmother', label: 'الجدة' },
+                                            { value: 'grandfather', label: 'الجد' },
+                                            { value: 'uncle', label: 'العم / الخال' },
+                                            { value: 'aunt', label: 'العمة / الخالة' },
+                                            { value: 'brother', label: 'الأخ' },
+                                            { value: 'sister', label: 'الأخت' },
+                                            { value: 'other', label: 'أخرى' },
+                                        ]}
+                                    />
+                                </FormField>
+                                <FormField label="رقم هاتف المسؤول">
+                                    <Input
+                                        value={orphanForm.data.guardian_phone}
+                                        onChange={(e) => orphanForm.setData('guardian_phone', e.target.value)}
+                                        dir="ltr"
+                                    />
+                                </FormField>
+                                <FormField label="الرقم الوطني للمسؤول">
+                                    <Input
+                                        value={orphanForm.data.guardian_national_id}
+                                        onChange={(e) => orphanForm.setData('guardian_national_id', e.target.value)}
+                                        dir="ltr"
+                                    />
+                                </FormField>
+                            </div>
+                        </div>
+                    )}
+                </form>
+            </Dialog>
+
+            <Dialog
+                open={editingOrphan !== null}
+                onClose={() => setEditingOrphan(null)}
+                title={editingOrphan ? `تعديل بيانات: ${editingOrphan.full_name}` : 'تعديل بيانات اليتيم'}
+                footer={
+                    <div className="grid grid-cols-2 gap-3 w-full">
+                        <Button type="button" variant="outline" onClick={() => setEditingOrphan(null)}>إلغاء</Button>
+                        <Button type="submit" form="quick-edit-orphan-form" variant="primary" disabled={editOrphanForm.processing}>حفظ</Button>
+                    </div>
+                }
+            >
+                <form id="quick-edit-orphan-form" onSubmit={handleUpdateOrphan} className="space-y-4">
+                    <FormField label="الاسم الكامل" required error={editOrphanForm.errors.full_name}>
+                        <Input value={editOrphanForm.data.full_name} onChange={(e) => editOrphanForm.setData('full_name', e.target.value)} />
+                    </FormField>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <FormField label="الجنس" required error={editOrphanForm.errors.gender}>
+                            <Select
+                                value={editOrphanForm.data.gender}
+                                onChange={(e) => editOrphanForm.setData('gender', e.target.value as 'male' | 'female')}
+                                options={[
+                                    { value: 'male', label: 'ذكر' },
+                                    { value: 'female', label: 'أنثى' },
+                                ]}
+                            />
+                        </FormField>
+                        <FormField label="تاريخ الميلاد" required error={editOrphanForm.errors.birth_date}>
+                            <Input type="date" value={editOrphanForm.data.birth_date} onChange={(e) => editOrphanForm.setData('birth_date', e.target.value)} />
+                        </FormField>
+                        <FormField label="تاريخ بدء الاستفادة" required error={editOrphanForm.errors.benefit_start_date}>
+                            <Input type="date" value={editOrphanForm.data.benefit_start_date} onChange={(e) => editOrphanForm.setData('benefit_start_date', e.target.value)} />
+                        </FormField>
+                        <FormField label="الرقم الوطني" error={editOrphanForm.errors.national_id}>
+                            <Input value={editOrphanForm.data.national_id} onChange={(e) => editOrphanForm.setData('national_id', e.target.value)} dir="ltr" />
+                        </FormField>
+                        <FormField label="ترتيب الولادة" error={editOrphanForm.errors.birth_order}>
+                            <Input type="number" min={1} max={255} value={editOrphanForm.data.birth_order} onChange={(e) => editOrphanForm.setData('birth_order', e.target.value)} />
+                        </FormField>
+                        <FormField label="الرقم التسلسلي السابق" error={editOrphanForm.errors.legacy_serial}>
+                            <Input type="number" min={1} value={editOrphanForm.data.legacy_serial} onChange={(e) => editOrphanForm.setData('legacy_serial', e.target.value)} />
+                        </FormField>
+                        {editingOrphan?.benefit_status !== 'terminated' && (
+                            <FormField label="حالة الاستفادة" error={editOrphanForm.errors.benefit_status} className="sm:col-span-2">
+                                <Select
+                                    value={editOrphanForm.data.benefit_status}
+                                    onChange={(e) => editOrphanForm.setData('benefit_status', e.target.value as 'active' | 'paused')}
+                                    options={[
+                                        { value: 'active', label: 'نشط' },
+                                        { value: 'paused', label: 'موقوف' },
+                                    ]}
+                                />
+                            </FormField>
+                        )}
+                    </div>
+                    <Checkbox
+                        checked={editOrphanForm.data.is_foreign}
+                        onChange={(checked) => editOrphanForm.setData('is_foreign', checked)}
+                        label="غير مواطن (أجنبي)"
+                    />
+                    <FormField label="ملاحظات" error={editOrphanForm.errors.notes}>
+                        <Textarea value={editOrphanForm.data.notes} onChange={(e) => editOrphanForm.setData('notes', e.target.value)} rows={2} />
+                    </FormField>
+                    <FormField label="ملاحظات استثنائية" error={editOrphanForm.errors.exception_notes}>
+                        <Textarea value={editOrphanForm.data.exception_notes} onChange={(e) => editOrphanForm.setData('exception_notes', e.target.value)} rows={2} />
+                    </FormField>
                 </form>
             </Dialog>
         </AppShell>

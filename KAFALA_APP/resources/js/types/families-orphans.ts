@@ -34,7 +34,10 @@ export interface OrphanSummaryItem {
     age: number | null;
     birth_order: number | null;
     benefit_status: 'active' | 'paused' | 'terminated';
+    benefit_start_date?: string | null;
     sponsorship_status: 'sponsored' | 'unsponsored' | 'ended';
+    notes?: string | null;
+    exception_notes?: string | null;
 }
 
 export interface FamilyDetail {
