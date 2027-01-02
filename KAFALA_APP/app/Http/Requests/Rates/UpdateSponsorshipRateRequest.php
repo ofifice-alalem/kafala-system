@@ -25,8 +25,11 @@ class UpdateSponsorshipRateRequest extends FormRequest
         return [
             'age_bracket_id' => ['required', 'integer', Rule::exists('age_brackets', 'id')],
             'total_amount' => ['required', 'numeric', 'min:0', 'regex:/^\d{1,10}(\.\d{1,2})?$/'],
-            'orphan_share' => ['required', 'numeric', 'min:0', 'regex:/^\d{1,10}(\.\d{1,2})?$/'],
-            'association_share' => ['required', 'numeric', 'min:0', 'regex:/^\d{1,10}(\.\d{1,2})?$/'],
+            'orphan_share' => ['required_without:items', 'nullable', 'numeric', 'min:0', 'regex:/^\d{1,10}(\.\d{1,2})?$/'],
+            'association_share' => ['required_without:items', 'nullable', 'numeric', 'min:0', 'regex:/^\d{1,10}(\.\d{1,2})?$/'],
+            'items' => ['nullable', 'array'],
+            'items.*.expense_category_id' => ['required', 'integer', 'distinct', Rule::exists('expense_categories', 'id')],
+            'items.*.amount' => ['required', 'numeric', 'gt:0', 'regex:/^\d{1,10}(\.\d{1,2})?$/'],
             'effective_from' => ['required', 'date'],
             'effective_to' => ['prohibited'],
             'created_by' => ['prohibited'],
@@ -45,6 +48,24 @@ class UpdateSponsorshipRateRequest extends FormRequest
             }
 
             $total = bcadd(trim((string) $this->input('total_amount')), '0', 2);
+            $items = $this->input('items');
+
+            if (is_array($items) && $items !== []) {
+                $itemsSum = '0.00';
+                foreach ($items as $item) {
+                    $itemsSum = bcadd($itemsSum, bcadd(trim((string) ($item['amount'] ?? '0')), '0', 2), 2);
+                }
+
+                if (bccomp($itemsSum, $total, 2) > 0) {
+                    $validator->errors()->add(
+                        'items',
+                        'مجموع بنود استقطاع الجمعية لا يمكن أن يتجاوز إجمالي الكفالة.'
+                    );
+                }
+
+                return;
+            }
+
             $orphan = bcadd(trim((string) $this->input('orphan_share')), '0', 2);
             $association = bcadd(trim((string) $this->input('association_share')), '0', 2);
 

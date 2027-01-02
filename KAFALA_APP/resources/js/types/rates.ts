@@ -17,6 +17,17 @@ export interface AgeBracketOption {
     is_active: boolean;
 }
 
+export interface ExpenseCategoryOption {
+    id: number;
+    name: string;
+}
+
+export interface SponsorshipRateBreakdownItem {
+    expense_category_id: number;
+    category_name?: string | null;
+    amount: string;
+}
+
 export interface SponsorshipRateItem {
     id: number;
     age_bracket_id: number;
@@ -41,4 +52,5 @@ export interface SponsorshipRateItem {
     approved_at: string | null;
     is_approved: boolean;
     notes: string | null;
+    items?: SponsorshipRateBreakdownItem[];
 }

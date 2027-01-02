@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Rates\StoreSponsorshipRateRequest;
 use App\Http\Requests\Rates\UpdateSponsorshipRateRequest;
 use App\Models\AgeBracket;
+use App\Models\ExpenseCategory;
 use App\Models\SponsorshipRate;
 use App\Services\SponsorshipRateService;
 use Illuminate\Http\RedirectResponse;
@@ -28,6 +29,7 @@ class SponsorshipRateController extends Controller
                 'creator:id,name',
                 'lastModifier:id,name',
                 'approver:id,name',
+                'items.expenseCategory:id,name',
             ])
             ->when(is_numeric($bracketId), fn ($q) => $q->where('age_bracket_id', (int) $bracketId))
             ->when($approvalStatus === 'approved', fn ($q) => $q->whereNotNull('approved_by'))
@@ -61,6 +63,11 @@ class SponsorshipRateController extends Controller
             'approved_at' => $rate->approved_at?->toISOString(),
             'is_approved' => $rate->isApproved(),
             'notes' => $rate->notes,
+            'items' => $rate->items->map(fn ($item) => [
+                'expense_category_id' => $item->expense_category_id,
+                'category_name' => $item->expenseCategory?->name,
+                'amount' => $item->amount,
+            ])->values()->all(),
         ]);
 
         $ageBrackets = AgeBracket::query()
@@ -78,9 +85,22 @@ class SponsorshipRateController extends Controller
             ->values()
             ->all();
 
+        $expenseCategories = ExpenseCategory::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->limit(100)
+            ->get(['id', 'name'])
+            ->map(fn (ExpenseCategory $cat) => [
+                'id' => $cat->id,
+                'name' => $cat->name,
+            ])
+            ->values()
+            ->all();
+
         return Inertia::render('SponsorshipRates/Index', [
             'rates' => $rates,
             'ageBrackets' => $ageBrackets,
+            'expenseCategories' => $expenseCategories,
             'filters' => [
                 'age_bracket_id' => is_numeric($bracketId) ? (string) (int) $bracketId : '',
                 'approval_status' => $approvalStatus,

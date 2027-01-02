@@ -459,16 +459,16 @@ class SponsorshipAllocationService
 
                     $requiredAmount = $resolved['total_amount'];
 
-                    $paidAmount = ReceiptItem::query()
+                    $paidTotals = ReceiptItem::query()
                         ->where('orphan_id', $orphan->id)
                         ->where('billing_year', $baseItem->billing_year)
                         ->where('billing_month', $baseItem->billing_month)
                         ->where('is_active', true)
-                        ->get(['total_amount'])
-                        ->reduce(
-                            fn (string $carry, ReceiptItem $r) => bcadd($carry, bcadd((string) $r->total_amount, '0.00', 2), 2),
-                            '0.00',
-                        );
+                        ->selectRaw('COALESCE(SUM(total_amount), 0) AS paid_total, COALESCE(SUM(association_share), 0) AS paid_association')
+                        ->first();
+
+                    $paidAmount = bcadd((string) ($paidTotals?->paid_total ?? '0.00'), '0.00', 2);
+                    $paidAssociationShare = bcadd((string) ($paidTotals?->paid_association ?? '0.00'), '0.00', 2);
 
                     $remaining = bcsub($requiredAmount, $paidAmount, 2);
                     if (bccomp($remaining, '0.00', 2) <= 0) {
@@ -490,10 +490,14 @@ class SponsorshipAllocationService
                         ]);
                     }
 
-                    // Pro-rata split by current rate shares; rounding remainder assigned to orphan share.
-                    $associationShare = bccomp($resolved['association_share'], '0.00', 2) > 0
-                        ? bcdiv(bcmul($amount, $resolved['association_share'], 6), $requiredAmount, 2)
-                        : '0.00';
+                    // Exact fixed-share difference: association only takes the remaining gap of its fixed rate share (never pro-rata percentage).
+                    $remainingAssociation = bcsub($resolved['association_share'], $paidAssociationShare, 2);
+                    if (bccomp($remainingAssociation, '0.00', 2) < 0) {
+                        $remainingAssociation = '0.00';
+                    }
+                    $associationShare = bccomp($amount, $remainingAssociation, 2) <= 0
+                        ? $amount
+                        : $remainingAssociation;
                     $orphanShare = bcsub($amount, $associationShare, 2);
 
                     $allocationNumber = $this->allocationNumberGenerator->next($year, $attempt);
