@@ -489,8 +489,16 @@ class ReportQueryService
         $base = $this->uncoveredMonthsQuery($filters);
         $totalCount = (int) (clone $base)->count();
 
+        $paginator = $base->paginate($perPage)->withQueryString();
+        $paginator->through(function ($row) {
+            $row->paid_amount = $this->normalizeDecimal($row->paid_amount);
+            $row->required_amount = $this->normalizeDecimal($row->required_amount);
+
+            return $row;
+        });
+
         return [
-            'rows' => $base->paginate($perPage)->withQueryString(),
+            'rows' => $paginator,
             'summary' => [
                 'total_count' => $totalCount,
                 'target_year' => $year,
