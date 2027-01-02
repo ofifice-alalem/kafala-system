@@ -9,8 +9,9 @@ import {
     Dialog,
     EmptyState,
     FormField,
+    IconButton,
+    InfoCard,
     Input,
-    PageHeader,
     Select,
     StatusBadge,
     Textarea,
@@ -81,7 +82,10 @@ export default function FamilyShow({
         is_foreign: false,
         birth_order: '',
         national_id: '',
+        legacy_serial: '',
         benefit_start_date: new Date().toISOString().slice(0, 10),
+        notes: '',
+        exception_notes: '',
     });
 
     const handleUpdateFamily = (event: FormEvent<HTMLFormElement>) => {
@@ -118,6 +122,9 @@ export default function FamilyShow({
             ...data,
             birth_order: data.birth_order ? Number(data.birth_order) : null,
             national_id: data.national_id || null,
+            legacy_serial: data.legacy_serial ? Number(data.legacy_serial) : null,
+            notes: data.notes || null,
+            exception_notes: data.exception_notes || null,
         }));
         orphanForm.post('/orphans', {
             preserveScroll: true,
@@ -140,88 +147,135 @@ export default function FamilyShow({
             />
         ) },
         { key: 'actions', header: 'إجراءات', render: (row) => (
-            <Button type="button" variant="outline" size="sm" onClick={() => router.visit(`/orphans/${row.id}`)}>
-                <Eye className="h-3.5 w-3.5" />
-                الملف
-            </Button>
+            <IconButton
+                variant="outline"
+                size="sm"
+                label={`عرض ملف ${row.full_name}`}
+                onClick={() => router.visit(`/orphans/${row.id}`)}
+            >
+                <Eye className="h-4 w-4" />
+            </IconButton>
         ) },
     ];
 
     return (
         <AppShell title={family.family_name} activeNavId="families">
             <Head title={family.family_name} />
-            <PageHeader
-                title={family.family_name}
-                subtitle={`رمز الأسرة: ${family.family_code}`}
-                breadcrumb="الرئيسية / الأسر / التفاصيل"
-                action={
-                    <div className="flex flex-wrap gap-2">
-                        {canUpdate && (
-                            <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
-                                <Pencil className="h-4 w-4" />
-                                تعديل الأسرة
-                            </Button>
-                        )}
-                        {canCreateOrphan && (
-                            <Button type="button" variant="primary" onClick={() => setAddOrphanOpen(true)}>
-                                <Plus className="h-4 w-4" />
-                                إضافة يتيم
-                            </Button>
-                        )}
+            <header className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-border mb-6">
+                <div className="space-y-1.5">
+                    <p className="text-xs text-muted-foreground">
+                        الرئيسية / الأسر / <span className="font-numeral" dir="ltr">{family.family_code}</span>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <h1 className="text-2xl font-bold text-foreground tracking-tight">
+                            {family.family_name}
+                        </h1>
+                        <span
+                            dir="ltr"
+                            className="font-numeral text-xs font-semibold tracking-wider text-muted-foreground border border-border bg-secondary/40 px-2.5 py-1 rounded-[var(--radius-badge)]"
+                        >
+                            {family.family_code}
+                        </span>
                     </div>
-                }
-            />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    {canUpdate && (
+                        <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
+                            <Pencil className="h-4 w-4" />
+                            تعديل الأسرة
+                        </Button>
+                    )}
+                    {canCreateOrphan && (
+                        <Button type="button" variant="primary" onClick={() => setAddOrphanOpen(true)}>
+                            <Plus className="h-4 w-4" />
+                            إضافة يتيم
+                        </Button>
+                    )}
+                </div>
+            </header>
 
             <div className="space-y-6">
-                <Card className="theme-card p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 text-sm">
-                    <div>
-                        <p className="text-xs text-muted-foreground">رقم العائلة</p>
-                        <p className="font-numeral font-bold mt-1" dir="ltr">{family.family_book_number ?? '—'}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-muted-foreground">الأب المتوفى</p>
-                        <p className="font-bold mt-1">{family.deceased_father_name ?? '—'}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-muted-foreground">الأم</p>
-                        <p className="font-bold mt-1">{family.mother_name ?? '—'}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-muted-foreground">نوع اليتم</p>
-                        <p className="font-bold mt-1">{family.orphan_type === 'both_parents_deceased' ? 'يتيم الأبوين' : 'يتيم الأب'}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-muted-foreground">عدد الأفراد</p>
-                        <p className="font-numeral font-bold mt-1">{family.members_count ?? '—'}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-muted-foreground">الهاتف الأساسي</p>
-                        <p className="font-numeral mt-1" dir="ltr">{family.primary_phone ?? '—'}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-muted-foreground">الهاتف البديل</p>
-                        <p className="font-numeral mt-1" dir="ltr">{family.secondary_phone ?? '—'}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-muted-foreground">المنطقة</p>
-                        <p className="mt-1">{family.area ?? '—'}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-muted-foreground">الحالة</p>
-                        <div className="mt-1">
-                            <StatusBadge
-                                tone={family.status === 'active' ? 'active' : 'warning'}
-                                label={family.status === 'active' ? 'نشطة' : 'منتهية الاستفادة'}
-                            />
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                    {/* Right (RTL first): Open hairline KPI grid, 2 per row, equal height */}
+                    <div className="lg:col-span-6 grid grid-cols-2 grid-rows-3 border-t border-border/70 lg:border-t-0">
+                        <div className="p-5 border-b border-border/70 flex flex-col justify-center gap-2">
+                            <p className="text-xs font-medium text-muted-foreground">حالة الأسرة</p>
+                            <p className="text-xl font-bold text-foreground">
+                                {family.status === 'active' ? 'نشطة' : 'منتهية'}
+                            </p>
+                        </div>
+                        <div className="p-5 border-b border-r border-border/70 flex flex-col justify-center gap-2">
+                            <p className="text-xs font-medium text-muted-foreground">الأبناء المسجّلون</p>
+                            <p dir="ltr" className="font-numeral text-3xl leading-none text-foreground text-right">
+                                {family.orphans.length}
+                            </p>
+                        </div>
+                        <div className="p-5 border-b border-border/70 flex flex-col justify-center gap-2">
+                            <p className="text-xs font-medium text-muted-foreground">عدد أفراد الأسرة</p>
+                            <p dir="ltr" className="font-numeral text-3xl leading-none text-foreground text-right">
+                                {family.members_count ?? '—'}
+                            </p>
+                        </div>
+                        <div className="p-5 border-b border-r border-border/70 flex flex-col justify-center gap-2">
+                            <p className="text-xs font-medium text-muted-foreground">رقم العائلة</p>
+                            <p dir="ltr" className="font-numeral text-2xl leading-none text-foreground text-right">
+                                {family.family_book_number ?? '—'}
+                            </p>
+                        </div>
+                        <div className="p-5 flex flex-col justify-center gap-2">
+                            <p className="text-xs font-medium text-muted-foreground">المنطقة</p>
+                            <p className="text-base font-semibold text-foreground truncate">
+                                {family.area ?? '—'}
+                            </p>
+                        </div>
+                        <div className="p-5 border-r border-border/70 flex flex-col justify-center gap-2">
+                            <p className="text-xs font-medium text-muted-foreground">العنوان</p>
+                            <p className="text-base font-semibold text-foreground truncate">
+                                {family.address ?? '—'}
+                            </p>
                         </div>
                     </div>
-                    {canViewNotes && (
-                        <div className="sm:col-span-2 lg:col-span-4 pt-4 border-t border-border">
-                            <p className="text-xs text-muted-foreground">ملاحظات الأسرة (خاصة)</p>
-                            <p className="mt-1 text-foreground">{family.notes ?? 'لا توجد ملاحظات'}</p>
-                        </div>
-                    )}
-                </Card>
+
+                    {/* Left (RTL second): Active Identity Specs style — InfoCard */}
+                    <div className="lg:col-span-6 flex">
+                        <InfoCard
+                            className="w-full h-full flex flex-col justify-center"
+                            title="بيانات الأسرة والتواصل"
+                            items={[
+                                {
+                                    label: 'نوع اليتم',
+                                    value: family.orphan_type === 'both_parents_deceased' ? 'يتيم الأبوين' : 'يتيم الأب',
+                                },
+                                { label: 'الأب المتوفى', value: family.deceased_father_name ?? '—' },
+                                {
+                                    label: 'تاريخ وفاة الأب',
+                                    value: <span className="font-numeral" dir="ltr">{family.father_death_date ?? '—'}</span>,
+                                },
+                                { label: 'الأم', value: family.mother_name ?? '—' },
+                                { label: 'حالة الأم', value: family.mother_status ?? '—' },
+                                {
+                                    label: 'الهاتف الأساسي',
+                                    value: <span className="font-numeral" dir="ltr">{family.primary_phone ?? '—'}</span>,
+                                },
+                                {
+                                    label: 'الهاتف البديل',
+                                    value: <span className="font-numeral" dir="ltr">{family.secondary_phone ?? '—'}</span>,
+                                },
+                            ]}
+                        />
+                    </div>
+                </div>
+
+                {canViewNotes && (
+                    <Card className="theme-card p-5 space-y-2">
+                        <p className="text-xs font-bold text-muted-foreground tracking-wide">
+                            ملاحظات الأسرة (خاصة)
+                        </p>
+                        <p className="text-sm text-foreground leading-relaxed whitespace-pre-line">
+                            {family.notes ?? 'لا توجد ملاحظات مسجّلة لهذه الأسرة.'}
+                        </p>
+                    </Card>
+                )}
 
                 <Card className="theme-card p-5 space-y-4">
                     <h2 className="text-base font-bold text-foreground">الأبناء المسجّلون ({family.orphans.length})</h2>
@@ -394,12 +448,30 @@ export default function FamilyShow({
                         <FormField label="تاريخ بدء الاستفادة" required error={orphanForm.errors.benefit_start_date}>
                             <Input type="date" value={orphanForm.data.benefit_start_date} onChange={(e) => orphanForm.setData('benefit_start_date', e.target.value)} />
                         </FormField>
+                        <FormField label="الرقم الوطني" error={orphanForm.errors.national_id}>
+                            <Input value={orphanForm.data.national_id} onChange={(e) => orphanForm.setData('national_id', e.target.value)} dir="ltr" />
+                        </FormField>
+                        <FormField label="ترتيب الولادة" error={orphanForm.errors.birth_order}>
+                            <Input type="number" min={1} max={255} value={orphanForm.data.birth_order} onChange={(e) => orphanForm.setData('birth_order', e.target.value)} />
+                        </FormField>
+                        <FormField label="الرقم التسلسلي السابق" error={orphanForm.errors.legacy_serial}>
+                            <Input type="number" min={1} value={orphanForm.data.legacy_serial} onChange={(e) => orphanForm.setData('legacy_serial', e.target.value)} />
+                        </FormField>
                     </div>
                     <Checkbox
                         checked={orphanForm.data.is_foreign}
                         onChange={(checked) => orphanForm.setData('is_foreign', checked)}
                         label="غير مواطن (أجنبي)"
                     />
+                    <FormField label="ملاحظات" error={orphanForm.errors.notes}>
+                        <Textarea value={orphanForm.data.notes} onChange={(e) => orphanForm.setData('notes', e.target.value)} rows={2} />
+                    </FormField>
+                    <FormField label="ملاحظات استثنائية" error={orphanForm.errors.exception_notes}>
+                        <Textarea value={orphanForm.data.exception_notes} onChange={(e) => orphanForm.setData('exception_notes', e.target.value)} rows={2} />
+                    </FormField>
+                    <p className="text-[11px] text-muted-foreground">
+                        ملاحظة: يتم ربط مسؤول الصرف (الوصي) وعقود الكفالة من صفحة ملف اليتيم بعد الحفظ.
+                    </p>
                 </form>
             </Dialog>
         </AppShell>

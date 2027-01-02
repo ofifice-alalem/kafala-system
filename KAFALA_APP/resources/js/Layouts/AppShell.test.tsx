@@ -7,6 +7,7 @@ import type { SharedPageProps } from '@/types';
 
 const mockVisit = vi.fn();
 const mockPost = vi.fn();
+const mockPrefetch = vi.fn();
 let mockProps: SharedPageProps;
 
 vi.mock('@inertiajs/react', () => ({
@@ -14,6 +15,7 @@ vi.mock('@inertiajs/react', () => ({
     router: {
         visit: (...args: unknown[]) => mockVisit(...args),
         post: (...args: unknown[]) => mockPost(...args),
+        prefetch: (...args: unknown[]) => mockPrefetch(...args),
     },
 }));
 
@@ -51,6 +53,14 @@ describe('AppShell MIRAGE Shell', () => {
         expect(screen.getByRole('button', { name: 'الأدوار والصلاحيات' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'الإعدادات' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'سجل المراجعة' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'الأسر والأيتام' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'الإدارة' })).toBeInTheDocument();
+
+        // Collapse admin group and ensure its items hide
+        await user.click(screen.getByRole('button', { name: 'الإدارة' }));
+        expect(screen.queryByRole('button', { name: 'المستخدمون' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'الإدارة' }));
+        expect(screen.getByRole('button', { name: 'المستخدمون' })).toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: 'المستخدمون' }));
         expect(mockVisit).toHaveBeenCalledWith('/users');
@@ -89,6 +99,8 @@ describe('AppShell MIRAGE Shell', () => {
 
         expect(screen.getByRole('button', { name: 'الأسر' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'الأيتام' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'الأسر والأيتام' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'الإدارة' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'المستخدمون' })).not.toBeInTheDocument();
     });
 

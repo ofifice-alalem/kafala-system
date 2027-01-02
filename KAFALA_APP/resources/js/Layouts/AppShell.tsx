@@ -34,12 +34,12 @@ import {
     Footer,
     Header,
     IconButton,
-    Sidebar,
     ToastContainer,
     type AlertVariant,
     type NavItem,
     type ToastItem,
 } from '@/Components/Mirage';
+import { GroupedSidebar, type NavGroup } from '@/Components/GroupedSidebar';
 import {
     applyAccentById,
     applyTheme,
@@ -53,21 +53,35 @@ import type { SharedPageProps } from '@/types';
 
 interface ShellNavItem extends NavItem {
     href: string;
+    group: string;
     adminOnly?: boolean;
     permission?: string;
 }
+
+const NAV_GROUP_ORDER: Array<{ id: string; label: string }> = [
+    { id: 'general', label: 'عام' },
+    { id: 'beneficiaries', label: 'الأسر والأيتام' },
+    { id: 'sponsorships', label: 'الكفالات والكفلاء' },
+    { id: 'finance', label: 'المالية والتحصيل والصرف' },
+    { id: 'expenses', label: 'المصروفات التشغيلية' },
+    { id: 'aid', label: 'المساعدات العينية' },
+    { id: 'reports', label: 'التقارير' },
+    { id: 'admin', label: 'الإدارة' },
+];
 
 const DEFAULT_NAV: ShellNavItem[] = [
     {
         id: 'dashboard',
         label: 'لوحة التحكم',
         href: '/dashboard',
+        group: 'general',
         icon: <LayoutDashboard className="h-4 w-4" />,
     },
     {
         id: 'families',
         label: 'الأسر',
         href: '/families',
+        group: 'beneficiaries',
         icon: <Home className="h-4 w-4" />,
         permission: 'families.view',
     },
@@ -75,27 +89,15 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'orphans',
         label: 'الأيتام',
         href: '/orphans',
+        group: 'beneficiaries',
         icon: <Baby className="h-4 w-4" />,
         permission: 'orphans.view',
-    },
-    {
-        id: 'age-brackets',
-        label: 'الفئات العمرية',
-        href: '/age-brackets',
-        icon: <Layers className="h-4 w-4" />,
-        permission: 'age_brackets.view',
-    },
-    {
-        id: 'sponsorship-rates',
-        label: 'التسعيرات',
-        href: '/sponsorship-rates',
-        icon: <Coins className="h-4 w-4" />,
-        permission: 'rates.view',
     },
     {
         id: 'sponsors',
         label: 'الكفلاء',
         href: '/sponsors',
+        group: 'sponsorships',
         icon: <HandHeart className="h-4 w-4" />,
         permission: 'sponsors.view',
     },
@@ -103,13 +105,31 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'sponsorships',
         label: 'الكفالات',
         href: '/sponsorships',
+        group: 'sponsorships',
         icon: <FileSignature className="h-4 w-4" />,
         permission: 'sponsorships.view',
+    },
+    {
+        id: 'age-brackets',
+        label: 'الفئات العمرية',
+        href: '/age-brackets',
+        group: 'sponsorships',
+        icon: <Layers className="h-4 w-4" />,
+        permission: 'age_brackets.view',
+    },
+    {
+        id: 'sponsorship-rates',
+        label: 'التسعيرات',
+        href: '/sponsorship-rates',
+        group: 'sponsorships',
+        icon: <Coins className="h-4 w-4" />,
+        permission: 'rates.view',
     },
     {
         id: 'alerts',
         label: 'التنبيهات',
         href: '/alerts',
+        group: 'sponsorships',
         icon: <Bell className="h-4 w-4" />,
         permission: 'alerts.view',
     },
@@ -117,6 +137,7 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'receipts',
         label: 'الإيصالات',
         href: '/receipts',
+        group: 'finance',
         icon: <Receipt className="h-4 w-4" />,
         permission: 'receipts.view',
     },
@@ -124,6 +145,7 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'allocations',
         label: 'التخصيصات',
         href: '/allocations',
+        group: 'finance',
         icon: <Split className="h-4 w-4" />,
         permission: 'allocations.view',
     },
@@ -131,13 +153,23 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'disbursements',
         label: 'الصرف',
         href: '/disbursements',
+        group: 'finance',
         icon: <Wallet className="h-4 w-4" />,
         permission: 'disbursements.view',
+    },
+    {
+        id: 'treasury',
+        label: 'الخزينة',
+        href: '/treasury',
+        group: 'finance',
+        icon: <Landmark className="h-4 w-4" />,
+        permission: 'treasury.view',
     },
     {
         id: 'expense-categories',
         label: 'بنود المصروفات',
         href: '/expense-categories',
+        group: 'expenses',
         icon: <FolderKanban className="h-4 w-4" />,
         permission: 'expense_categories.view',
     },
@@ -145,6 +177,7 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'association-expenses',
         label: 'المصروفات',
         href: '/association-expenses',
+        group: 'expenses',
         icon: <ReceiptText className="h-4 w-4" />,
         permission: 'expenses.view',
     },
@@ -152,20 +185,15 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'expense-reports',
         label: 'تقارير المصروفات',
         href: '/association-expenses/reports',
+        group: 'expenses',
         icon: <BarChart3 className="h-4 w-4" />,
         permission: 'expenses.view',
-    },
-    {
-        id: 'treasury',
-        label: 'الخزينة',
-        href: '/treasury',
-        icon: <Landmark className="h-4 w-4" />,
-        permission: 'treasury.view',
     },
     {
         id: 'in-kind-aid-types',
         label: 'أصناف المساعدات',
         href: '/in-kind-aid-types',
+        group: 'aid',
         icon: <Package className="h-4 w-4" />,
         permission: 'aid.view',
     },
@@ -173,6 +201,7 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'in-kind-aid',
         label: 'المساعدات العينية',
         href: '/in-kind-aid',
+        group: 'aid',
         icon: <Gift className="h-4 w-4" />,
         permission: 'aid.view',
     },
@@ -180,6 +209,7 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'reports',
         label: 'التقارير',
         href: '/reports/orphans',
+        group: 'reports',
         icon: <FileSpreadsheet className="h-4 w-4" />,
         permission: 'reports.view',
     },
@@ -187,6 +217,7 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'users',
         label: 'المستخدمون',
         href: '/users',
+        group: 'admin',
         icon: <Users className="h-4 w-4" />,
         adminOnly: true,
     },
@@ -194,6 +225,7 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'roles',
         label: 'الأدوار والصلاحيات',
         href: '/roles',
+        group: 'admin',
         icon: <Shield className="h-4 w-4" />,
         adminOnly: true,
     },
@@ -201,6 +233,7 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'settings',
         label: 'الإعدادات',
         href: '/settings',
+        group: 'admin',
         icon: <Settings className="h-4 w-4" />,
         adminOnly: true,
     },
@@ -208,6 +241,7 @@ const DEFAULT_NAV: ShellNavItem[] = [
         id: 'audit-logs',
         label: 'سجل المراجعة',
         href: '/audit-logs',
+        group: 'admin',
         icon: <FileText className="h-4 w-4" />,
         adminOnly: true,
     },
@@ -335,11 +369,25 @@ export const AppShell: React.FC<AppShellProps> = ({
         });
     }, [isSystemAdmin, user?.permissions]);
 
+    const navGroups = useMemo<NavGroup[]>(() => {
+        return NAV_GROUP_ORDER.map((group) => ({
+            id: group.id,
+            label: group.label,
+            items: navItems
+                .filter((item) => item.group === group.id)
+                .map(({ id, label, href, icon }) => ({ id, label, href, icon })),
+        })).filter((group) => group.items.length > 0);
+    }, [navItems]);
+
     const handleSelectNav = (id: string) => {
         const target = navItems.find((item) => item.id === id);
         if (target) {
             router.visit(target.href);
         }
+    };
+
+    const handlePrefetchNav = (href: string) => {
+        router.prefetch(href, { method: 'get' });
     };
 
     const userMenu = user ? (
@@ -378,12 +426,13 @@ export const AppShell: React.FC<AppShellProps> = ({
         <>
             <AppLayout
                 sidebar={
-                    <Sidebar
+                    <GroupedSidebar
                         brand={appName}
                         subtitle="منظومة كفالة الأيتام"
-                        items={navItems}
+                        groups={navGroups}
                         activeId={activeNavId}
                         onSelect={handleSelectNav}
+                        onPrefetch={handlePrefetchNav}
                         mobileOpen={mobileOpen}
                         onCloseMobile={() => setMobileOpen(false)}
                     />
