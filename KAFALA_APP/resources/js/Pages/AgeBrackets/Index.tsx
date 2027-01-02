@@ -5,9 +5,11 @@ import {
     Button,
     Card,
     DataTable,
+    DatePicker,
     Dialog,
     EmptyState,
     FormField,
+    IconButton,
     Input,
     PageHeader,
     Pagination,
@@ -17,12 +19,30 @@ import {
     type Column,
 } from '@/Components/Mirage';
 import { AppShell } from '@/Layouts/AppShell';
+import { formatDecimal } from '@/lib/format';
 import type { SharedPageProps } from '@/types';
 import type { Paginated } from '@/types/families-orphans';
 import type { AgeBracketItem } from '@/types/rates';
 
+function toCents(val: string): bigint {
+    const trimmed = val.trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return 0n;
+    const [w, f = ''] = trimmed.split('.');
+    return BigInt(w) * 100n + BigInt(f.padEnd(2, '0').slice(0, 2));
+}
+
+function fromCents(cents: bigint): string {
+    const neg = cents < 0n;
+    const abs = neg ? -cents : cents;
+    const w = abs / 100n;
+    const f = (abs % 100n).toString().padStart(2, '0');
+    return `${neg ? '-' : ''}${w.toString()}.${f}`;
+}
+
 interface AgeBracketsIndexProps {
     brackets: Paginated<AgeBracketItem>;
+    activeDeductionTotal?: string;
+    canManageRates?: boolean;
     filters: {
         search: string;
         gender_scope: string;
@@ -35,7 +55,12 @@ const GENDER_LABELS: Record<'all' | 'male' | 'female', string> = {
     female: 'إناث',
 };
 
-export default function AgeBracketsIndex({ brackets, filters }: AgeBracketsIndexProps) {
+export default function AgeBracketsIndex({
+    brackets,
+    activeDeductionTotal = '0.00',
+    canManageRates = false,
+    filters,
+}: AgeBracketsIndexProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const permissions = auth.user?.permissions ?? [];
     const canManage = permissions.includes('*') || permissions.includes('age_brackets.manage');
@@ -53,7 +78,13 @@ export default function AgeBracketsIndex({ brackets, filters }: AgeBracketsIndex
         ends_sponsorship_at_max: false,
         alert_months_before: '3',
         is_active: true,
+        rate_total_amount: '',
+        rate_effective_from: new Date().toISOString().slice(0, 10),
     });
+
+    const deductionCents = toCents(activeDeductionTotal);
+    const rateTotalCents = toCents(form.data.rate_total_amount);
+    const computedOrphanCents = rateTotalCents - deductionCents;
 
     const openCreate = () => {
         setEditing(null);
@@ -65,6 +96,8 @@ export default function AgeBracketsIndex({ brackets, filters }: AgeBracketsIndex
             ends_sponsorship_at_max: false,
             alert_months_before: '3',
             is_active: true,
+            rate_total_amount: '',
+            rate_effective_from: new Date().toISOString().slice(0, 10),
         });
         form.clearErrors();
         setDialogOpen(true);
@@ -80,6 +113,8 @@ export default function AgeBracketsIndex({ brackets, filters }: AgeBracketsIndex
             ends_sponsorship_at_max: item.ends_sponsorship_at_max,
             alert_months_before: String(item.alert_months_before),
             is_active: item.is_active,
+            rate_total_amount: '',
+            rate_effective_from: new Date().toISOString().slice(0, 10),
         });
         form.clearErrors();
         setDialogOpen(true);
@@ -92,15 +127,24 @@ export default function AgeBracketsIndex({ brackets, filters }: AgeBracketsIndex
 
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        form.transform((data) => ({
-            name: data.name,
-            min_age_years: Number(data.min_age_years),
-            max_age_years: data.max_age_years !== '' ? Number(data.max_age_years) : null,
-            gender_scope: data.gender_scope,
-            ends_sponsorship_at_max: data.ends_sponsorship_at_max,
-            alert_months_before: Number(data.alert_months_before),
-            is_active: data.is_active,
-        }));
+        form.transform((data) => {
+            const payload: Record<string, unknown> = {
+                name: data.name,
+                min_age_years: Number(data.min_age_years),
+                max_age_years: data.max_age_years !== '' ? Number(data.max_age_years) : null,
+                gender_scope: data.gender_scope,
+                ends_sponsorship_at_max: data.ends_sponsorship_at_max,
+                alert_months_before: Number(data.alert_months_before),
+                is_active: data.is_active,
+            };
+
+            if (canManageRates && data.rate_total_amount.trim() !== '') {
+                payload.rate_total_amount = data.rate_total_amount.trim();
+                payload.rate_effective_from = data.rate_effective_from;
+            }
+
+            return payload;
+        });
 
         const options = {
             preserveScroll: true,
@@ -126,6 +170,23 @@ export default function AgeBracketsIndex({ brackets, filters }: AgeBracketsIndex
             ),
         },
         { key: 'gender_scope', header: 'الجنس المستهدف', render: (row) => GENDER_LABELS[row.gender_scope] },
+        {
+            key: 'current_rate',
+            header: 'السعر المعتمد الحالي',
+            render: (row) => (
+                <div className="flex flex-wrap items-center gap-2">
+                    <span dir="ltr" className="font-numeral font-bold text-foreground">
+                        {row.current_rate ? formatDecimal(row.current_rate.total_amount) : '—'}
+                    </span>
+                    {row.pending_rate && (
+                        <StatusBadge
+                            tone="warning"
+                            label={`مسودة: ${formatDecimal(row.pending_rate.total_amount)}`}
+                        />
+                    )}
+                </div>
+            ),
+        },
         {
             key: 'alert_months_before',
             header: 'التنبيه المسبق (أشهر)',
@@ -157,10 +218,14 @@ export default function AgeBracketsIndex({ brackets, filters }: AgeBracketsIndex
                       key: 'actions',
                       header: 'إجراءات',
                       render: (row: AgeBracketItem) => (
-                          <Button type="button" variant="outline" size="sm" onClick={() => openEdit(row)}>
-                              <Pencil className="h-3.5 w-3.5" />
-                              تعديل
-                          </Button>
+                          <IconButton
+                              variant="outline"
+                              size="sm"
+                              label={`تعديل ${row.name}`}
+                              onClick={() => openEdit(row)}
+                          >
+                              <Pencil className="h-4 w-4" />
+                          </IconButton>
                       ),
                   },
               ]
@@ -283,6 +348,66 @@ export default function AgeBracketsIndex({ brackets, filters }: AgeBracketsIndex
                             />
                         </div>
                     </FormField>
+
+                    {canManageRates && (
+                        <div className="pt-4 border-t border-border space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-xs font-bold text-foreground">
+                                    {editing ? 'إصدار تسعيرة جديدة (اختياري)' : 'تسعيرة الفئة (اختياري)'}
+                                </p>
+                                {editing?.current_rate && (
+                                    <span className="text-[11px] text-muted-foreground">
+                                        الحالي:{' '}
+                                        <span dir="ltr" className="font-numeral font-bold text-foreground">
+                                            {formatDecimal(editing.current_rate.total_amount)}
+                                        </span>
+                                    </span>
+                                )}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <FormField label="إجمالي الكفالة" error={form.errors.rate_total_amount}>
+                                    <Input
+                                        type="number"
+                                        step="0.01"
+                                        min={0.01}
+                                        dir="ltr"
+                                        className="font-numeral"
+                                        placeholder="0.00"
+                                        value={form.data.rate_total_amount}
+                                        onChange={(e) => form.setData('rate_total_amount', e.target.value)}
+                                    />
+                                </FormField>
+                                <FormField label="تاريخ بدء السريان" error={form.errors.rate_effective_from}>
+                                    <DatePicker
+                                        value={form.data.rate_effective_from}
+                                        onChange={(val) => form.setData('rate_effective_from', val)}
+                                        error={Boolean(form.errors.rate_effective_from)}
+                                    />
+                                </FormField>
+                            </div>
+                            {rateTotalCents > 0n && (
+                                <div className="grid grid-cols-2 gap-3 p-3 border border-border bg-secondary/20 text-sm">
+                                    <div>
+                                        <p className="text-[11px] text-muted-foreground">حصة الجمعية</p>
+                                        <p dir="ltr" className="font-numeral font-bold text-foreground mt-0.5 text-right">
+                                            {formatDecimal(activeDeductionTotal)}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p className="text-[11px] text-muted-foreground">صافي حصة اليتيم</p>
+                                        <p
+                                            dir="ltr"
+                                            className={`font-numeral font-bold mt-0.5 text-right ${
+                                                computedOrphanCents < 0n ? 'text-status-error' : 'text-status-active'
+                                            }`}
+                                        >
+                                            {fromCents(computedOrphanCents)}
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </form>
             </Dialog>
         </AppShell>

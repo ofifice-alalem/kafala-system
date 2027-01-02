@@ -7,6 +7,18 @@ export interface AgeBracketItem {
     ends_sponsorship_at_max: boolean;
     alert_months_before: number;
     is_active: boolean;
+    current_rate?: {
+        id: number;
+        total_amount: string;
+        orphan_share: string;
+        association_share: string;
+        effective_from: string | null;
+    } | null;
+    pending_rate?: {
+        id: number;
+        total_amount: string;
+        effective_from: string | null;
+    } | null;
 }
 
 export interface AgeBracketOption {

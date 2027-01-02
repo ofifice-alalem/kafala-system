@@ -29,6 +29,8 @@ class UpdateAgeBracketRequest extends FormRequest
             'ends_sponsorship_at_max' => ['nullable', 'boolean'],
             'alert_months_before' => ['required', 'integer', 'min:0', 'max:36'],
             'is_active' => ['nullable', 'boolean'],
+            'rate_total_amount' => ['nullable', 'numeric', 'gt:0', 'regex:/^\d{1,10}(\.\d{1,2})?$/'],
+            'rate_effective_from' => ['required_with:rate_total_amount', 'nullable', 'date'],
         ];
     }
 }
