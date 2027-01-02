@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { CheckCircle2, Pencil, Plus } from 'lucide-react';
+import { CheckCircle2, Pencil, Plus, XCircle } from 'lucide-react';
 import {
     Button,
     Card,
@@ -47,6 +47,8 @@ export default function SponsorshipRatesIndex({
     const [statusFilter, setStatusFilter] = useState(filters.approval_status ?? '');
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editing, setEditing] = useState<SponsorshipRateItem | null>(null);
+    const [cancellingRate, setCancellingRate] = useState<SponsorshipRateItem | null>(null);
+    const cancelForm = useForm({ cancel_reason: '' });
 
     const form = useForm({
         age_bracket_id: ageBrackets[0] ? String(ageBrackets[0].id) : '',
@@ -122,10 +124,30 @@ export default function SponsorshipRatesIndex({
     };
 
     const canApproveRow = (rate: SponsorshipRateItem): boolean => {
-        if (!canApprovePerm || rate.is_approved || currentUserId === null) {
+        if (!canApprovePerm || rate.is_approved || rate.is_cancelled || currentUserId === null) {
             return false;
         }
         return rate.created_by !== currentUserId && rate.last_modified_by !== currentUserId;
+    };
+
+    const canCancelRow = (rate: SponsorshipRateItem): boolean => {
+        return (canApprovePerm || canManage) && !rate.is_approved && !rate.is_cancelled;
+    };
+
+    const isRateCreator = (rate: SponsorshipRateItem): boolean => {
+        return currentUserId !== null && rate.created_by === currentUserId;
+    };
+
+    const handleCancelSubmit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!cancellingRate) return;
+        cancelForm.post(`/sponsorship-rates/${cancellingRate.id}/cancel`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setCancellingRate(null);
+                cancelForm.reset();
+            },
+        });
     };
 
     const columns: Column<SponsorshipRateItem>[] = [
@@ -145,12 +167,30 @@ export default function SponsorshipRatesIndex({
         {
             key: 'status',
             header: 'الاعتماد',
-            render: (row) => (
-                <StatusBadge
-                    tone={row.is_approved ? 'active' : 'warning'}
-                    label={row.is_approved ? 'معتمدة' : 'بانتظار الاعتماد'}
-                />
-            ),
+            render: (row) => {
+                if (row.is_cancelled) {
+                    return (
+                        <div className="space-y-0.5">
+                            <StatusBadge
+                                tone="error"
+                                label={row.superseded_by_rate_id ? 'ملغاة (مستبدلة)' : 'ملغاة'}
+                            />
+                            {row.cancel_reason && (
+                                <p className="text-[11px] text-muted-foreground max-w-[180px] truncate" title={row.cancel_reason}>
+                                    {row.cancel_reason}
+                                </p>
+                            )}
+                        </div>
+                    );
+                }
+
+                return (
+                    <StatusBadge
+                        tone={row.is_approved ? 'active' : 'warning'}
+                        label={row.is_approved ? 'معتمدة' : 'بانتظار الاعتماد'}
+                    />
+                );
+            },
         },
         {
             key: 'actors',
@@ -159,6 +199,9 @@ export default function SponsorshipRatesIndex({
                 <div className="text-xs text-muted-foreground space-y-0.5">
                     <p>المنشئ: {row.creator_name ?? '—'}</p>
                     <p>المعتمِد: {row.approver_name ?? '—'}</p>
+                    {row.is_cancelled && row.cancelled_by_name && (
+                        <p>الإلغاء: {row.cancelled_by_name}</p>
+                    )}
                 </div>
             ),
         },
@@ -167,7 +210,7 @@ export default function SponsorshipRatesIndex({
             header: 'إجراءات',
             render: (row) => (
                 <div className="flex flex-wrap gap-2">
-                    {canManage && !row.is_approved && (
+                    {canManage && !row.is_approved && !row.is_cancelled && (
                         <Button type="button" variant="outline" size="sm" onClick={() => openEdit(row)}>
                             <Pencil className="h-3.5 w-3.5" />
                             تعديل
@@ -177,6 +220,20 @@ export default function SponsorshipRatesIndex({
                         <Button type="button" variant="primary" size="sm" onClick={() => handleApprove(row)}>
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             اعتماد
+                        </Button>
+                    )}
+                    {canCancelRow(row) && (
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => {
+                                cancelForm.reset();
+                                setCancellingRate(row);
+                            }}
+                        >
+                            <XCircle className="h-3.5 w-3.5" />
+                            {isRateCreator(row) ? 'إلغاء' : 'رفض'}
                         </Button>
                     )}
                 </div>
@@ -218,6 +275,7 @@ export default function SponsorshipRatesIndex({
                             { value: '', label: 'جميع الحالات' },
                             { value: 'approved', label: 'معتمدة' },
                             { value: 'pending', label: 'بانتظار الاعتماد' },
+                            { value: 'cancelled', label: 'ملغاة' },
                         ]}
                     />
                     <Button type="submit" variant="secondary">تطبيق التصفية</Button>
@@ -288,6 +346,56 @@ export default function SponsorshipRatesIndex({
                     </FormField>
                     <FormField label="ملاحظات" error={form.errors.notes}>
                         <Textarea value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} rows={2} />
+                    </FormField>
+                </form>
+            </Dialog>
+
+            <Dialog
+                open={cancellingRate !== null}
+                onClose={() => setCancellingRate(null)}
+                title={
+                    cancellingRate && isRateCreator(cancellingRate)
+                        ? 'إلغاء مسودة التسعيرة'
+                        : 'رفض مسودة التسعيرة'
+                }
+                description="تبقى المسودة محفوظة في السجل التاريخي بحالة ملغاة."
+                footer={
+                    <div className="grid grid-cols-2 gap-3 w-full">
+                        <Button type="button" variant="outline" onClick={() => setCancellingRate(null)}>
+                            تراجع
+                        </Button>
+                        <Button
+                            type="submit"
+                            form="cancel-rate-form"
+                            variant="destructive"
+                            disabled={cancelForm.processing}
+                        >
+                            {cancellingRate && isRateCreator(cancellingRate)
+                                ? 'تأكيد الإلغاء'
+                                : 'تأكيد الرفض'}
+                        </Button>
+                    </div>
+                }
+            >
+                <form id="cancel-rate-form" onSubmit={handleCancelSubmit} className="space-y-4">
+                    <FormField
+                        label={
+                            cancellingRate && isRateCreator(cancellingRate)
+                                ? 'سبب الإلغاء (اختياري)'
+                                : 'سبب الرفض (اختياري)'
+                        }
+                        error={cancelForm.errors.cancel_reason}
+                    >
+                        <Textarea
+                            value={cancelForm.data.cancel_reason}
+                            onChange={(e) => cancelForm.setData('cancel_reason', e.target.value)}
+                            rows={3}
+                            placeholder={
+                                cancellingRate && isRateCreator(cancellingRate)
+                                    ? 'اذكر سبب الإلغاء...'
+                                    : 'اذكر سبب الرفض...'
+                            }
+                        />
                     </FormField>
                 </form>
             </Dialog>

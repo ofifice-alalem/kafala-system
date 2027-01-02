@@ -68,6 +68,7 @@ class AgeBracketController extends Controller
             $pendingRows = SponsorshipRate::query()
                 ->whereIn('age_bracket_id', $bracketIds)
                 ->whereNull('approved_by')
+                ->whereNull('cancelled_at')
                 ->orderByDesc('id')
                 ->limit(200)
                 ->get(['id', 'age_bracket_id', 'total_amount', 'effective_from']);

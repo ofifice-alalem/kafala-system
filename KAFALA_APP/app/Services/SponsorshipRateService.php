@@ -92,6 +92,12 @@ class SponsorshipRateService
                 ]);
             }
 
+            if ($locked->isCancelled()) {
+                throw ValidationException::withMessages([
+                    'cancelled_at' => 'لا يمكن تعديل مسودة تسعيرة ملغاة أو مستبدلة.',
+                ]);
+            }
+
             $auditFields = ['age_bracket_id', 'total_amount', 'orphan_share', 'association_share', 'effective_from', 'last_modified_by', 'notes'];
             $oldValues = $locked->only($auditFields);
 
@@ -204,6 +210,12 @@ class SponsorshipRateService
                 ]);
             }
 
+            if ($locked->isCancelled()) {
+                throw ValidationException::withMessages([
+                    'cancelled_at' => 'لا يمكن اعتماد تسعيرة ملغاة أو مستبدلة.',
+                ]);
+            }
+
             // B8 Defense-in-depth inside transaction.
             if ($locked->created_by === $actor->id || $locked->last_modified_by === $actor->id) {
                 throw new AuthorizationException('لا يمكن لمنشئ التسعيرة أو آخر معدّل لها اعتمادها.');
@@ -263,6 +275,97 @@ class SponsorshipRateService
                     'association_share' => $locked->association_share,
                     'effective_from' => $locked->effective_from->format('Y-m-d'),
                     'approved_by' => $locked->approved_by,
+                ],
+                userId: $actor->id,
+                ipAddress: $ipAddress,
+            );
+
+            // Auto-cancel all other pending drafts for the same age bracket (audit-safe, non-destructive).
+            $otherDrafts = SponsorshipRate::query()
+                ->where('age_bracket_id', $locked->age_bracket_id)
+                ->whereNull('approved_by')
+                ->whereNull('cancelled_at')
+                ->whereKeyNot($locked->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($otherDrafts as $draft) {
+                $draft->forceFill([
+                    'cancelled_at' => now(),
+                    'cancelled_by' => $actor->id,
+                    'cancel_reason' => 'تم الإلغاء تلقائياً باعتماد إصدار آخر.',
+                    'superseded_by_rate_id' => $locked->id,
+                ])->save();
+
+                AuditLogger::log(
+                    action: 'rate.superseded',
+                    entityType: 'sponsorship_rate',
+                    entityId: $draft->id,
+                    oldValues: ['cancelled_at' => null, 'superseded_by_rate_id' => null],
+                    newValues: [
+                        'cancelled_at' => $draft->cancelled_at?->toISOString(),
+                        'cancelled_by' => $actor->id,
+                        'superseded_by_rate_id' => $locked->id,
+                        'cancel_reason' => $draft->cancel_reason,
+                    ],
+                    userId: $actor->id,
+                    ipAddress: $ipAddress,
+                );
+            }
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Non-destructively reject/cancel a pending sponsorship rate draft.
+     */
+    public function cancel(SponsorshipRate $rate, ?string $reason, User $actor, ?string $ipAddress = null): SponsorshipRate
+    {
+        if (! $actor->hasPermission('rates.approve') && ! $actor->hasPermission('rates.manage')) {
+            throw new AuthorizationException('غير مصرح لك برفض أو إلغاء التسعيرات.');
+        }
+
+        return DB::transaction(function () use ($rate, $reason, $actor, $ipAddress): SponsorshipRate {
+            AgeBracket::query()
+                ->whereKey($rate->age_bracket_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $locked = SponsorshipRate::query()
+                ->whereKey($rate->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->isApproved()) {
+                throw ValidationException::withMessages([
+                    'approved_by' => 'لا يمكن إلغاء تسعيرة معتمدة.',
+                ]);
+            }
+
+            if ($locked->isCancelled()) {
+                throw ValidationException::withMessages([
+                    'cancelled_at' => 'هذه المسودة ملغاة مسبقاً.',
+                ]);
+            }
+
+            $cleanReason = trim((string) $reason);
+            $locked->forceFill([
+                'cancelled_at' => now(),
+                'cancelled_by' => $actor->id,
+                'cancel_reason' => $cleanReason !== '' ? $cleanReason : 'تم رفض/إلغاء المسودة.',
+            ])->save();
+
+            AuditLogger::log(
+                action: 'rate.cancelled',
+                entityType: 'sponsorship_rate',
+                entityId: $locked->id,
+                oldValues: ['cancelled_at' => null, 'cancelled_by' => null],
+                newValues: [
+                    'cancelled_at' => $locked->cancelled_at?->toISOString(),
+                    'cancelled_by' => $actor->id,
+                    'cancel_reason' => $locked->cancel_reason,
                 ],
                 userId: $actor->id,
                 ipAddress: $ipAddress,

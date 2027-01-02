@@ -114,6 +114,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/sponsorship-rates/{rate}/approve', [SponsorshipRateController::class, 'approve'])
         ->middleware('permission:rates.approve')
         ->name('sponsorship-rates.approve');
+    Route::post('/sponsorship-rates/{rate}/cancel', [SponsorshipRateController::class, 'cancel'])
+        ->name('sponsorship-rates.cancel');
 
     // Sponsors (Phase 02 S2 — non-destructive, no DELETE route)
     Route::get('/sponsors', [SponsorController::class, 'index'])

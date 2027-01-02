@@ -21,6 +21,10 @@ use LogicException;
     'last_modified_by',
     'approved_by',
     'approved_at',
+    'cancelled_at',
+    'cancelled_by',
+    'cancel_reason',
+    'superseded_by_rate_id',
     'notes',
 ])]
 class SponsorshipRate extends Model
@@ -60,12 +64,18 @@ class SponsorshipRate extends Model
             'effective_from' => 'date',
             'effective_to' => 'date',
             'approved_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 
     public function isApproved(): bool
     {
         return $this->approved_by !== null;
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->cancelled_at !== null;
     }
 
     /**
@@ -98,6 +108,22 @@ class SponsorshipRate extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    /**
+     * @return BelongsTo<SponsorshipRate, $this>
+     */
+    public function supersededBy(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'superseded_by_rate_id');
     }
 
     /**

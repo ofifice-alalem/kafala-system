@@ -171,4 +171,96 @@ class AgeBracketWithRateTest extends TestCase
             ])
             ->assertForbidden();
     }
+
+    public function test_approving_one_draft_auto_cancels_all_other_pending_drafts_for_same_bracket(): void
+    {
+        $creator = $this->userWithPermissions(['age_brackets.view', 'rates.manage']);
+        $approver = $this->userWithPermissions(['age_brackets.view', 'rates.approve']);
+
+        $bracket = AgeBracket::factory()->create(['name' => 'الكبرى']);
+
+        $olderDraft = SponsorshipRate::factory()->create([
+            'age_bracket_id' => $bracket->id,
+            'total_amount' => '125.00',
+            'orphan_share' => '125.00',
+            'association_share' => '0.00',
+            'effective_from' => '2027-02-01',
+            'created_by' => $creator->id,
+            'last_modified_by' => $creator->id,
+            'approved_by' => null,
+        ]);
+
+        $newerDraft = SponsorshipRate::factory()->create([
+            'age_bracket_id' => $bracket->id,
+            'total_amount' => '200.00',
+            'orphan_share' => '200.00',
+            'association_share' => '0.00',
+            'effective_from' => '2027-02-05',
+            'created_by' => $creator->id,
+            'last_modified_by' => $creator->id,
+            'approved_by' => null,
+        ]);
+
+        $this->actingAs($approver)
+            ->post("/sponsorship-rates/{$newerDraft->id}/approve")
+            ->assertRedirect();
+
+        $this->assertNotNull($newerDraft->fresh()->approved_by);
+        $this->assertNull($newerDraft->fresh()->cancelled_at);
+
+        $olderFresh = $olderDraft->fresh();
+        $this->assertNull($olderFresh->approved_by);
+        $this->assertNotNull($olderFresh->cancelled_at);
+        $this->assertSame($approver->id, $olderFresh->cancelled_by);
+        $this->assertSame($newerDraft->id, $olderFresh->superseded_by_rate_id);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'rate.superseded',
+            'entity_id' => $olderDraft->id,
+        ]);
+    }
+
+    public function test_manual_cancel_rejects_draft_and_blocks_subsequent_approval_or_edit(): void
+    {
+        $creator = $this->userWithPermissions(['rates.manage']);
+        $approver = $this->userWithPermissions(['rates.approve']);
+
+        $bracket = AgeBracket::factory()->create(['name' => 'تجريبية']);
+        $draft = SponsorshipRate::factory()->create([
+            'age_bracket_id' => $bracket->id,
+            'total_amount' => '175.00',
+            'orphan_share' => '175.00',
+            'association_share' => '0.00',
+            'effective_from' => '2027-04-01',
+            'created_by' => $creator->id,
+            'last_modified_by' => $creator->id,
+            'approved_by' => null,
+        ]);
+
+        $this->actingAs($approver)
+            ->post("/sponsorship-rates/{$draft->id}/cancel", [
+                'cancel_reason' => 'سعر مرفوض من الإدارة',
+            ])
+            ->assertRedirect();
+
+        $fresh = $draft->fresh();
+        $this->assertNotNull($fresh->cancelled_at);
+        $this->assertSame($approver->id, $fresh->cancelled_by);
+        $this->assertSame('سعر مرفوض من الإدارة', $fresh->cancel_reason);
+
+        // Cannot approve or edit a cancelled draft
+        $this->actingAs($approver)
+            ->post("/sponsorship-rates/{$draft->id}/approve")
+            ->assertSessionHasErrors('cancelled_at');
+
+        $this->actingAs($creator)
+            ->patch("/sponsorship-rates/{$draft->id}", [
+                'age_bracket_id' => $bracket->id,
+                'total_amount' => '180.00',
+                'orphan_share' => '180.00',
+                'association_share' => '0.00',
+                'effective_from' => '2027-04-01',
+            ])
+            ->assertSessionHasErrors('cancelled_at');
+    }
 }

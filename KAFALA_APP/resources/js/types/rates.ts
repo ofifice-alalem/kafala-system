@@ -63,6 +63,10 @@ export interface SponsorshipRateItem {
     approver_name: string | null;
     approved_at: string | null;
     is_approved: boolean;
+    is_cancelled?: boolean;
+    cancelled_by_name?: string | null;
+    cancel_reason?: string | null;
+    superseded_by_rate_id?: number | null;
     notes: string | null;
     items?: SponsorshipRateBreakdownItem[];
 }

@@ -29,11 +29,13 @@ class SponsorshipRateController extends Controller
                 'creator:id,name',
                 'lastModifier:id,name',
                 'approver:id,name',
+                'canceller:id,name',
                 'items.expenseCategory:id,name',
             ])
             ->when(is_numeric($bracketId), fn ($q) => $q->where('age_bracket_id', (int) $bracketId))
             ->when($approvalStatus === 'approved', fn ($q) => $q->whereNotNull('approved_by'))
-            ->when($approvalStatus === 'pending', fn ($q) => $q->whereNull('approved_by'))
+            ->when($approvalStatus === 'pending', fn ($q) => $q->whereNull('approved_by')->whereNull('cancelled_at'))
+            ->when($approvalStatus === 'cancelled', fn ($q) => $q->whereNotNull('cancelled_at'))
             ->orderByDesc('effective_from')
             ->orderByDesc('id')
             ->paginate(30)
@@ -62,6 +64,10 @@ class SponsorshipRateController extends Controller
             'approver_name' => $rate->approver?->name,
             'approved_at' => $rate->approved_at?->toISOString(),
             'is_approved' => $rate->isApproved(),
+            'is_cancelled' => $rate->isCancelled(),
+            'cancelled_by_name' => $rate->canceller?->name,
+            'cancel_reason' => $rate->cancel_reason,
+            'superseded_by_rate_id' => $rate->superseded_by_rate_id,
             'notes' => $rate->notes,
             'items' => $rate->items->map(fn ($item) => [
                 'expense_category_id' => $item->expense_category_id,
@@ -141,6 +147,27 @@ class SponsorshipRateController extends Controller
             ipAddress: $request->ip(),
         );
 
-        return back()->with('success', 'تم اعتماد التسعيرة بنجاح.');
+        return back()->with('success', 'تم اعتماد التسعيرة بنجاح وإلغاء أي مسودات أخرى لنفس الفئة.');
+    }
+
+    public function cancel(Request $request, SponsorshipRate $rate, SponsorshipRateService $service): RedirectResponse
+    {
+        $user = $request->user();
+        if ($user === null || (! $user->hasPermission('rates.approve') && ! $user->hasPermission('rates.manage'))) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'cancel_reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $service->cancel(
+            rate: $rate,
+            reason: $validated['cancel_reason'] ?? null,
+            actor: $user,
+            ipAddress: $request->ip(),
+        );
+
+        return back()->with('success', 'تم رفض / إلغاء مسودة التسعيرة بنجاح.');
     }
 }
