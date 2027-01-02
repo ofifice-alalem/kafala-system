@@ -298,10 +298,13 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('inKindAidDisbursement')
         ->name('in-kind-aid.update');
 
-    // Reports Hub (Phase 07 S1 — read-only; printing is done via exported PDF)
+    // Reports Hub & Exports (Phase 07 S1/S3 — read-only; printing is done via exported PDF)
     Route::get('/reports', [ReportController::class, 'index'])
         ->middleware('permission:reports.view')
         ->name('reports.index');
+    Route::get('/reports/{reportKey}/export', [ReportController::class, 'export'])
+        ->middleware('permission:reports.export')
+        ->name('reports.export');
     Route::get('/reports/{reportKey}', [ReportController::class, 'show'])
         ->middleware('permission:reports.view')
         ->name('reports.show');

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AgeBracket;
+use App\Models\AuditLog;
 use App\Models\ExpenseCategory;
 use App\Models\Family;
 use App\Models\Guardian;
@@ -327,5 +328,75 @@ class DashboardAndReportsTest extends TestCase
         $this->actingAs($this->cashier)
             ->get('/reports/orphans')
             ->assertForbidden();
+
+        $this->actingAs($this->cashier)
+            ->get('/reports/orphans/export?format=xlsx')
+            ->assertForbidden();
+
+        $this->actingAs($this->cashier)
+            ->get('/reports/orphans/export?format=pdf')
+            ->assertForbidden();
+    }
+
+    public function test_exports_valid_xlsx_and_pdf_with_audit_logs_and_rejects_invalid_format(): void
+    {
+        $family = Family::create([
+            'family_code' => 'FAM-EXP-1',
+            'family_name' => 'أسرة التصدير',
+            'status' => 'active',
+            'notes' => 'SECRET_FAMILY_NOTE_NEVER_EXPORT',
+        ]);
+
+        Orphan::create([
+            'orphan_code' => 'ORP-EXP-1',
+            'family_id' => $family->id,
+            'full_name' => 'يتيم التصدير',
+            'gender' => 'male',
+            'birth_date' => '2020-01-01',
+            'benefit_status' => 'active',
+            'benefit_start_date' => '2026-01-01',
+            'sponsorship_status' => 'unsponsored',
+        ]);
+
+        // Invalid format rejected with 302 validation error.
+        $this->actingAs($this->auditor)
+            ->get('/reports/orphans/export?format=csv')
+            ->assertSessionHasErrors('format');
+
+        // Valid XLSX download (PK ZIP header) + audit log.
+        $xlsxResponse = $this->actingAs($this->auditor)
+            ->get('/reports/orphans/export?format=xlsx')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $xlsxPath = $xlsxResponse->getFile()->getPathname();
+        $xlsxBytes = file_get_contents($xlsxPath);
+        $this->assertNotFalse($xlsxBytes);
+        $this->assertStringStartsWith('PK', $xlsxBytes);
+        $this->assertStringNotContainsString('SECRET_FAMILY_NOTE_NEVER_EXPORT', $xlsxBytes);
+
+        $this->assertTrue(
+            AuditLog::where('action', 'report.exported')
+                ->where('user_id', $this->auditor->id)
+                ->get()
+                ->contains(fn (AuditLog $log) => ($log->new_values['format'] ?? null) === 'xlsx' && ($log->new_values['report_key'] ?? null) === 'orphans')
+        );
+
+        // Valid PDF download (%PDF header) + audit log.
+        $pdfResponse = $this->actingAs($this->auditor)
+            ->get('/reports/orphans/export?format=pdf')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $pdfBytes = $pdfResponse->getContent();
+        $this->assertStringStartsWith('%PDF', (string) $pdfBytes);
+        $this->assertStringNotContainsString('SECRET_FAMILY_NOTE_NEVER_EXPORT', (string) $pdfBytes);
+
+        $this->assertTrue(
+            AuditLog::where('action', 'report.exported')
+                ->where('user_id', $this->auditor->id)
+                ->get()
+                ->contains(fn (AuditLog $log) => ($log->new_values['format'] ?? null) === 'pdf' && ($log->new_values['report_key'] ?? null) === 'orphans')
+        );
     }
 }

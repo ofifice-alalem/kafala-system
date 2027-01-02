@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ReportExportService;
 use App\Services\ReportQueryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReportController extends Controller
 {
     public function __construct(
         private readonly ReportQueryService $reportService,
+        private readonly ReportExportService $exportService,
     ) {}
 
     public function index(): RedirectResponse
@@ -35,6 +39,22 @@ class ReportController extends Controller
             'filters' => $filters,
             'canExport' => $request->user()?->hasPermission('reports.export') ?? false,
         ]);
+    }
+
+    public function export(Request $request, string $reportKey): BinaryFileResponse|HttpResponse
+    {
+        $this->assertValidKey($reportKey);
+        $filters = $this->validateFilters($request);
+
+        $format = (string) $request->validate([
+            'format' => ['required', 'string', Rule::in(['xlsx', 'pdf'])],
+        ])['format'];
+
+        if ($format === 'xlsx') {
+            return $this->exportService->exportXlsx($reportKey, $filters, $request->user(), $request->ip());
+        }
+
+        return $this->exportService->exportPdf($reportKey, $filters, $request->user(), $request->ip());
     }
 
     private function assertValidKey(string $reportKey): void
