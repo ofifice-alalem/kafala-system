@@ -37,22 +37,6 @@ class ReportController extends Controller
         ]);
     }
 
-    public function print(Request $request, string $reportKey): Response
-    {
-        $this->assertValidKey($reportKey);
-        $filters = $this->validateFilters($request);
-
-        $data = $this->reportService->paginate($reportKey, $filters, 100);
-
-        return Inertia::render('Reports/Print', [
-            'reportKey' => $reportKey,
-            'rows' => $data['rows']->items(),
-            'summary' => $data['summary'],
-            'filters' => $filters,
-            'generatedAt' => now()->toIso8601String(),
-        ]);
-    }
-
     private function assertValidKey(string $reportKey): void
     {
         if (! in_array($reportKey, ReportQueryService::ALLOWED_KEYS, true)) {

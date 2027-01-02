@@ -293,6 +293,25 @@ class DashboardAndReportsTest extends TestCase
         $this->actingAs($this->auditor)
             ->get('/reports/unknown-key')
             ->assertNotFound();
+
+        // Rate rise after allocation (AMENDMENT-2027-02): orphan1 was allocated 100 for Jan 2027;
+        // if a new approved rate of 120 takes effect for Jan 2027, orphan1 now shows as uncovered!
+        $rate->update(['effective_to' => '2026-12-31']);
+        SponsorshipRate::create([
+            'age_bracket_id' => $bracket->id,
+            'total_amount' => '120.00',
+            'orphan_share' => '100.00',
+            'association_share' => '20.00',
+            'effective_from' => '2027-01-01',
+            'approved_by' => $this->admin->id,
+        ]);
+
+        $this->actingAs($this->auditor)
+            ->get('/reports/uncovered-months?year=2027&month=1')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('summary.total_count', 2)
+            );
     }
 
     public function test_dashboard_stays_accessible_without_dashboard_view_and_reports_require_permission(): void
@@ -307,10 +326,6 @@ class DashboardAndReportsTest extends TestCase
 
         $this->actingAs($this->cashier)
             ->get('/reports/orphans')
-            ->assertForbidden();
-
-        $this->actingAs($this->cashier)
-            ->get('/reports/orphans/print')
             ->assertForbidden();
     }
 }

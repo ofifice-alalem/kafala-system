@@ -426,10 +426,30 @@ class ReportQueryService
         $now = BusinessTimezone::now();
         $year = ! empty($filters['year']) ? (int) $filters['year'] : (int) $now->year;
         $month = ! empty($filters['month']) ? (int) $filters['month'] : (int) $now->month;
+        $monthStart = sprintf('%04d-%02d-01', $year, $month);
+
+        $paidMonthSub = DB::table('receipt_items')
+            ->where('billing_year', $year)
+            ->where('billing_month', $month)
+            ->where('is_active', 1)
+            ->selectRaw('orphan_id, COALESCE(SUM(total_amount), 0) AS paid_total')
+            ->groupBy('orphan_id');
+
+        $effectiveRateSql = '(
+            SELECT sr.total_amount
+            FROM sponsorship_rates sr
+            WHERE sr.age_bracket_id = COALESCE(orphans.current_age_bracket_id, sponsorships.age_bracket_id)
+              AND sr.approved_by IS NOT NULL
+              AND DATE(sr.effective_from) <= ?
+              AND (sr.effective_to IS NULL OR DATE(sr.effective_to) >= ?)
+            ORDER BY DATE(sr.effective_from) DESC, sr.id DESC
+            LIMIT 1
+        )';
 
         return DB::table('sponsorships')
             ->join('orphans', 'orphans.id', '=', 'sponsorships.orphan_id')
             ->join('sponsors', 'sponsors.id', '=', 'sponsorships.sponsor_id')
+            ->leftJoinSub($paidMonthSub, 'pm', 'pm.orphan_id', '=', 'sponsorships.orphan_id')
             ->where('sponsorships.status', 'active')
             ->where('orphans.benefit_status', '!=', 'terminated')
             ->where(function ($q) use ($year, $month): void {
@@ -440,24 +460,19 @@ class ReportQueryService
                             ->where('sponsorships.start_billing_month', '<=', $month);
                     });
             })
-            ->whereNotExists(function ($q) use ($year, $month): void {
-                $q->select(DB::raw(1))
-                    ->from('receipt_items')
-                    ->whereColumn('receipt_items.orphan_id', 'sponsorships.orphan_id')
-                    ->where('receipt_items.billing_year', $year)
-                    ->where('receipt_items.billing_month', $month)
-                    ->where('receipt_items.is_active', 1);
-            })
-            ->selectRaw('
+            ->whereRaw("(COALESCE(pm.paid_total, 0) <= 0 OR COALESCE(pm.paid_total, 0) < COALESCE({$effectiveRateSql}, 0))", [$monthStart, $monthStart])
+            ->selectRaw("
                 sponsorships.id,
                 orphans.orphan_code,
                 orphans.full_name AS orphan_name,
                 sponsors.sponsor_code,
                 sponsors.full_name AS sponsor_name,
                 sponsors.phone AS sponsor_phone,
+                COALESCE(pm.paid_total, 0) AS paid_amount,
+                COALESCE({$effectiveRateSql}, 0) AS required_amount,
                 ? AS target_year,
                 ? AS target_month
-            ', [$year, $month])
+            ", [$monthStart, $monthStart, $year, $month])
             ->orderBy('sponsorships.id');
     }
 

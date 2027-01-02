@@ -142,9 +142,20 @@ class DashboardSummaryService
             ->whereRaw('(COALESCE(a.alloc_sum, 0) - COALESCE(d.disb_sum, 0)) > 0')
             ->count();
 
-        // 6. Active sponsorships uncovered for the current calendar month (operational follow-up, never debt).
+        // 6. Active sponsorships uncovered (or shortfalled after a rate rise per AMENDMENT-2027-02)
+        // for the current calendar month (operational follow-up, never debt).
+        $monthStart = sprintf('%04d-%02d-01', $currentYear, $currentMonth);
+
+        $paidMonthSub = DB::table('receipt_items')
+            ->where('billing_year', $currentYear)
+            ->where('billing_month', $currentMonth)
+            ->where('is_active', 1)
+            ->selectRaw('orphan_id, COALESCE(SUM(total_amount), 0) AS paid_total')
+            ->groupBy('orphan_id');
+
         $uncoveredCurrentMonthCount = (int) DB::table('sponsorships')
             ->join('orphans', 'orphans.id', '=', 'sponsorships.orphan_id')
+            ->leftJoinSub($paidMonthSub, 'pm', 'pm.orphan_id', '=', 'sponsorships.orphan_id')
             ->where('sponsorships.status', 'active')
             ->where('orphans.benefit_status', '!=', 'terminated')
             ->where(function ($q) use ($currentYear, $currentMonth): void {
@@ -155,14 +166,19 @@ class DashboardSummaryService
                             ->where('sponsorships.start_billing_month', '<=', $currentMonth);
                     });
             })
-            ->whereNotExists(function ($q) use ($currentYear, $currentMonth): void {
-                $q->select(DB::raw(1))
-                    ->from('receipt_items')
-                    ->whereColumn('receipt_items.orphan_id', 'sponsorships.orphan_id')
-                    ->where('receipt_items.billing_year', $currentYear)
-                    ->where('receipt_items.billing_month', $currentMonth)
-                    ->where('receipt_items.is_active', 1);
-            })
+            ->whereRaw('(
+                COALESCE(pm.paid_total, 0) <= 0
+                OR COALESCE(pm.paid_total, 0) < COALESCE((
+                    SELECT sr.total_amount
+                    FROM sponsorship_rates sr
+                    WHERE sr.age_bracket_id = COALESCE(orphans.current_age_bracket_id, sponsorships.age_bracket_id)
+                      AND sr.approved_by IS NOT NULL
+                      AND DATE(sr.effective_from) <= ?
+                      AND (sr.effective_to IS NULL OR DATE(sr.effective_to) >= ?)
+                    ORDER BY DATE(sr.effective_from) DESC, sr.id DESC
+                    LIMIT 1
+                ), 0)
+            )', [$monthStart, $monthStart])
             ->count();
 
         // 7. Current month actual association expenses (excluding reversed & reversal rows).

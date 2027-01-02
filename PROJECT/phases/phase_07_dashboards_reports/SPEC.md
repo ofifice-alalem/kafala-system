@@ -24,14 +24,14 @@
     7. `expenses` — Association actual expenses by category and financial period (`status = 'posted' AND reversed_expense_id IS NULL`).
     8. `in-kind` — In-kind aid disbursements by year, aid type, family, and orphan.
   - **Drill-Down:** Clicking dashboard KPI cards navigates directly to the corresponding filtered report.
-  - **Print & Server-Side Exports (`GET /reports/{reportKey}/print`, `GET /reports/{reportKey}/export?format=xlsx|pdf`):**
-    - Uses **`openspout/openspout`** for streamed RTL `.xlsx` files, and **`barryvdh/laravel-dompdf`** + **`khaled.alshamaa/ar-php`** for Arabic RTL `.pdf` files, alongside `@media print` views.
+  - **Server-Side Exports (`GET /reports/{reportKey}/export?format=xlsx|pdf`):**
+    - Uses **`openspout/openspout`** for streamed RTL `.xlsx` files, and **`barryvdh/laravel-dompdf`** + **`khaled.alshamaa/ar-php`** for Arabic RTL `.pdf` files. Printing is done directly from the exported PDF (no separate HTML print route/view).
     - Gated by `reports.export`, bounded via `chunkById` / hard row cap, and logged in `audit_logs` (`report.exported`).
 - **Out of Scope:** Modifying transactional write paths, adding new database tables, or exposing `families.notes` in reports/exports to users lacking `families.view_notes`.
 
 ## 2. Owner-Approved Decisions (`2027-01-02` — FINAL)
 
-1. **Export Stack:** `openspout/openspout` for streamed `.xlsx` files and `barryvdh/laravel-dompdf` + `khaled.alshamaa/ar-php` for Arabic `.pdf` files (plus `@media print` views).
+1. **Export Stack & Printing:** `openspout/openspout` for streamed `.xlsx` files and `barryvdh/laravel-dompdf` + `khaled.alshamaa/ar-php` for Arabic `.pdf` files. Printing uses the exported PDF directly (no separate HTML print view).
 2. **Dashboard Access:** `/dashboard` remains open to all authenticated users; financial/executive KPIs render only when `dashboard.view` is granted.
 
 ## 3. Requirements
@@ -63,14 +63,13 @@
 - **Routes:**
   - `GET /dashboard` (authenticated; executive KPIs gated by `dashboard.view`)
   - `GET /reports` / `GET /reports/{reportKey}` (`permission:reports.view`)
-  - `GET /reports/{reportKey}/print` (`permission:reports.view`)
   - `GET /reports/{reportKey}/export` (`permission:reports.export`)
 - **UI Reuse:** `AppShell`, `PageHeader`, `StatCard`, `Card`, `Tabs`, `DataTable`, `Pagination`, `Button`, `FormField`, `Input`, `Select`, `StatusBadge`, `EmptyState`, `Alert`.
 
 ## 7. Execution Slices *(check off sequentially as each passes verification)*
 
 - [x] **S1 — Dashboard KPIs, 8 Report Queries & Reconciliation Tests:** Implement `DashboardSummaryService` and `ReportQueryService` (strict SQL aggregations + `paginate(25)`, zero N+1), `DashboardController`, `ReportController` (`index`/`show`), `RoleSeeder` permissions, routes, and Feature tests reconciling dashboard/report figures against active & reversed transactions.
-- [ ] **S2 — Dashboard, Reports Hub & Print React UI:** Build `Dashboard/Index.tsx` (permission-gated executive KPIs + drill-down links), `Reports/Index.tsx` (8 report tabs + filters + pagination), `Reports/Print.tsx` (RTL print view), and `AppShell.tsx` nav link.
+- [ ] **S2 — Dashboard & Reports Hub React UI:** Build `Dashboard/Index.tsx` (permission-gated executive KPIs + drill-down links), `Reports/Index.tsx` (8 report tabs + filters + pagination + Excel/PDF export buttons), and `AppShell.tsx` nav link.
 - [ ] **S3 — Server-Side XLSX (OpenSpout) & PDF (DomPDF + ar-php) Exports & Full Verification:** Install packages, implement `ReportExportService` + Blade Arabic PDF template + `GET /reports/{reportKey}/export` (`403` guard + `audit_logs` `report.exported`), write export tests, and run full PHPUnit, `tsc`, Vitest, `npm run build`, and `NO_RAW_HEX`.
 
 ## 8. Acceptance Criteria
