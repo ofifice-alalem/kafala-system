@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { FileSpreadsheet, FileText } from 'lucide-react';
 import {
@@ -72,7 +72,19 @@ function buildColumns(reportKey: ReportKey): Column<Record<string, any>>[] {
                 { key: 'code', header: 'الرمز', render: (r) => <span className="font-mono text-xs">{r.orphan_code}</span> },
                 { key: 'name', header: 'اسم اليتيم', render: (r) => <span className="font-medium">{r.full_name}</span> },
                 { key: 'family', header: 'الأسرة', render: (r) => r.family_name },
-                { key: 'sponsorship', header: 'الكفالة', render: (r) => r.sponsorship_status },
+                {
+                    key: 'sponsorship',
+                    header: 'الكفالة',
+                    render: (r) => {
+                        const map: Record<string, { tone: 'active' | 'warning' | 'error'; label: string }> = {
+                            sponsored: { tone: 'active', label: 'مكفول' },
+                            unsponsored: { tone: 'warning', label: 'غير مكفول' },
+                            ended: { tone: 'error', label: 'منتهية' },
+                        };
+                        const meta = map[r.sponsorship_status] ?? { tone: 'warning' as const, label: r.sponsorship_status };
+                        return <StatusBadge tone={meta.tone} label={meta.label} />;
+                    },
+                },
                 { key: 'allocated', header: 'المخصّص', render: (r) => <span className="font-mono">{formatDecimal(r.allocated_total)}</span> },
                 { key: 'disbursed', header: 'المصروف', render: (r) => <span className="font-mono">{formatDecimal(r.disbursed_total)}</span> },
                 { key: 'restricted', header: 'الرصيد المقيّد', render: (r) => <span className="font-mono font-semibold">{formatDecimal(r.restricted_balance)}</span> },
@@ -182,6 +194,14 @@ export default function ReportsIndexPage({
     const [status, setStatus] = useState(filters.status ? String(filters.status) : '');
     const [dateFrom, setDateFrom] = useState(filters.date_from ? String(filters.date_from) : '');
     const [dateTo, setDateTo] = useState(filters.date_to ? String(filters.date_to) : '');
+
+    useEffect(() => {
+        setYear(filters.year ? String(filters.year) : '');
+        setMonth(filters.month ? String(filters.month) : '');
+        setStatus(filters.status ? String(filters.status) : '');
+        setDateFrom(filters.date_from ? String(filters.date_from) : '');
+        setDateTo(filters.date_to ? String(filters.date_to) : '');
+    }, [reportKey, filters]);
 
     const buildQuery = () => ({
         ...(year ? { year } : {}),

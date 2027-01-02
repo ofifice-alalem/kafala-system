@@ -52,6 +52,17 @@ export default function DashboardIndex({
     const permissions = auth.user?.permissions ?? [];
     const canViewReports = permissions.includes('*') || permissions.includes('reports.view');
 
+    const renderKpiCard = (label: string, value: string, href?: string) => {
+        const card = <StatCard label={label} value={value} />;
+        return canViewReports && href ? (
+            <Link href={href} className="block">
+                {card}
+            </Link>
+        ) : (
+            card
+        );
+    };
+
     return (
         <AppShell title="لوحة التحكم" activeNavId="dashboard">
             <Head title="لوحة التحكم" />
@@ -97,28 +108,25 @@ export default function DashboardIndex({
                                 الأرصدة والصناديق الثلاثة (النقد الفعلي: {formatDecimal(summary.treasury.actual_cash_balance)})
                             </h2>
                             <div className="grid gap-4 md:grid-cols-4">
-                                <StatCard
-                                    label="إجمالي النقد الفعلي بالخزينة"
-                                    value={formatDecimal(summary.treasury.actual_cash_balance)}
-                                />
-                                <Link href="/reports/sponsor-accounts?has_balance=1" className="block">
-                                    <StatCard
-                                        label="رصيد الكفلاء غير المخصص"
-                                        value={formatDecimal(summary.treasury.sponsor_unallocated)}
-                                    />
-                                </Link>
-                                <Link href="/reports/orphans?has_restricted_balance=1" className="block">
-                                    <StatCard
-                                        label="رصيد الأيتام المقيّد"
-                                        value={formatDecimal(summary.treasury.orphan_restricted)}
-                                    />
-                                </Link>
-                                <Link href="/reports/expenses" className="block">
-                                    <StatCard
-                                        label="صندوق الجمعية العام"
-                                        value={formatDecimal(summary.treasury.association_general)}
-                                    />
-                                </Link>
+                                {renderKpiCard(
+                                    'إجمالي النقد الفعلي بالخزينة',
+                                    formatDecimal(summary.treasury.actual_cash_balance),
+                                )}
+                                {renderKpiCard(
+                                    'رصيد الكفلاء غير المخصص',
+                                    formatDecimal(summary.treasury.sponsor_unallocated),
+                                    '/reports/sponsor-accounts?has_balance=1',
+                                )}
+                                {renderKpiCard(
+                                    'رصيد الأيتام المقيّد',
+                                    formatDecimal(summary.treasury.orphan_restricted),
+                                    '/reports/orphans?has_restricted_balance=1',
+                                )}
+                                {renderKpiCard(
+                                    'صندوق الجمعية العام',
+                                    formatDecimal(summary.treasury.association_general),
+                                    '/reports/expenses',
+                                )}
                             </div>
                         </div>
 
@@ -197,36 +205,26 @@ export default function DashboardIndex({
                                 المؤشرات التشغيلية ({summary.period.year}-{String(summary.period.month).padStart(2, '0')})
                             </h2>
                             <div className="grid gap-4 md:grid-cols-4">
-                                <Link href="/reports/orphans?sponsorship_status=sponsored" className="block">
-                                    <StatCard
-                                        label="أيتام مكفولون"
-                                        value={String(summary.operational.sponsored_orphans_count)}
-                                    />
-                                </Link>
-                                <Link href="/reports/orphans?sponsorship_status=unsponsored" className="block">
-                                    <StatCard
-                                        label="أيتام غير مكفولين"
-                                        value={String(summary.operational.unsponsored_orphans_count)}
-                                    />
-                                </Link>
-                                <Link
-                                    href={`/reports/uncovered-months?year=${summary.period.year}&month=${summary.period.month}`}
-                                    className="block"
-                                >
-                                    <StatCard
-                                        label="كفالات غير مغطاة هذا الشهر (متابعة)"
-                                        value={String(summary.operational.uncovered_current_month_count)}
-                                    />
-                                </Link>
-                                <Link
-                                    href={`/reports/expenses?year=${summary.period.year}&month=${summary.period.month}`}
-                                    className="block"
-                                >
-                                    <StatCard
-                                        label="مصروفات الجمعية هذا الشهر"
-                                        value={formatDecimal(summary.operational.current_month_expenses)}
-                                    />
-                                </Link>
+                                {renderKpiCard(
+                                    'أيتام مكفولون',
+                                    String(summary.operational.sponsored_orphans_count),
+                                    '/reports/orphans?sponsorship_status=sponsored',
+                                )}
+                                {renderKpiCard(
+                                    'أيتام غير مكفولين',
+                                    String(summary.operational.unsponsored_orphans_count),
+                                    '/reports/orphans?sponsorship_status=unsponsored',
+                                )}
+                                {renderKpiCard(
+                                    'كفالات غير مغطاة هذا الشهر (متابعة)',
+                                    String(summary.operational.uncovered_current_month_count),
+                                    `/reports/uncovered-months?year=${summary.period.year}&month=${summary.period.month}`,
+                                )}
+                                {renderKpiCard(
+                                    'مصروفات الجمعية هذا الشهر',
+                                    formatDecimal(summary.operational.current_month_expenses),
+                                    `/reports/expenses?year=${summary.period.year}&month=${summary.period.month}`,
+                                )}
                             </div>
                         </div>
                     </div>
