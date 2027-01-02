@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AssociationExpense;
 use App\Models\ExpenseCategory;
 use App\Support\BusinessTimezone;
+use App\Support\DecimalHelper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -124,15 +125,6 @@ class AssociationExpenseReportController extends Controller
 
     private function normalizeDecimal(mixed $value): string
     {
-        $raw = trim((string) $value);
-        if ($raw === '') {
-            return '0.00';
-        }
-
-        if (str_contains($raw, 'E') || str_contains($raw, 'e')) {
-            return number_format((float) $raw, 2, '.', '');
-        }
-
-        return bcadd($raw, '0.00', 2);
+        return DecimalHelper::normalize($value);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\BusinessTimezone;
+use App\Support\DecimalHelper;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -12,6 +13,10 @@ use Illuminate\Support\Facades\DB;
  */
 class DashboardSummaryService
 {
+    public function __construct(
+        private readonly TreasuryBalanceService $treasuryBalanceService,
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -21,52 +26,19 @@ class DashboardSummaryService
         $currentYear = (int) $now->year;
         $currentMonth = (int) $now->month;
 
-        // 1. Treasury 3-bucket balances & physical cash (excluding internal transfers).
-        $bucketTotals = [
-            'sponsor_unallocated' => ['in' => '0.00', 'out' => '0.00', 'balance' => '0.00'],
-            'orphan_restricted' => ['in' => '0.00', 'out' => '0.00', 'balance' => '0.00'],
-            'association_general' => ['in' => '0.00', 'out' => '0.00', 'balance' => '0.00'],
-        ];
-        $cashIn = '0.00';
-        $cashOut = '0.00';
-
-        $treasuryRows = DB::table('treasury_transactions')
-            ->selectRaw('fund_bucket, direction, is_internal_transfer, COALESCE(SUM(amount), 0) AS total_amount')
-            ->groupBy('fund_bucket', 'direction', 'is_internal_transfer')
-            ->get();
-
-        foreach ($treasuryRows as $row) {
-            $bucket = (string) $row->fund_bucket;
-            if (! isset($bucketTotals[$bucket])) {
-                continue;
-            }
-            $amount = $this->normalizeDecimal($row->total_amount);
-            if ($row->direction === 'in') {
-                $bucketTotals[$bucket]['in'] = bcadd($bucketTotals[$bucket]['in'], $amount, 2);
-                if (! (bool) $row->is_internal_transfer) {
-                    $cashIn = bcadd($cashIn, $amount, 2);
-                }
-            } else {
-                $bucketTotals[$bucket]['out'] = bcadd($bucketTotals[$bucket]['out'], $amount, 2);
-                if (! (bool) $row->is_internal_transfer) {
-                    $cashOut = bcadd($cashOut, $amount, 2);
-                }
-            }
+        // 1. Treasury 3-bucket balances & physical cash (reuses TreasuryBalanceService).
+        $treasury = $this->treasuryBalanceService->summary(includeUnbalancedDetails: true);
+        $bucketTotals = [];
+        foreach ($treasury['buckets'] as $bucket => $vals) {
+            $bucketTotals[$bucket] = [
+                'in' => $vals['in'],
+                'out' => $vals['out'],
+                'balance' => $vals['balance'],
+            ];
         }
-
-        foreach ($bucketTotals as $bucket => $vals) {
-            $bucketTotals[$bucket]['balance'] = bcsub($vals['in'], $vals['out'], 2);
-        }
-
-        $unbalancedTransfersCount = DB::table('treasury_transactions')
-            ->where('is_internal_transfer', 1)
-            ->whereNotNull('transfer_group_id')
-            ->selectRaw('transfer_group_id')
-            ->groupBy('transfer_group_id')
-            ->havingRaw("COUNT(*) < 2 OR SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END) <> SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END)")
-            ->limit(100)
-            ->get()
-            ->count();
+        $cashIn = $treasury['total_cash']['in'];
+        $cashOut = $treasury['total_cash']['out'];
+        $unbalancedTransfersCount = count($treasury['unbalanced_transfer_groups']);
 
         // 2. Sponsor unallocated breakdown (ledger, pending_reserved, available_to_spend).
         $sponsorLedger = DB::table('sponsor_account_transactions')
@@ -229,15 +201,6 @@ class DashboardSummaryService
 
     private function normalizeDecimal(mixed $value): string
     {
-        $raw = trim((string) $value);
-        if ($raw === '') {
-            return '0.00';
-        }
-
-        if (str_contains($raw, 'E') || str_contains($raw, 'e')) {
-            return number_format((float) $raw, 2, '.', '');
-        }
-
-        return bcadd($raw, '0.00', 2);
+        return DecimalHelper::normalize($value);
     }
 }

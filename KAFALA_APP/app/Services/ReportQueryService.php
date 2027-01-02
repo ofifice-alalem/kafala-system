@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\BusinessTimezone;
+use App\Support\DecimalHelper;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,7 @@ class ReportQueryService
      * @param  array<string, mixed>  $filters
      * @return array{rows: LengthAwarePaginator, summary: array<string, string|int>}
      */
-    public function paginate(string $reportKey, array $filters = [], int $perPage = 25): array
+    public function paginate(string $reportKey, array $filters = [], int $perPage = 30): array
     {
         return match ($reportKey) {
             'orphans' => $this->orphansReport($filters, $perPage),
@@ -633,15 +634,6 @@ class ReportQueryService
 
     private function normalizeDecimal(mixed $value): string
     {
-        $raw = trim((string) $value);
-        if ($raw === '') {
-            return '0.00';
-        }
-
-        if (str_contains($raw, 'E') || str_contains($raw, 'e')) {
-            return number_format((float) $raw, 2, '.', '');
-        }
-
-        return bcadd($raw, '0.00', 2);
+        return DecimalHelper::normalize($value);
     }
 }

@@ -50,7 +50,7 @@ class SponsorshipController extends Controller
             })
             ->orderByDesc('start_date')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $sponsorships = $paginator->through(fn (Sponsorship $s) => [

@@ -73,7 +73,7 @@ class OrphanController extends Controller
                 });
             })
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         // Explicit field allowlist — never serialize raw Family/Orphan models or expose families.notes.

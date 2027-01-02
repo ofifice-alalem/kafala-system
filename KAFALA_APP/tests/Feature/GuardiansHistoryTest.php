@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 class GuardiansHistoryTest extends TestCase
@@ -213,7 +214,7 @@ class GuardiansHistoryTest extends TestCase
         $this->actingAs($registrar)
             ->get("/orphans/{$orphan->id}")
             ->assertOk()
-            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->assertInertia(fn (AssertableInertia $page) => $page
                 ->component('Orphans/Show')
                 ->where('orphan.current_guardian.address', 'طرابلس - الأندلس')
                 ->where('orphan.current_guardian.notes', 'وصي معتمد بالمحكمة')

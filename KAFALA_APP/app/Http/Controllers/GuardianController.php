@@ -21,7 +21,7 @@ class GuardianController extends Controller
     {
         Gate::authorize('viewAny', Guardian::class);
 
-        $perPage = min(max($request->integer('per_page', 15), 1), 100);
+        $perPage = min(max($request->integer('per_page', 30), 1), 100);
 
         $paginator = Guardian::query()
             ->where('orphan_id', $orphan->id)

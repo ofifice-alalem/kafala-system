@@ -46,7 +46,7 @@ class SponsorController extends Controller
                 });
             })
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $sponsors = $paginator->through(fn (Sponsor $sponsor) => [

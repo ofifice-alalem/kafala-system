@@ -34,7 +34,7 @@ class SponsorDispositionController extends Controller
             ])
             ->orderByDesc('decision_date')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $paginator->through(fn (SponsorBalanceDisposition $d) => $this->formatDisposition($d));

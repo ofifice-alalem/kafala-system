@@ -18,10 +18,12 @@ class SystemSettingController extends Controller
     {
         $settings = SystemSetting::query()
             ->orderBy('key')
+            ->limit(200)
             ->get(['id', 'key', 'value', 'description', 'updated_at']);
 
         $paymentMethods = PaymentMethod::query()
             ->orderBy('name')
+            ->limit(100)
             ->get(['id', 'name', 'is_active', 'created_at']);
 
         return Inertia::render('Admin/Settings/Index', [

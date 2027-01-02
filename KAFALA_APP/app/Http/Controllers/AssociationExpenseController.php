@@ -52,7 +52,7 @@ class AssociationExpenseController extends Controller
             $query->where('status', (string) $request->input('status'));
         }
 
-        $expenses = $query->paginate(20)->withQueryString();
+        $expenses = $query->paginate(30)->withQueryString();
 
         return Inertia::render('Expenses/Index', [
             'expenses' => $expenses,

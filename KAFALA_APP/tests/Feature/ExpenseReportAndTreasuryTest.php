@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\AssociationExpense;
 use App\Models\ExpenseCategory;
 use App\Models\PaymentMethod;
 use App\Models\Role;

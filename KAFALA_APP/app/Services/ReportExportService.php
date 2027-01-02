@@ -6,6 +6,7 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Support\AuditLogger;
 use App\Support\BusinessTimezone;
+use App\Support\DecimalHelper;
 use ArPHP\I18N\Arabic;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
@@ -286,21 +287,7 @@ class ReportExportService
 
     private function formatDecimal(mixed $value): string
     {
-        $raw = trim((string) ($value ?? '0'));
-        if ($raw === '') {
-            return '0';
-        }
-
-        if (str_contains($raw, 'E') || str_contains($raw, 'e')) {
-            $raw = number_format((float) $raw, 2, '.', '');
-        }
-
-        if (str_contains($raw, '.')) {
-            $raw = preg_replace('/(\.\d*?[1-9])0+$/', '$1', $raw) ?? $raw;
-            $raw = preg_replace('/\.0+$/', '', $raw) ?? $raw;
-        }
-
-        return ($raw === '' || $raw === '-0') ? '0' : $raw;
+        return DecimalHelper::formatTrimmed($value);
     }
 
     private function sanitizeSpreadsheetCell(string $value): string

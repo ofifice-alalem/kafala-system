@@ -23,7 +23,7 @@ class AuditLogController extends Controller
             ->when($entityType !== '', fn ($q) => $q->where('entity_type', $entityType))
             ->when($userId !== null && $userId !== '', fn ($q) => $q->where('user_id', (int) $userId))
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $users = User::query()

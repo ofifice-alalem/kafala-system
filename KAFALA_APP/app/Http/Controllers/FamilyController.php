@@ -46,7 +46,7 @@ class FamilyController extends Controller
                 });
             })
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         // Explicit field allowlist — never serialize raw Family model or expose notes in listings.

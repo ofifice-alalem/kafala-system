@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Sponsor;
+use App\Support\DecimalHelper;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -57,15 +58,6 @@ class SponsorAccountBalance
 
     private function normalizeDecimal(mixed $value): string
     {
-        $str = trim((string) $value);
-        if ($str === '') {
-            return '0.00';
-        }
-
-        if (str_contains($str, 'E') || str_contains($str, 'e')) {
-            return number_format((float) $str, 2, '.', '');
-        }
-
-        return bcadd($str, '0.00', 2);
+        return DecimalHelper::normalize($value);
     }
 }

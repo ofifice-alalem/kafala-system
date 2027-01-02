@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Allocations\ReverseAllocationRequest;
 use App\Http\Requests\Allocations\StoreAllocationRequest;
+use App\Http\Requests\Allocations\StoreBatchAllocationRequest;
 use App\Http\Requests\Allocations\StoreTopUpRequest;
 use App\Models\Sponsor;
 use App\Models\Sponsorship;
@@ -16,6 +17,7 @@ use App\Support\BusinessTimezone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -48,7 +50,7 @@ class AllocationController extends Controller
             })
             ->orderByDesc('posted_at')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $paginator->through(fn (SponsorshipAllocation $a) => [
@@ -322,6 +324,57 @@ class AllocationController extends Controller
         }
 
         return back()->with('success', "تم تسجيل الدفعة التكميلية بنجاح برقم {$allocation->allocation_number}.");
+    }
+
+    public function batch(StoreBatchAllocationRequest $request, SponsorshipAllocationService $service): RedirectResponse
+    {
+        $validated = $request->validated();
+        $baseItems = array_values($validated['items'] ?? []);
+        $topUps = array_values($validated['top_ups'] ?? []);
+        $notes = $validated['notes'] ?? null;
+        $actor = $request->user();
+        $ipAddress = $request->ip();
+
+        $createdCount = 0;
+
+        DB::transaction(function () use (
+            $validated,
+            $baseItems,
+            $topUps,
+            $notes,
+            $actor,
+            $ipAddress,
+            $service,
+            &$createdCount,
+        ): void {
+            if ($baseItems !== []) {
+                $service->allocate(
+                    data: [
+                        'sponsor_id' => $validated['sponsor_id'],
+                        'items' => $baseItems,
+                        'notes' => $notes,
+                    ],
+                    actor: $actor,
+                    ipAddress: $ipAddress,
+                );
+                $createdCount++;
+            }
+
+            foreach ($topUps as $topUp) {
+                $service->topUp(
+                    data: [
+                        'base_item_id' => $topUp['base_item_id'],
+                        'amount' => $topUp['amount'],
+                        'notes' => $notes,
+                    ],
+                    actor: $actor,
+                    ipAddress: $ipAddress,
+                );
+                $createdCount++;
+            }
+        });
+
+        return back()->with('success', "تم حفظ التخصيصات بنجاح ({$createdCount} عملية ذرّية).");
     }
 
     public function eligibleMonths(

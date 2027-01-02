@@ -163,7 +163,7 @@ class SponsorsCrudTest extends TestCase
         $noPerm = $this->userWithPermissions(['view'], 'no_sp_perm');
         $viewer = $this->userWithPermissions(['sponsors.view'], 'only_sp_view');
 
-        Sponsor::factory()->count(17)->create();
+        Sponsor::factory()->count(32)->create();
 
         $this->actingAs($noPerm)->get('/sponsors')->assertForbidden();
         $this->actingAs($viewer)->post('/sponsors', [
@@ -177,7 +177,7 @@ class SponsorsCrudTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Sponsors/Index')
                 ->where('sponsors.current_page', 2)
-                ->where('sponsors.total', 17)
+                ->where('sponsors.total', 32)
                 ->has('sponsors.data', 2)
             );
     }

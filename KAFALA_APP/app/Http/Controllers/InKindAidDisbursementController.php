@@ -57,7 +57,7 @@ class InKindAidDisbursementController extends Controller
             $query->where('orphan_id', (int) $validated['orphan_id']);
         }
 
-        $disbursements = $query->paginate(20)->withQueryString();
+        $disbursements = $query->paginate(30)->withQueryString();
 
         $canCreateOrUpdate = ($request->user()?->hasPermission('aid.create') ?? false)
             || ($request->user()?->hasPermission('aid.update') ?? false);

@@ -63,7 +63,7 @@ class DisbursementController extends Controller
             })
             ->orderByDesc('disbursement_date')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $paginator->through(fn (Disbursement $d) => $this->formatSummary($d));

@@ -29,12 +29,12 @@ class FamilyPolicy
 
     public function viewNotes(User $user, ?Family $family = null): bool
     {
-        return $user->hasRole('system_admin', 'orphan_registrar');
+        return $user->hasPermission('families.notes.view');
     }
 
     public function updateNotes(User $user, ?Family $family = null): bool
     {
-        return $user->hasRole('system_admin', 'orphan_registrar');
+        return $user->hasPermission('families.notes.update');
     }
 
     public function delete(User $user, Family $family): bool

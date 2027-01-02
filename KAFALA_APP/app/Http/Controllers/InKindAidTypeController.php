@@ -20,7 +20,7 @@ class InKindAidTypeController extends Controller
 
         $types = InKindAidType::query()
             ->orderBy('name')
-            ->paginate(50, ['id', 'name', 'unit', 'is_active', 'created_at', 'updated_at'])
+            ->paginate(30, ['id', 'name', 'unit', 'is_active', 'created_at', 'updated_at'])
             ->withQueryString();
 
         return Inertia::render('InKindAid/Types', [

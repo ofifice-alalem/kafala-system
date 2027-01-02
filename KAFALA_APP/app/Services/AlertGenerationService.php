@@ -56,108 +56,108 @@ class AlertGenerationService
                 &$skipped,
             ): void {
                 foreach ($sponsorships as $sponsorship) {
-            $orphan = $sponsorship->orphan;
-            $bracket = $sponsorship->ageBracket;
+                    $orphan = $sponsorship->orphan;
+                    $bracket = $sponsorship->ageBracket;
 
-            if ($orphan === null || $bracket === null || $orphan->birth_date === null || $bracket->max_age_years === null) {
-                continue;
-            }
+                    if ($orphan === null || $bracket === null || $orphan->birth_date === null || $bracket->max_age_years === null) {
+                        continue;
+                    }
 
-            // M3-C: Use no-overflow Carbon date arithmetic for leap-year safety.
-            $birthDate = CarbonImmutable::parse($orphan->birth_date->format('Y-m-d'))->startOfDay();
-            $dueDate = $birthDate->addYearsNoOverflow((int) $bracket->max_age_years);
+                    // M3-C: Use no-overflow Carbon date arithmetic for leap-year safety.
+                    $birthDate = CarbonImmutable::parse($orphan->birth_date->format('Y-m-d'))->startOfDay();
+                    $dueDate = $birthDate->addYearsNoOverflow((int) $bracket->max_age_years);
 
-            // M3-D: Exclude sponsorships whose end_date is earlier than due_date.
-            if ($sponsorship->end_date !== null) {
-                $contractEnd = CarbonImmutable::parse($sponsorship->end_date->format('Y-m-d'))->startOfDay();
-                if ($contractEnd->lessThan($dueDate)) {
-                    continue;
+                    // M3-D: Exclude sponsorships whose end_date is earlier than due_date.
+                    if ($sponsorship->end_date !== null) {
+                        $contractEnd = CarbonImmutable::parse($sponsorship->end_date->format('Y-m-d'))->startOfDay();
+                        if ($contractEnd->lessThan($dueDate)) {
+                            continue;
+                        }
+                    }
+
+                    // M3-B: Read age_brackets.alert_months_before directly (NOT NULL); preserve 0 as valid.
+                    $leadMonths = (int) $bracket->alert_months_before;
+                    $triggerDate = $dueDate->subMonthsNoOverflow($leadMonths);
+
+                    if ($today->lessThan($triggerDate)) {
+                        continue;
+                    }
+
+                    $alertType = $bracket->ends_sponsorship_at_max ? 'sponsorship_end' : 'age_transition';
+                    $dueDateString = $dueDate->format('Y-m-d');
+
+                    // M3-A: Do not generate a duplicate while an open OR acknowledged alert exists for the same identity.
+                    // Regeneration IS permitted after 'resolved' if the triggering condition still holds.
+                    $existsActiveOrAcknowledged = Alert::query()
+                        ->where('alert_type', $alertType)
+                        ->where('orphan_id', $orphan->id)
+                        ->where('sponsorship_id', $sponsorship->id)
+                        ->whereDate('due_date', $dueDateString)
+                        ->whereIn('status', ['open', 'acknowledged'])
+                        ->exists();
+
+                    if ($existsActiveOrAcknowledged) {
+                        $skipped++;
+
+                        continue;
+                    }
+
+                    $currentRate = $sponsorship->rate?->total_amount ?? '—';
+                    $nextBracket = $this->findNextBracket($bracket, $orphan->gender, $activeBrackets);
+
+                    if ($alertType === 'sponsorship_end') {
+                        $title = "اقتراب بلوغ الحد الأقصى للكفالة: {$orphan->full_name}";
+                        $message = "سيبلغ اليتيم ({$orphan->orphan_code}) الحد الأقصى للفئة العمرية ({$bracket->name}) بتاريخ {$dueDateString}. التسعيرة الحالية: {$currentRate}.";
+                    } else {
+                        $nextInfo = $nextBracket
+                            ? "الفئة التالية: {$nextBracket->name}."
+                            : 'لا توجد فئة عمرية تالية مفعّلة.';
+                        $title = "اقتراب انتقال فئة عمرية: {$orphan->full_name}";
+                        $message = "سينتقل اليتيم ({$orphan->orphan_code}) من الفئة ({$bracket->name}) بتاريخ {$dueDateString}. التسعيرة الحالية: {$currentRate}. {$nextInfo}";
+                    }
+
+                    try {
+                        DB::transaction(function () use ($alertType, $orphan, $sponsorship, $title, $message, $dueDateString): void {
+                            Alert::create([
+                                'alert_type' => $alertType,
+                                'orphan_id' => $orphan->id,
+                                'sponsorship_id' => $sponsorship->id,
+                                'expense_category_id' => null,
+                                'title' => $title,
+                                'message' => $message,
+                                'due_date' => $dueDateString,
+                                'status' => 'open',
+                            ]);
+                        });
+
+                        $created++;
+                    } catch (QueryException $e) {
+                        // M2: Suppress ONLY confirmed duplicate violations of alerts_active_unique_key.
+                        if ($this->isActiveAlertUniqueViolation($e)) {
+                            $skipped++;
+
+                            continue;
+                        }
+
+                        // Rethrow FK, NOT NULL, CHECK, and all other integrity violations.
+                        throw $e;
+                    }
                 }
-            }
 
-            // M3-B: Read age_brackets.alert_months_before directly (NOT NULL); preserve 0 as valid.
-            $leadMonths = (int) $bracket->alert_months_before;
-            $triggerDate = $dueDate->subMonthsNoOverflow($leadMonths);
-
-            if ($today->lessThan($triggerDate)) {
-                continue;
-            }
-
-            $alertType = $bracket->ends_sponsorship_at_max ? 'sponsorship_end' : 'age_transition';
-            $dueDateString = $dueDate->format('Y-m-d');
-
-            // M3-A: Do not generate a duplicate while an open OR acknowledged alert exists for the same identity.
-            // Regeneration IS permitted after 'resolved' if the triggering condition still holds.
-            $existsActiveOrAcknowledged = Alert::query()
-                ->where('alert_type', $alertType)
-                ->where('orphan_id', $orphan->id)
-                ->where('sponsorship_id', $sponsorship->id)
-                ->whereDate('due_date', $dueDateString)
-                ->whereIn('status', ['open', 'acknowledged'])
-                ->exists();
-
-            if ($existsActiveOrAcknowledged) {
-                $skipped++;
-
-                continue;
-            }
-
-            $currentRate = $sponsorship->rate?->total_amount ?? '—';
-            $nextBracket = $this->findNextBracket($bracket, $orphan->gender, $activeBrackets);
-
-            if ($alertType === 'sponsorship_end') {
-                $title = "اقتراب بلوغ الحد الأقصى للكفالة: {$orphan->full_name}";
-                $message = "سيبلغ اليتيم ({$orphan->orphan_code}) الحد الأقصى للفئة العمرية ({$bracket->name}) بتاريخ {$dueDateString}. التسعيرة الحالية: {$currentRate}.";
-            } else {
-                $nextInfo = $nextBracket
-                    ? "الفئة التالية: {$nextBracket->name}."
-                    : 'لا توجد فئة عمرية تالية مفعّلة.';
-                $title = "اقتراب انتقال فئة عمرية: {$orphan->full_name}";
-                $message = "سينتقل اليتيم ({$orphan->orphan_code}) من الفئة ({$bracket->name}) بتاريخ {$dueDateString}. التسعيرة الحالية: {$currentRate}. {$nextInfo}";
-            }
-
-            try {
-                DB::transaction(function () use ($alertType, $orphan, $sponsorship, $title, $message, $dueDateString): void {
-                    Alert::create([
-                        'alert_type' => $alertType,
-                        'orphan_id' => $orphan->id,
-                        'sponsorship_id' => $sponsorship->id,
-                        'expense_category_id' => null,
-                        'title' => $title,
-                        'message' => $message,
-                        'due_date' => $dueDateString,
-                        'status' => 'open',
-                    ]);
-                });
-
-                $created++;
-            } catch (QueryException $e) {
-                // M2: Suppress ONLY confirmed duplicate violations of alerts_active_unique_key.
-                if ($this->isActiveAlertUniqueViolation($e)) {
-                    $skipped++;
-
-                    continue;
-                }
-
-                // Rethrow FK, NOT NULL, CHECK, and all other integrity violations.
-                throw $e;
-            }
-        }
-
-        if ($actorId !== null || $created > 0) {
-            AuditLogger::log(
-                action: 'alerts.generated',
-                entityType: 'alert',
-                entityId: null,
-                oldValues: null,
-                newValues: [
-                    'as_of_date' => $today->format('Y-m-d'),
-                    'created' => $created,
-                    'skipped' => $skipped,
-                ],
-                userId: $actorId,
-                ipAddress: $ipAddress,
-            );
+                if ($actorId !== null || $created > 0) {
+                    AuditLogger::log(
+                        action: 'alerts.generated',
+                        entityType: 'alert',
+                        entityId: null,
+                        oldValues: null,
+                        newValues: [
+                            'as_of_date' => $today->format('Y-m-d'),
+                            'created' => $created,
+                            'skipped' => $skipped,
+                        ],
+                        userId: $actorId,
+                        ipAddress: $ipAddress,
+                    );
                 }
             });
 

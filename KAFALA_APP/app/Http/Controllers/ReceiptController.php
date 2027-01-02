@@ -47,7 +47,7 @@ class ReceiptController extends Controller
             })
             ->orderByDesc('payment_date')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $paginator->through(fn (Receipt $r) => [
@@ -267,7 +267,7 @@ class ReceiptController extends Controller
             ->with('creator:id,name')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $transactions->through(fn (SponsorAccountTransaction $tx) => [

@@ -29,7 +29,7 @@ class ReportController extends Controller
         $this->assertValidKey($reportKey);
         $filters = $this->validateFilters($request);
 
-        $data = $this->reportService->paginate($reportKey, $filters, 25);
+        $data = $this->reportService->paginate($reportKey, $filters, 30);
 
         return Inertia::render('Reports/Index', [
             'reportKey' => $reportKey,

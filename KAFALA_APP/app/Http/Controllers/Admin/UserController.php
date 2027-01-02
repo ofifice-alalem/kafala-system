@@ -33,7 +33,7 @@ class UserController extends Controller
                 });
             })
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $roles = Role::query()

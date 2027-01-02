@@ -65,11 +65,6 @@ function formatCents(cents: bigint): string {
     return `${whole.toString()}.${frac}`;
 }
 
-function csrfToken(): string {
-    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/);
-    return match ? decodeURIComponent(match[1]) : '';
-}
-
 interface SingleOrphanTimelineProps {
     sponsorshipId: number;
     orphanName: string;
@@ -479,7 +474,7 @@ export default function AllocationsCreate({
         });
     };
 
-    const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (!currentSponsor || selectedItems.length === 0 || submitting) return;
 
@@ -490,58 +485,42 @@ export default function AllocationsCreate({
         const topUpItems = selectedItems.filter((item) => item.kind === 'top_up');
         const trimmedNotes = notes.trim() || null;
 
-        const headers = {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            'X-XSRF-TOKEN': csrfToken(),
-        };
-
-        try {
-            if (baseItems.length > 0) {
-                const res = await fetch('/allocations', {
-                    method: 'POST',
-                    headers,
-                    body: JSON.stringify({
-                        sponsor_id: currentSponsor.id,
-                        items: baseItems.map((item) => ({
-                            sponsorship_id: item.sponsorship_id,
-                            billing_year: item.billing_year,
-                            billing_month: item.billing_month,
-                        })),
-                        notes: trimmedNotes,
-                    }),
-                });
-                if (!res.ok) {
-                    const err = (await res.json().catch(() => null)) as { message?: string } | null;
-                    throw new Error(err?.message ?? 'تعذّر حفظ التخصيصات الجديدة.');
-                }
-            }
-
-            for (const item of topUpItems) {
-                const res = await fetch('/allocations/top-up', {
-                    method: 'POST',
-                    headers,
-                    body: JSON.stringify({
-                        base_item_id: item.base_item_id,
-                        amount: item.amount,
-                        notes: trimmedNotes,
-                    }),
-                });
-                if (!res.ok) {
-                    const err = (await res.json().catch(() => null)) as { message?: string } | null;
-                    throw new Error(err?.message ?? `تعذّر تكميل شهر ${item.period}.`);
-                }
-            }
-
-            setSelectedMap({});
-            setNotes('');
-            router.reload({ only: ['sponsors'] });
-            await fetchYearData();
-        } catch (err) {
-            setSubmitError(err instanceof Error ? err.message : 'حدث خطأ أثناء تنفيذ التخصيص.');
-        } finally {
-            setSubmitting(false);
-        }
+        router.post(
+            '/allocations/batch',
+            {
+                sponsor_id: currentSponsor.id,
+                items: baseItems.map((item) => ({
+                    sponsorship_id: item.sponsorship_id,
+                    billing_year: item.billing_year,
+                    billing_month: item.billing_month,
+                })),
+                top_ups: topUpItems.map((item) => ({
+                    base_item_id: item.base_item_id,
+                    amount: item.amount,
+                })),
+                notes: trimmedNotes,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setSelectedMap({});
+                    setNotes('');
+                    router.reload({ only: ['sponsors'] });
+                    void fetchYearData();
+                },
+                onError: (errors) => {
+                    const firstError = Object.values(errors)[0];
+                    setSubmitError(
+                        typeof firstError === 'string' && firstError !== ''
+                            ? firstError
+                            : 'حدث خطأ أثناء تنفيذ التخصيص.',
+                    );
+                },
+                onFinish: () => {
+                    setSubmitting(false);
+                },
+            },
+        );
     };
 
     const baseCount = selectedItems.filter((i) => i.kind === 'base').length;

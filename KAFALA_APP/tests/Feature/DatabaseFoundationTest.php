@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\SystemSetting;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\RoleSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -372,7 +373,7 @@ class DatabaseFoundationTest extends TestCase
         config()->set('app.env', 'production');
         app()->instance('env', 'production');
 
-        $this->seed(\Database\Seeders\RoleSeeder::class);
+        $this->seed(RoleSeeder::class);
 
         $this->expectException(RuntimeException::class);
         app(UserSeeder::class)->run();

@@ -34,7 +34,7 @@ class SponsorshipRateController extends Controller
             ->when($approvalStatus === 'pending', fn ($q) => $q->whereNull('approved_by'))
             ->orderByDesc('effective_from')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $rates = $paginator->through(fn (SponsorshipRate $rate) => [
@@ -66,6 +66,7 @@ class SponsorshipRateController extends Controller
         $ageBrackets = AgeBracket::query()
             ->orderBy('min_age_years')
             ->orderBy('id')
+            ->limit(100)
             ->get(['id', 'name', 'min_age_years', 'max_age_years', 'is_active'])
             ->map(fn (AgeBracket $bracket) => [
                 'id' => $bracket->id,

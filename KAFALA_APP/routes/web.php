@@ -10,11 +10,10 @@ use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AllocationController;
 use App\Http\Controllers\AssociationExpenseController;
 use App\Http\Controllers\AssociationExpenseReportController;
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DisbursementController;
 use App\Http\Controllers\ExpenseCategoryController;
-use App\Http\Controllers\TreasuryController;
-use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\GuardianController;
 use App\Http\Controllers\InKindAidDisbursementController;
@@ -26,9 +25,9 @@ use App\Http\Controllers\SponsorController;
 use App\Http\Controllers\SponsorDispositionController;
 use App\Http\Controllers\SponsorshipController;
 use App\Http\Controllers\SponsorshipRateController;
+use App\Http\Controllers\TreasuryController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::get('/', function () {
     return Auth::check()
@@ -189,6 +188,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/allocations', [AllocationController::class, 'store'])
         ->middleware('permission:allocations.create')
         ->name('allocations.store');
+    Route::post('/allocations/batch', [AllocationController::class, 'batch'])
+        ->middleware('permission:allocations.create')
+        ->name('allocations.batch');
     Route::post('/allocations/top-up', [AllocationController::class, 'topUp'])
         ->middleware('permission:allocations.create')
         ->name('allocations.top-up');

@@ -14,6 +14,7 @@ use App\Models\SponsorshipRate;
 use App\Models\TreasuryTransaction;
 use App\Models\User;
 use App\Services\SponsorAccountBalance;
+use App\Support\CoverageTimelineBuilder;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -220,7 +221,7 @@ class Amendment202702Test extends TestCase
 
         // Confirm CoverageTimelineBuilder aggregates base (100.00) + top_up (30.00) = 130.00 (never 30.00)
         // and exposes shortfall, surplus, and future-paid states accurately.
-        $timelines = app(\App\Support\CoverageTimelineBuilder::class)->forSponsorships(collect([$w['sponsorship']->fresh()]));
+        $timelines = app(CoverageTimelineBuilder::class)->forSponsorships(collect([$w['sponsorship']->fresh()]));
         $aprAgg = collect($timelines[0]['covered_months'])->firstWhere('period', '2027-04');
         $mayAgg = collect($timelines[0]['covered_months'])->firstWhere('period', '2027-05');
         $this->assertSame('130.00', $aprAgg['total_amount']);

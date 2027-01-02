@@ -21,7 +21,7 @@ class ExpenseCategoryController extends Controller
 
         $categories = ExpenseCategory::query()
             ->orderBy('name')
-            ->paginate(50, ['id', 'code', 'name', 'description', 'is_aggregate_salary', 'is_active', 'created_at', 'updated_at'])
+            ->paginate(30, ['id', 'code', 'name', 'description', 'is_aggregate_salary', 'is_active', 'created_at', 'updated_at'])
             ->withQueryString();
 
         return Inertia::render('Expenses/Categories', [

@@ -34,7 +34,7 @@ class AlertController extends Controller
             ->orderByRaw("CASE status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END")
             ->orderBy('due_date')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $alerts = $paginator->through(fn (Alert $alert) => [

@@ -28,7 +28,7 @@ class AgeBracketController extends Controller
             ->when($search !== '', fn ($q) => $q->where('name', 'like', "%{$search}%"))
             ->orderBy('min_age_years')
             ->orderBy('id')
-            ->paginate(15)
+            ->paginate(30)
             ->withQueryString();
 
         $brackets = $paginator->through(fn (AgeBracket $bracket) => [

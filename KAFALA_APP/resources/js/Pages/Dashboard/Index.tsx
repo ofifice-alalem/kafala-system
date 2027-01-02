@@ -55,7 +55,7 @@ export default function DashboardIndex({
     const renderKpiCard = (label: string, value: string, href?: string) => {
         const card = <StatCard label={label} value={value} />;
         return canViewReports && href ? (
-            <Link href={href} className="block">
+            <Link href={href} prefetch className="block">
                 {card}
             </Link>
         ) : (
@@ -73,7 +73,7 @@ export default function DashboardIndex({
                     breadcrumb="الرئيسية / لوحة التحكم"
                     action={
                         canViewReports ? (
-                            <Link href="/reports/orphans">
+                            <Link href="/reports/orphans" prefetch>
                                 <Button variant="secondary">
                                     مركز التقارير
                                     <ArrowLeft className="h-4 w-4 mr-1" />

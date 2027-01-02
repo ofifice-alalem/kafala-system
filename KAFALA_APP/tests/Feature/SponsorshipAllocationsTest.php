@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\AgeBracket;
-use App\Models\AuditLog;
 use App\Models\Orphan;
 use App\Models\PaymentMethod;
 use App\Models\ReceiptItem;

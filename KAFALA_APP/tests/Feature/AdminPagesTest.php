@@ -7,6 +7,7 @@ use App\Models\PaymentMethod;
 use App\Models\Role;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\AuditLogger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -310,7 +311,7 @@ class AdminPagesTest extends TestCase
         $admin = $this->createAdmin();
         $this->actingAs($admin);
 
-        $log = \App\Support\AuditLogger::log(
+        $log = AuditLogger::log(
             action: 'named.arg.test',
             entityType: 'system',
             ipAddress: '127.0.0.1',
@@ -319,7 +320,7 @@ class AdminPagesTest extends TestCase
         $this->assertSame($admin->id, $log->user_id);
         $this->assertSame('127.0.0.1', $log->ip_address);
 
-        $systemLog = \App\Support\AuditLogger::log(
+        $systemLog = AuditLogger::log(
             action: 'system.null.user',
             entityType: 'system',
             userId: null,
